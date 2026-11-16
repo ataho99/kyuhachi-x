@@ -33,7 +33,7 @@ inline void Ui::d_conf(Canvas & c) {
     rbox(c, 320, 24, 304, 296, WH, phr_("인포메이션"));
     auto row = [&](int i) { return rs == i; };
     auto ry = [&](int id) { int k = -1000; for (size_t i = 0; i < ri.size(); i++) if (ri[i] == id) k = (int)i; if (k < top || k >= top + CAP) return -20000; return 44 + 19 * (k - top); };
-    const char * sc[] = { phr_("전역"), phr_("scope_this") }; if (scope_lock) text(c, 344, ry(0), scope == 1 ? phr_("이 작품 (이 화면은 이 작품만 바꿉니다)") : phr_("전역 기본값 (모든 작품의 기본)"), scope == 1 ? YL : WH, K); else choices(c, 344, ry(0), sc, 2, scope, WH, row(0));
+    const char * sc[] = { phr_("전역"), phr_("scope_this") }; if (scope_lock) text(c, 344, ry(0), scope == 1 ? phr_("이 작품 고정") : phr_("전역 기본값 고정"), scope == 1 ? YL : WH, K); else choices(c, 344, ry(0), sc, 2, scope, WH, row(0));
     char b[8];
     snprintf(b, sizeof b, "%d", s.bgm); barv(c, 340, ry(1), 232, s.bgm / 8.0, "OFF", phr_("최대"), WH, row(1)); text(c, 590, ry(1), b, WH, K);
     snprintf(b, sizeof b, "%d", s.se); barv(c, 340, ry(2), 232, s.se / 8.0, "OFF", phr_("최대"), WH, row(2)); text(c, 590, ry(2), b, WH, K);
