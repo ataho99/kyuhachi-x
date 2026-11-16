@@ -187,6 +187,16 @@ static void gh_main_devinit() {
             { std::string ln; for (char ch : gApp.prof_.autoexec + "|") { if (ch == '|') { if (!ln.empty()) ae += ln + "\n"; ln.clear(); } else ln += ch; } }
             gh_log("autoexec(내장 DOS):\n%s", ae.c_str());
             control->ParseConfigString("gensei:dos", ae.c_str());
+        } else if (gApp.cdguest) {   /* hanacd: 디스크 부팅 + CD — 내장 DOS 는 띄우지 않고 CD 장치만 IDE 에 연결 */
+            void DOS_Init(); void CDROM_Image_Init(); void MSCDEX_Init(); void DRIVES_Init();
+            control->ParseConfigString("gensei:dos0", "[dos]\nems=false\n");
+            GH_INIT(DOS_Init()); GH_INIT(CDROM_Image_Init()); GH_INIT(MSCDEX_Init()); GH_INIT(DRIVES_Init());
+            std::string ci = gApp.prof_.kv.count("cd_ide") ? gApp.prof_.kv["cd_ide"] : std::string("1m");   /* 시험용 키: 1m 1s 2m 2s */
+            int ix = (ci.size() >= 1 && ci[0] >= '1' && ci[0] <= '4') ? ci[0] - '1' : 0; bool sl = ci.size() >= 2 && ci[1] == 's';
+            int err = 0; isoDrive * iso = new isoDrive('D', gApp.prof_.cd.c_str(), 0xF8, err);
+            gh_log("hanacd: isoDrive D err=%d cd=%s ide=%d%c", err, gApp.prof_.cd.c_str(), ix + 1, sl ? 's' : 'm');
+            if (err == 0) { Drives[3] = iso; IDE_CDROM_Attach((signed char)ix, sl, 3); gh_log("hanacd: IDE_CDROM_Attach 호출 완료"); }
+            else { delete iso; gh_log("hanacd: CD 장착 실패 — cd 없이 계속"); }
         }
         gh_log("devices initialised");
 
