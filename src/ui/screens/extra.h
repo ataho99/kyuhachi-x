@@ -14,7 +14,12 @@ inline void Ui::d_extra(Canvas & c) {
     rbox(c, 16, 24, 288, 244, WH, gm ? ttl_suf(*gm, phr_("이 작품"), 256).c_str() : phr_("이 작품"));
     const std::string fv = std::string(phr_("즐겨찾기: ")) + (games.empty() || !games[base_of(cur)].fav ? phr_("☆ 끔") : phr_("★ 켬"));
     ex_rule_cmd = false;   /* .cmd 가 이 작품 폴더에 있나 (있어야 슬롯 규칙을 고를 수 있다) */
-    if (gm && ::g_has_cmd_fn) { ex_rule_cmd = ::g_has_cmd_fn(imgdir_of(cur)); }
+    if (gm && ::g_has_cmd_fn) {   /* t822: .cmd 찾는 곳 = 이미지 폴더 → 게임 폴더 → srcdir (실행 쪽 gh_apply_cmd 와 같게) · 작품 바뀔 때만 다시 */
+        static int c_cur = -2; static std::string c_dir; static bool c_res = false;
+        if (c_cur != cur || c_dir != imgdir_of(cur)) { c_cur = cur; c_dir = imgdir_of(cur); bool r = ::g_has_cmd_fn(c_dir) || ::g_has_cmd_fn(games[cur].dir);
+            if (!r && env.values) { std::vector<ValRow> vr; if (env.values(cur, vr)) for (auto & q : vr) { if (q.val.empty() || q.val[0] == '(') continue; if ((q.key == "srcdir" && ::g_has_cmd_fn(q.val)) || q.key == "cmdfile") r = true; } }
+            c_res = r; }
+        ex_rule_cmd = c_res; }
     std::vector<std::string> a = { phr_("실행 방법  >"), phr_("이 작품 설정  >"), phr_("lang_set"), fv, phr_("부팅 시퀀스 다시 보기"), std::string(phr_("슬롯 규칙")) + ": " + ex_rule_label(*this), phr_("원본으로 초기화") };
     std::vector<bool> dm(a.size(), false); dm[5] = !ex_rule_cmd; items(c, 40, 44, 256, a, sel, 24, &dm);
     rbox(c, 320, 24, 304, 244, WH, phr_("인포메이션"));
