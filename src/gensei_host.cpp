@@ -19,6 +19,7 @@
 #include "bios_disk.h"
 #include "dos_inc.h"
 #include "ide.h"
+#include "drives.h"   /* hanacd: isoDrive */
 #include "inout.h"
 #include "dma.h"
 #include "keyboard.h"
@@ -48,6 +49,7 @@
 #include "input/kh_inputtypes.h"   /* S6 */
 #include "ui/kh_ui.h"
 #include "settings/kh_prof.h"
+#include "settings/kh_cmd.h"   /* hanacd: 폴더 안 .cmd 해석 */
 #include "pc98_savestate.h"
 #include "pc98_gdc.h"
 #include "imagedisk_d88.h"
