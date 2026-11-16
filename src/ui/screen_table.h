@@ -1,5 +1,6 @@
 #pragma once
 /* screen_table.h -- S8a: Ui::draw and Ui::key dispatch. The switch bodies are the original ones; home-flow screens call screens/*.h. */
+#include "ui/screens/tags.h"   /* t822: 출하값·예외 N작품 도우미 */
 #include "ui/screens/infopane.h"
 #include "ui/screens/main.h"
 #include "ui/screens/pick.h"
