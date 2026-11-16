@@ -42,7 +42,7 @@ struct Ui {
     Settings g, t[MAXG]; bool has_t[MAXG] = { false };   bool nofollow[MAXG] = { false }; bool all_global = false; Settings fscratch; unsigned ovm[MAXG] = { 0 }; unsigned bk_ovm = 0, cb_ovm = 0; int bk_cur = -1;   /* #587: 작품별 개별 값 표시(줄 비트) */   /* t147d: 작품별 「전역 따르기」 끔 표시 · 전역 일괄 · 따르는 중 편집을 버리는 임시 칸 */
     int scope = 0;             /* 0 전역 1 이 작품 */
     int scope_lock = 0;        /* 1 = 메인 설정/이 작품에서 들어옴: 범위가 고정(적용 범위 줄은 읽기 전용) */
-    bool ent_from_extra = false, ex_rule_cmd = false;   /* 실행 방법 목록을 「이 작품」에서 열었나 · 이 작품 폴더에 .cmd 있나 */
+    bool ent_from_extra = false, ex_rule_cmd = false; std::string ex_rule_str; int ex_rule_epoch = 0;   /* 실행 방법 목록을 「이 작품」에서 열었나 · 이 작품 폴더에 .cmd 있나 */
     std::string row_name_now; int save_note_pend = 0;   /* 설정 화면에서 지금 고른 줄의 이름 · 값이 바뀐 직후 다음 그림에서 「저장함」 문구를 만든다 */
     std::string save_note; int save_note_until = 0; std::string diag_out; int diag_wait = 0; std::string diag_ans;   /* 저장함 한 줄 · 진단 화면 */
     Settings cb_g, cb_t; bool cb_has = false, cb_has_t = false; int cb_scope = 0, cb_cur = -1; std::string cb_fkr, cb_fjp;   /* t52e (#131 ③): 동작 환경 설정 진입 때 값 백업 */
