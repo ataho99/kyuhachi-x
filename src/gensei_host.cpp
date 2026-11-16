@@ -20,6 +20,7 @@
 #include "dos_inc.h"
 #include "ide.h"
 #include "dos/cdrom.h"   /* hanacd: CDROM_Interface_Image */
+static bool (*g_has_cmd_fn)(const std::string &) = 0;   /* hanacd: 편집 화면이 「이 폴더에 .cmd 있음」을 묻는 고리 — res_prof.h 가 채움 */
 #include "inout.h"
 #include "dma.h"
 #include "keyboard.h"
