@@ -191,7 +191,7 @@ static void gh_main_devinit() {
             control->ParseConfigString("gensei:dos", ae.c_str());
         } else if (gApp.cdguest) {   /* hanacd: 디스크 부팅 + CD — 내장 DOS·MSCDEX 없이 CD 이미지를 IDE ATAPI 장치에 바로 연결(ide.cpp 의 CD 인터페이스 목록 형) */
             bool IDE_CDROM_Attach(signed char index, bool slave, const std::vector<CDROM_Interface *> & cds, bool opt_replace);
-            std::string ci = gApp.prof_.kv.count("cd_ide") ? gApp.prof_.kv["cd_ide"] : std::string("1m");   /* 시험용 키: 1m 1s 2m 2s */
+            std::string ci = gApp.prof_.kv.count("cd_ide") ? gApp.prof_.kv["cd_ide"] : std::string("2m");   /* 시험용 키: 1m 1s 2m 2s. 기본 2m: PC-98 CD 는 IDE 2차 마스터(1차 마스터는 HDD) — 1m 이면 게스트 NECCDD 가 못 찾는다(2026-11-16 실측) */
             int ix = (ci.size() >= 1 && ci[0] >= '1' && ci[0] <= '4') ? ci[0] - '1' : 0; bool sl = ci.size() >= 2 && ci[1] == 's';
             CDROM_Interface_Image * cdi = new CDROM_Interface_Image(3);
             bool ok = cdi->SetDevice(gApp.prof_.cd.c_str(), 0);
@@ -211,7 +211,7 @@ static void gh_main_run() {
         gh_log("powered on, running machine");
         if (g_hanacd_cdi) {   /* hanacd: 리셋(IDE_OnReset)으로 컨트롤러가 만들어진 뒤에 IDE ATAPI CD 장착 */
             bool IDE_CDROM_Attach(signed char index, bool slave, const std::vector<CDROM_Interface *> & cds, bool opt_replace);
-            std::string ci = gApp.prof_.kv.count("cd_ide") ? gApp.prof_.kv["cd_ide"] : std::string("1m");
+            std::string ci = gApp.prof_.kv.count("cd_ide") ? gApp.prof_.kv["cd_ide"] : std::string("2m");
             int ix = (ci.size() >= 1 && ci[0] >= '1' && ci[0] <= '4') ? ci[0] - '1' : 0; bool sl = ci.size() >= 2 && ci[1] == 's';
             std::vector<CDROM_Interface *> cv(1, g_hanacd_cdi); bool r = IDE_CDROM_Attach((signed char)ix, sl, cv, false);
             gh_log("hanacd: IDE 장착(전원 뒤) %s (IDE %d%c)", r ? "성공" : "실패", ix + 1, sl ? 's' : 'm');
