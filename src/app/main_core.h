@@ -10,6 +10,7 @@ static void gh_main_conf() {
                 size_t dp = cc.find("core=dynamic"); if (dp != std::string::npos) { cc.replace(dp, 12, "core=normal"); gh_log("KHA cpu core: HDD 작품 → normal(호환) 강제"); }
             }
             control->ParseConfigString("gensei:common", cc.c_str());
+            if (gApp.cdguest) { control->ParseConfigString("gensei:ide", "[ide, primary]\nenable=true\n[ide, secondary]\nenable=true\n"); gh_log("hanacd: IDE 컨트롤러 1·2 사용 설정"); }
         }
         {   /* 작품별 cycles / 글꼴 / extra (프로필 > 공통) */
             std::string c;
