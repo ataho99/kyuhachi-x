@@ -66,6 +66,7 @@ static void gh_main_conf() {
 
 }
 
+static CDROM_Interface_Image * g_hanacd_cdi = nullptr;   /* hanacd: IDE 컨트롤러는 리셋 때 만들어지므로 장착은 전원 켠 뒤 */
 static void gh_main_devinit() {
         DOSBOX_InitTickLoop();
         DOSBOX_RealInit();
@@ -195,8 +196,7 @@ static void gh_main_devinit() {
             CDROM_Interface_Image * cdi = new CDROM_Interface_Image(3);
             bool ok = cdi->SetDevice(gApp.prof_.cd.c_str(), 0);
             gh_log("hanacd: CD 이미지 열기 %s: %s (IDE %d%c)", ok ? "성공" : "실패", gApp.prof_.cd.c_str(), ix + 1, sl ? 's' : 'm');
-            if (ok) { std::vector<CDROM_Interface *> cv(1, cdi); bool r = IDE_CDROM_Attach((signed char)ix, sl, cv, false); gh_log("hanacd: IDE 장착 %s", r ? "성공" : "실패"); }
-            else delete cdi;
+            if (ok) g_hanacd_cdi = cdi; else delete cdi;
         }
         gh_log("devices initialised");
 
@@ -209,6 +209,13 @@ static void gh_main_run() {
 
         if (!VM_PowerOn_gensei()) { gh_log("ERROR: power on failed"); gh_finish(3); }
         gh_log("powered on, running machine");
+        if (g_hanacd_cdi) {   /* hanacd: 리셋(IDE_OnReset)으로 컨트롤러가 만들어진 뒤에 IDE ATAPI CD 장착 */
+            bool IDE_CDROM_Attach(signed char index, bool slave, const std::vector<CDROM_Interface *> & cds, bool opt_replace);
+            std::string ci = gApp.prof_.kv.count("cd_ide") ? gApp.prof_.kv["cd_ide"] : std::string("1m");
+            int ix = (ci.size() >= 1 && ci[0] >= '1' && ci[0] <= '4') ? ci[0] - '1' : 0; bool sl = ci.size() >= 2 && ci[1] == 's';
+            std::vector<CDROM_Interface *> cv(1, g_hanacd_cdi); bool r = IDE_CDROM_Attach((signed char)ix, sl, cv, false);
+            gh_log("hanacd: IDE 장착(전원 뒤) %s (IDE %d%c)", r ? "성공" : "실패", ix + 1, sl ? 's' : 'm');
+        }
         gApp.pon_tick = SDL_GetTicks() | 1u; gApp.pon_pic = PIC_Ticks; gApp.loading = true;
         pwr::on_game_start();   /* B: power seq (self-skip) */
         if (!gApp.ft_dir.empty() && !ov::g_font_ok) ov::font_load(gApp.exedir);
