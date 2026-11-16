@@ -26,11 +26,14 @@ inline void Ui::d_conf(Canvas & c) {
     const int rs = (sel >= 0 && sel < (int)ri.size()) ? ri[sel] : 0;
     const int NR = (int)ri.size(), CAP = 14; const int top = lst_win(NR, sel, CAP);   /* kx-nova: 상자에 안 들어가면 스크롤 */
     { std::vector<std::string> n2(n.begin() + top, n.begin() + std::min(NR, top + CAP)); items(c, 40, 44, 256, n2, sel - top, 19); }
+    { const int e2_ = std::min(NR, top + CAP); for (int q_ = top; q_ < e2_; q_++) { const int id_ = ri[q_]; if (id_ == 0) continue;   /* 정리안 A안: 줄마다 값 출처 꼬리표 (전역 = 회색 · 이 작품이 따로 가진 값 = 노랑) */
+        const bool ov_ = own && (ovm[cur] & rb[id_]) != 0u; const bool sl_ = q_ == sel; text(c, 258, 44 + 19 * (q_ - top), ov_ ? phr_("이 작품") : phr_("전역"), ov_ ? YL : GY, sl_ ? WH : K); } }
+    row_name_now.clear(); if (sel >= 0 && sel < (int)n.size()) { row_name_now = n[sel]; if (row_name_now.compare(0, 4, "● ") == 0) row_name_now.erase(0, 4); }
     lst_arrows(c, top, NR, CAP, 296, 29, 304);
     rbox(c, 320, 24, 304, 296, WH, phr_("인포메이션"));
     auto row = [&](int i) { return rs == i; };
     auto ry = [&](int id) { int k = -1000; for (size_t i = 0; i < ri.size(); i++) if (ri[i] == id) k = (int)i; if (k < top || k >= top + CAP) return -20000; return 44 + 19 * (k - top); };
-    const char * sc[] = { phr_("전역"), phr_("scope_this") }; choices(c, 344, ry(0), sc, 2, scope, WH, row(0));
+    const char * sc[] = { phr_("전역"), phr_("scope_this") }; if (scope_lock) text(c, 344, ry(0), scope == 1 ? phr_("이 작품 (이 화면은 이 작품만 바꿉니다)") : phr_("전역 기본값 (모든 작품의 기본)"), scope == 1 ? YL : WH, K); else choices(c, 344, ry(0), sc, 2, scope, WH, row(0));
     char b[8];
     snprintf(b, sizeof b, "%d", s.bgm); barv(c, 340, ry(1), 232, s.bgm / 8.0, "OFF", phr_("최대"), WH, row(1)); text(c, 590, ry(1), b, WH, K);
     snprintf(b, sizeof b, "%d", s.se); barv(c, 340, ry(2), 232, s.se / 8.0, "OFF", phr_("최대"), WH, row(2)); text(c, 590, ry(2), b, WH, K);
@@ -100,6 +103,8 @@ inline void Ui::d_conf(Canvas & c) {
     if (rs == 18) { static const char * const ce[4] = { "cpu_eq0", "cpu_eq1", "cpu_eq2", "cpu_eq3" }; const int cq = s.cpuspd < 0 ? 0 : s.cpuspd > 3 ? 3 : s.cpuspd; dt += std::string("  ·  ") + phr_(ce[cq]); }   /* #S2: 지금 단계의 실재 기종 기준 환산(DOSBox-X 위키 cycles 표 + PC-98 기종 클럭). 한 줄이 길면 desc_mq 가 흐른다 */
     if (ind) dt = std::string(phr_("indiv_has")) + "  ·  " + dt;
     desc_mq(c, 328, 44, dt, phr_("↑↓:선택, ←→:값, ○:결정, ×:뒤로, △:출하 시 설정"));
+    if (save_note_pend) { save_note = std::string(phr_("저장함: ")) + row_name_now + (g_row_val.empty() ? std::string() : " = " + g_row_val) + (scope == 1 ? phr_(" (이 작품)") : phr_(" (전역)")); save_note_pend = 0; }
+    if (!save_note.empty() && ts_ms < save_note_until) text(c, 344, 302, fit(save_note, 270), YL, K);   /* 정리안: 저장함 한 줄 */
     if (scope == 0 && (rs == 11 || rs == 12)) { const std::string & fl = font_now(); if (!fl.empty()) text(c, 344, 288, fit(fl, 270), CY, K); }   /* build 5b-3: font now applied to the current work */
     const bool ibk = own && (ovm[cur] & indiv_bit(S_CONF, rs));
     helpline(c, ibk ? phr_("indiv_help") : phr_("↑↓:선택, ←→:값, ○:결정, ×:뒤로, △:출하 시 설정"));

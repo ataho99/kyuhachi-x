@@ -172,6 +172,7 @@ void MAPPER_AddHandler(MAPPER_Handler *, MapKeys, Bitu, char const * const event
 #include "app/kbd_event.h"   /* S9b */
 #include "app/ui_env.h"   /* S9b */
 #include "app/menu_boot.h"   /* S9b */
+#include "app/diag_host.h"   /* 정리안: 설정 > 진단 (진동 시험·진단 로그) */
 #include "app/uitest.h"   /* S9b */
 #include "app/gfx_events.h"   /* S9b */
 #if defined(__ANDROID__)
