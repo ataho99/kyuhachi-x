@@ -217,6 +217,14 @@ static std::string gh_aux_extract(const std::vector<std::string> & dirs, const s
     }
     return found;
 }
+/* hanacd: 폴더(UTF-8 경로)에 .cmd 가 하나라도 있나 — 편집 화면의 「슬롯 규칙」 항목을 켤지 정할 때 쓴다 */
+static bool gh_dir_has_cmd(const std::string & d8) {
+    if (d8.empty()) return false;
+    std::vector<std::string> fl; gh_list_dir(aw::u8_to_acp(d8), fl, NULL);
+    for (auto & f : fl) if (prof::ext_of(f) == ".cmd") return true;
+    return false;
+}
+static const bool g_has_cmd_set = (g_has_cmd_fn = &gh_dir_has_cmd, true);
 /* hanacd: 작품 폴더에 .cmd(np2kai "a.hdm" "b.hdi" "c.ccd") 가 있으면 슬롯을 그대로 따른다(game.ini·자동 판정보다 우선).
    .cmd 가 여럿이면 파일명 정렬 첫 것, 안에 쓸 만한 파일이 하나도 없으면 다음 .cmd. 찾는 폴더 = 이미지 폴더 → 게임 폴더 → srcdir. */
 static bool gh_apply_cmd(prof::Profile & q, const std::vector<std::string> & dirs, const std::string & imgdir) {
