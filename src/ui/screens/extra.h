@@ -15,8 +15,9 @@ inline void Ui::d_extra(Canvas & c) {
     const std::string fv = std::string(phr_("즐겨찾기: ")) + (games.empty() || !games[base_of(cur)].fav ? phr_("☆ 끔") : phr_("★ 켬"));
     ex_rule_cmd = false;   /* .cmd 가 이 작품 폴더에 있나 (있어야 슬롯 규칙을 고를 수 있다) */
     if (gm && ::g_has_cmd_fn) {   /* t822: .cmd 찾는 곳 = 이미지 폴더 → 게임 폴더 → srcdir (실행 쪽 gh_apply_cmd 와 같게) · 작품 바뀔 때만 다시 */
-        static int c_cur = -2; static std::string c_dir; static bool c_res = false;
-        if (c_cur != cur || c_dir != imgdir_of(cur)) { c_cur = cur; c_dir = imgdir_of(cur); bool r = ::g_has_cmd_fn(c_dir) || ::g_has_cmd_fn(games[cur].dir);
+        static int c_cur = -2; static std::string c_dir; static bool c_res = false; static decltype(ts_ms) c_t = 0;
+        if (c_cur != cur || c_dir != imgdir_of(cur) || ts_ms - c_t > 1500 || ts_ms < c_t) { c_cur = cur; c_dir = imgdir_of(cur); c_t = ts_ms; bool r = ::g_has_cmd_fn(c_dir) || ::g_has_cmd_fn(games[cur].dir);
+            if (!r && env.resolved) { ent::Kv kv; if (env.resolved(cur, kv)) { auto ic = kv.find("cmdfile"); if (ic != kv.end() && !ic->second.empty() && ic->second != "-") r = true; auto is = kv.find("srcdir"); if (!r && is != kv.end() && !is->second.empty() && is->second != "-" && ::g_has_cmd_fn(is->second)) r = true; } }   /* 실행 쪽 해석이 기록한 cmdfile·srcdir */
             if (!r && env.values) { std::vector<ValRow> vr; if (env.values(cur, vr)) for (auto & q : vr) { if (q.val.empty() || q.val[0] == '(') continue; if ((q.key == "srcdir" && ::g_has_cmd_fn(q.val)) || q.key == "cmdfile") r = true; } }
             c_res = r; }
         ex_rule_cmd = c_res; }
