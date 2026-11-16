@@ -19,7 +19,7 @@
 #include "bios_disk.h"
 #include "dos_inc.h"
 #include "ide.h"
-#include "cdrom.h"   /* hanacd: CDROM_Interface_Image */
+#include "dos/cdrom.h"   /* hanacd: CDROM_Interface_Image */
 #include "inout.h"
 #include "dma.h"
 #include "keyboard.h"
