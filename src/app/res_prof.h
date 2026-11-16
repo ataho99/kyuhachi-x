@@ -231,14 +231,18 @@ static bool gh_apply_cmd(prof::Profile & q, const std::vector<std::string> & dir
             fclose(f);
             prof::CmdSlots cs = prof::cmd_parse(txt, fl);
             if (cs.fd.empty() && cs.hd.empty() && cs.cd.empty()) { gh_log(".cmd 무시(쓸 파일 없음): %s\\%s", d.c_str(), c.c_str()); continue; }
+            q.kv["cmdfile"] = c;   /* 메뉴가 「.cmd 있음」을 알 수 있게 — 쓰든 안 쓰든 기록 */
+            if (q.kv.count("slot_rule") && q.kv["slot_rule"] == "ini") {   /* 사용자가 game.ini 규칙을 골랐다 */
+                q.kv["slot_rule_eff"] = "ini"; gh_log("슬롯 규칙: ini (.cmd %s 가 있으나 사용자가 ini 규칙을 골라 건너뜀)", c.c_str()); return false; }
+            q.kv["slot_rule_eff"] = "cmd";
             for (auto & x : q.disk) x.clear(); q.swap.clear(); q.kv.erase("cd"); q.kv.erase("keys");
             for (size_t i = 0; i < cs.fd.size(); i++) { if (i < 2) q.disk[i] = cs.fd[i]; else q.swap.push_back(cs.fd[i]); }
             for (size_t i = 0; i < cs.hd.size() && i < 2; i++) q.disk[2 + i] = cs.hd[i];
             if (!cs.cd.empty()) q.kv["cd"] = cs.cd[0];
             q.bootletter = !cs.fd.empty() ? 'A' : (!cs.hd.empty() ? 'C' : q.bootletter);
             if (d != imgdir) q.kv["srcdir"] = d;
-            q.reason += " + .cmd " + c; q.kv["cmdfile"] = c;
-            gh_log(".cmd 적용: %s\\%s -> FD %d · HDD %d · CD %d", d.c_str(), c.c_str(), (int)cs.fd.size(), (int)cs.hd.size(), (int)cs.cd.size());
+            q.reason += " + .cmd " + c;
+            gh_log("슬롯 규칙: cmd — .cmd 적용: %s\\%s -> FD %d · HDD %d · CD %d", d.c_str(), c.c_str(), (int)cs.fd.size(), (int)cs.hd.size(), (int)cs.cd.size());
             return true;
         }
     }
