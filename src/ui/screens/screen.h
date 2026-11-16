@@ -21,7 +21,10 @@ inline void Ui::d_screen(Canvas & c) {   /* t48c (#624·#625): 필터 1줄 + 효
     rbox(c, 320, 24, 304, 220, WH, phr_("선택지"));
     auto row = [&](int i) { return rs == i; };
     auto Y = [&](int id) { int k = 0; for (size_t i = 0; i < ri.size(); i++) if (ri[i] == id) k = (int)i; if (k < top || k >= top + CAP) return -20000; return 44 + (k - top) * PY; };
-    const char * sc[] = { phr_("전역"), phr_("scope_this") }; choices(c, 344, Y(0), sc, 2, scope, WH, row(0));
+    const char * sc[] = { phr_("전역"), phr_("scope_this") }; if (scope_lock) text(c, 344, Y(0), scope == 1 ? phr_("이 작품 (이 화면은 이 작품만 바꿉니다)") : phr_("전역 기본값 (모든 작품의 기본)"), scope == 1 ? YL : WH, K); else choices(c, 344, Y(0), sc, 2, scope, WH, row(0));
+    { for (int q_ = top; q_ < std::min(NR, top + CAP); q_++) { const int id_ = ri[q_]; if (id_ == 0 || id_ == 12) continue;   /* 정리안 A안: 값 출처 꼬리표 */
+        const bool ov_ = own && (ovm[cur] & rb[id_]) != 0u; const bool sl_ = q_ == sel; text(c, 258, 44 + (q_ - top) * PY, ov_ ? phr_("이 작품") : phr_("전역"), ov_ ? YL : GY, sl_ ? WH : K); } }
+    row_name_now.clear(); if (sel >= 0 && sel < (int)n.size()) { row_name_now = n[sel]; if (row_name_now.compare(0, 4, "● ") == 0) row_name_now.erase(0, 4); }
     { const int pp = pre_pos(); const int nb = PRE_NB + (int)presets.size(); const std::string pn = pp >= 0 ? pre_name(pp) : std::string(phr_("preset_custom")); (void)nb; text(c, 344, Y(12), std::string("< ") + pn + " >", row(12) ? CY : WH, K); }   /* 빌드 6: 프리셋 줄 */
     const char * rt[] = { "4:3", "16:10", phr_("정수배") }; choices(c, 344, Y(1), rt, 3, s.ratio, WH, row(1));
     const char * sh[] = { "sharp", "nearest" }; choices(c, 344, Y(2), sh, 2, s.shader == 2 ? 1 : 0, WH, row(2));
@@ -46,6 +49,8 @@ inline void Ui::d_screen(Canvas & c) {   /* t48c (#624·#625): 필터 1줄 + 효
     static std::string wd; wd = wb;
     static const char * dd[] = { "desc_scope", "desc_ratio", "desc_filter", "desc_scan", "desc_mask", "desc_bleed", "desc_glow", "desc_curve" };
     desc_mq(c, 324, 44, rs < 8 ? dkey(phr_(dd[rs])) : rs == 14 ? dkey(phr_("desc_bg")) : rs == 13 ? dkey(phr_("desc_phos")) : rs == 12 ? dkey(phr_("desc_preset")) : rs == 11 ? dkey(phr_("desc_indiv_reset")) : rs == 9 ? dkey(phr_("desc_fullscr")) : wd);
+    if (save_note_pend) { save_note = std::string(phr_("저장함: ")) + row_name_now + (g_row_val.empty() ? std::string() : " = " + g_row_val) + (scope == 1 ? phr_(" (이 작품)") : phr_(" (전역)")); save_note_pend = 0; }
+    if (!save_note.empty() && ts_ms < save_note_until) text(c, 156, 306, fit(save_note, 440), YL, K);   /* 정리안: 저장함 한 줄 (아래 줄 안내를 잠깐 덮음) */
     const bool ibk = own && (ovm[cur] & indiv_bit(S_SCREEN, rs));
     helpline(c, ibk ? phr_("indiv_help") : phr_("↑↓:선택, ←→:값, ○:결정, ×:취소(되돌림), △:출하 시 설정"));
 }
@@ -95,7 +100,7 @@ inline Act Ui::k_screen_conf(UKey k, Act & a) {
         if (scr_s && sel == 13) { if (k == UK_OK || k == UK_RIGHT) { phos_pg = true; sel = 0; } return a; }
         if (scr_s && sel == 14) { if (k == UK_OK || k == UK_RIGHT) { bgfx_pg = true; sel = 0; } return a; }   /* kx-bg */   /* t662 (#635): open the phosphor page */
         if (scr == S_CONF && sel == 15 && (k == UK_LEFT || k == UK_RIGHT || k == UK_OK)) { g.fpsd = g.fpsd ? 0 : 1; a.t = A_APPLY; dirty = true; return a; }   /* #639: FPS display is global only */
-        if (sel == 0 && k == UK_OK && scope == 0) { sel = sidx; yn_open(scr0, YN_INDIVALL, phr_("indiv_allq1"), phr_("indiv_q2")); break; }   /* t147d: 전역 범위에서 ○ = 전역 일괄 적용 켬/끔 */
+        if (sel == 0 && k == UK_OK && scope == 0 && !scope_lock) { sel = sidx; yn_open(scr0, YN_INDIVALL, phr_("indiv_allq1"), phr_("indiv_q2")); break; }   /* t147d: 전역 범위에서 ○ = 전역 일괄 적용 켬/끔 */
         Settings & s = (sel == 0) ? eff() : edit();
         UKey kk = k;   /* kx-touch: 선택지 없는 값 줄을 탭(○)하면 오른쪽 절반 = 오른쪽 키, 왼쪽 절반 = 왼쪽 키 */
         if (k == UK_OK && ov::g_tap_half != 0) { const int th = ov::g_tap_half; const bool fresh = ov::tap_now_ms() - ov::g_tap_ms < 400; ov::g_tap_half = 0;
@@ -107,7 +112,7 @@ inline Act Ui::k_screen_conf(UKey k, Act & a) {
                 int m = wm_next(d); if (m > 0) { wmult = m; a.t = A_WINMULT; a.arg = m; dirty = true; }
                 return a;
             }
-            if (sel == 0) { scope_step(d); }
+            if (sel == 0) { if (!scope_lock) scope_step(d); }
             else if (scr_s) {
                 if (sel == 1) s.ratio = clampi(s.ratio + d, 0, 2);
                 if (sel == 2) s.shader = d > 0 ? 2 : 0;   /* t48c: 필터 = sharp / nearest */
@@ -141,6 +146,7 @@ inline Act Ui::k_screen_conf(UKey k, Act & a) {
                 a.t = A_APPLY;
             }
             dirty = true; (void)nrow;
+            if (sel != 0) { save_note_pend = 1; save_note_until = ts_ms + 2500; }   /* 정리안 A안: 문구는 다음 그림에서(새 값이 그려진 뒤) 만든다 */
         } else if (k == UK_TRI) { Settings def; Settings & e = eff(); if (scr_s) {   /* E2R */
             e.ratio = def.ratio; e.shader = def.shader; e.curve = def.curve; e.bleed = def.bleed;
             e.glow = def.glow; e.scan = def.scan; e.mask = def.mask; e.phos = def.phos; }

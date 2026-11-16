@@ -19,7 +19,7 @@ inline void Ui::k_game(UKey k, Act & a) {
     case 1: save_mode = true; go(S_SAVE, 0); break;
     case 2: save_mode = false; go(S_SAVE, 0); break;
     case 3: swapdrv = 0; go(S_SWAP, 0); break;
-    case 4: conf_grp = 0; enter_conf_cfg(); go(S_SET, 0); break;
+    case 4: conf_grp = 0; scope_lock = 0; enter_conf_cfg(); go(S_SET, 0); break;
     case 5: go(S_GKB, 0); break;
     case 6: open_cheat(); break;
     case 7: yn_open(S_GAME, YN_MAINMENU, phr_("pg_yn1"), phr_("pg_yn2"), phr_("pg_yn3")); break;
