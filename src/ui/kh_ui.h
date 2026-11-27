@@ -34,6 +34,7 @@ static void kha_font_rescan(void);   /* E3R: 글꼴 목록 다시 찾기 */
 namespace ui {
 using namespace ov;
 
+static bool (*g_ui_panel_fn)(void) = 0;   /* v076c #3851: 아래 화면 조작판이 켜져 있는가(호스트가 채움) */
 struct Ui {
     Scr scr = S_MAIN, back = S_MAIN;
     int sel = 0;               /* 현재 화면 선택 줄 */
@@ -67,9 +68,9 @@ struct Ui {
 
     int scope3() const { return scope; }
     void scope_step(int d) { int i = scope + d; if (i < 0) i = 0; if (i > 1) i = 1; scope = i; }   /* #587: 범위는 「전역」 / 「이 작품」 둘뿐 */
-    static unsigned fbit_of(const std::string & k) { static const char * const KN[30] = { "ratio", "shader", "curve", "bleed", "glow", "scan", "mask", "bgm", "se", "pad", "bmult", "bmode", "boot", "bosd", "bsound", "ovbtn", "fpsdisp", "sk_l", "sk_r", "dz_l", "dz_r", "sk_sp", "phos", "dsnd", "dvol", "cpuspd", "pwrseq", "hddhum", "hvol", "vo" }; for (unsigned i = 0; i < 30; i++) if (k == KN[i]) return 1u << i; return 0u; }   /* #587: 개별 값을 줄 단위로 */
+    static unsigned fbit_of(const std::string & k) { static const char * const KN[31] = { "ratio", "shader", "curve", "bleed", "glow", "scan", "mask", "bgm", "se", "pad", "bmult", "bmode", "boot", "bosd", "bsound", "ovbtn", "fpsdisp", "sk_l", "sk_r", "dz_l", "dz_r", "sk_sp", "phos", "dsnd", "dvol", "cpuspd", "pwrseq", "hddhum", "hvol", "vo", "vofs" }; for (unsigned i = 0; i < 31; i++) if (k == KN[i]) return 1u << i; return 0u; }   /* #587: 개별 값을 줄 단위로 */
     static unsigned fbits_all() { return (1u << 17) - 1u; }
-#define KH_FIELDS(X) X(ratio, 0) X(shader, 1) X(curve, 2) X(bleed, 3) X(glow, 4) X(scan, 5) X(mask, 6) X(bgm, 7) X(se, 8) X(pad, 9) X(bmult, 10) X(bmode, 11) X(boot, 12) X(bosd, 13) X(bsound, 14) X(ovbtn, 15) X(fpsd, 16) X(stk_l, 17) X(stk_r, 18) X(dz_l, 19) X(dz_r, 20) X(stk_sp, 21) X(phos, 22) X(dsnd, 23) X(dvol, 24) X(cpuspd, 25) X(pwrseq, 26) X(hddhum, 27) X(hvol, 28) X(vo, 29)
+#define KH_FIELDS(X) X(ratio, 0) X(shader, 1) X(curve, 2) X(bleed, 3) X(glow, 4) X(scan, 5) X(mask, 6) X(bgm, 7) X(se, 8) X(pad, 9) X(bmult, 10) X(bmode, 11) X(boot, 12) X(bosd, 13) X(bsound, 14) X(ovbtn, 15) X(fpsd, 16) X(stk_l, 17) X(stk_r, 18) X(dz_l, 19) X(dz_r, 20) X(stk_sp, 21) X(phos, 22) X(dsnd, 23) X(dvol, 24) X(cpuspd, 25) X(pwrseq, 26) X(hddhum, 27) X(hvol, 28) X(vo, 29) X(vofs, 30)
     Settings overlay(Settings s, int gi) const { if (gi >= 0 && gi < MAXG && ovm[gi]) { const Settings & o = t[gi];
 #define KH_X(f, b) if (ovm[gi] & (1u << b)) s.f = o.f;
         KH_FIELDS(KH_X)
@@ -88,15 +89,17 @@ struct Ui {
         std::vector<int> r;
         if (tmini && sc == S_CONF) { r.push_back(53); r.push_back(54); r.push_back(56); r.push_back(57); r.push_back(58); r.push_back(59); r.push_back(60); r.push_back(55); r.push_back(52); return r; }   /* t862e: 터치 설정 작은 창 = 터치 모드·방향 입력·배치 편집·터치 키 표시 */
         if (sc != S_SCREEN && conf_grp >= 2) return pg_rowids();   /* #1478: 조작·실행환경 페이지 트리 (conf_grp 2..10) */
-        if (sc == S_SCREEN) { r.push_back(0); r.push_back(12); for (int i = 1; i <= 7; i++) { r.push_back(i); if (i == 1 && scope == 0) r.push_back(16); }   /* t848: 16 = 16:10 일 때 게임 화면 위치(전역만) */   /* 빌드 6: 줄 12 = 프리셋 (적용 범위 바로 아래) */
+        if (sc == S_SCREEN) { const int rt_ = (scope == 1 && cur >= 0 && cur < MAXG) ? effective(cur).ratio : g.ratio;   /* v076c: 16:10 일 때만 화면 위치·세로 이동 줄이 보임(값은 보존) */
+            r.push_back(0); r.push_back(12); for (int i = 1; i <= 7; i++) { r.push_back(i); if (i == 1 && rt_ == 1) { if (scope == 0) r.push_back(16); r.push_back(17); } }   /* t848: 16 = 16:10 일 때 게임 화면 위치(전역만) */   /* 빌드 6: 줄 12 = 프리셋 (적용 범위 바로 아래) */
 #if !defined(__ANDROID__)
             if (scope == 0) { r.push_back(8); r.push_back(9); }
 #endif
+            r.push_back(18); if (scope == 0) { r.push_back(19); r.push_back(20); }   /* v076c: 배속 표시·FPS·뒤로가기 위치 = 화면 */
             r.push_back(13); if (scope == 0) { r.push_back(14); r.push_back(15); } if (scope == 1) r.push_back(11); }   /* t662: 13 = phosphor page · #1478: 15 = 메뉴 꾸밈(전역만) */
         else { for (int i = 0; i <= 13; i++) { const bool skip = (scope == 1 && (i == 3   /* E2R */
             || i >= 11)) || (conf_grp && i != 0 && conf_grp_of(i) != conf_grp); if (!skip) r.push_back(i);
             if (i == 2 && (!conf_grp || conf_grp == 1)) { r.push_back(36); if (in_game && !ln_name.empty()) r.push_back(37); }   /* t831: 음성·PCM 음량 - 효과음 바로 아래 */
-            if (i == 3 && conf_grp == 1) { r.push_back(16); r.push_back(17); r.push_back(19); r.push_back(20); r.push_back(21); if (scope == 0) { r.push_back(26); r.push_back(34); /*t794 진동*/ r.push_back(35); /* t822: 진동 세기 */ } }
+            if (i == 3 && conf_grp == 1) { r.push_back(16); r.push_back(17); r.push_back(19); r.push_back(20); r.push_back(21); if (scope == 0) { r.push_back(26); /* v076c: 진동 2줄은 조작으로 이동 */ } }
             if (i == 10 && scope == 0 && (!conf_grp || conf_grp == 2)) {   /* E2R */
                 if (g.ovpos_mode == 0) { r.push_back(22); r.push_back(23); r.push_back(24); }
                 else { r.push_back(22); r.push_back(23); r.push_back(25); }
@@ -107,23 +110,31 @@ struct Ui {
 #if defined(__ANDROID__)
             if (scope == 0 && (!conf_grp || conf_grp == 3)) r.push_back(27);   /* E3R: 글꼴 폴더(전역만, 27; E2R 22와 분리) */
             if (scope == 0 && (!conf_grp || conf_grp == 3)) r.push_back(28);   /* t733: CPU 코어(전역만) */
+#if defined(__ANDROID__)
+            if (scope == 0 && (!conf_grp || conf_grp == 3)) r.push_back(68);   /* v076c 3852: 앱 아이콘 */
+#endif
 #endif
             }   /* #639: 15 = FPS display (global only, after the overlay rows) */
         return r; }
     /* #1478 메뉴 개편: 설정 페이지 트리. conf_grp 1 사운드(옛 방식) · 2 조작 · 3 실행환경 · 4 컨트롤러 · 5 터치 조작 · 6 오버레이 · 7 성능 설정 · 8 글꼴 설정 · 9 배속 설정 · 10 표시.
        폴더 줄 id 38 컨트롤러 39 터치 조작 40 오버레이 42 표시 43 성능 설정 44 글꼴 설정 45 배속 설정 · 41 맵핑(S_PAD) 46 진단(S_DIAG) 47 부팅 시퀀스 다시 보기. 줄 id·개별값 비트는 그대로 (저장 키 무변경) */
-    static int conf_child(int f) { return f == 61 ? 11 : f == 38 ? 4 : f == 39 ? 5 : f == 40 ? 6 : f == 42 ? 10 : f == 43 ? 7 : f == 44 ? 8 : f == 45 ? 9 : 0; }
-    static int conf_par(int pg) { return (pg == 4 || pg == 5 || pg == 6 || pg == 11) ? 2 : (pg == 7 || pg == 8 || pg == 9) ? 3 : pg == 10 ? 5 : 0; }
-    static int conf_folder_of(int pg) { return pg == 11 ? 61 : pg == 4 ? 38 : pg == 5 ? 39 : pg == 6 ? 40 : pg == 10 ? 42 : pg == 7 ? 43 : pg == 8 ? 44 : pg == 9 ? 45 : 0; }
+    static int conf_child(int f) { return f == 61 ? 11 : f == 38 ? 4 : f == 39 ? 5 : f == 40 ? 6 : f == 44 ? 8 : 0; }   /* v076c: 42 표시·43 성능·45 배속 폴더 제거 */
+    static int conf_par(int pg) { return (pg == 4 || pg == 5 || pg == 6 || pg == 11) ? 2 : pg == 8 ? 3 : 0; }
+    static int conf_folder_of(int pg) { return pg == 11 ? 61 : pg == 4 ? 38 : pg == 5 ? 39 : pg == 6 ? 40 : pg == 8 ? 44 : 0; }
     std::vector<int> pg_leaf(int pg) const {   /* 페이지 안 줄 id (0 적용 범위·14 개별 설정 초기화 제외). 비는 폴더는 숨김 */
         std::vector<int> r; const bool w = scope == 1;
         switch (pg) {
-        case 2: { static const int f[4] = { 38, 39, 61, 40 }; for (int q = 0; q < 4; q++) if (!pg_leaf(conf_child(f[q])).empty()) r.push_back(f[q]); if (!w) { r.push_back(52); r.push_back(53); r.push_back(54); if (in_game) r.push_back(55); } break; }   /* t860: 터치 키 표시 */
+        case 2: { static const int f[4] = { 38, 39, 61, 40 }; for (int q = 0; q < 4; q++) if (!pg_leaf(conf_child(f[q])).empty()) r.push_back(f[q]); if (!w) { r.push_back(34); r.push_back(35); } break; }   /* v076c: 폴더 4개 + 진동 2줄(소리에서 이동). 직접 터치 줄은 터치 페이지로 */
         case 3: { r.push_back(8); if (!in_game && cur >= 0 && cur < (int)games.size()) r.push_back(47); if (!w) r.push_back(13);
-            static const int f[3] = { 43, 44, 45 }; for (int q = 0; q < 3; q++) if (!pg_leaf(conf_child(f[q])).empty()) r.push_back(f[q]); if (!w) r.push_back(46); break; }
+            r.push_back(18);
+#if defined(__ANDROID__)
+            if (!w) { r.push_back(28); r.push_back(68); }   /* v076c: CPU 코어 · 앱 아이콘(안드·전역만) */
+#endif
+            r.push_back(5); r.push_back(6); r.push_back(7);   /* v076c: 배속 3줄 = 시스템 한 곳 */
+            if (!pg_leaf(8).empty()) r.push_back(44); if (!w) r.push_back(46); break; }   /* 글꼴> · 진단> */
         case 4: r.push_back(4); r.push_back(41); break;
-        case 5: if (!pg_leaf(10).empty()) r.push_back(42); break;   /* t869: 32(게임 마우스 터치)는 마우스 페이지로 */
-        case 6: r.push_back(10); if (!w) { r.push_back(22); r.push_back(23); r.push_back(g.ovpos_mode == 0 ? 24 : 25); r.push_back(48); r.push_back(49); r.push_back(50); } r.push_back(9); if (!w) { r.push_back(15); r.push_back(33); } break;
+        case 5: if (!w) { r.push_back(53); r.push_back(54); r.push_back(52); if (in_game) r.push_back(55); r.push_back(29); r.push_back(30); } break;   /* v076c: 터치 = 모드·방향·키 표시·배치 편집·터치 효과(껍데기 「표시」 폴더 제거) */
+        case 6: if (scope == 0 && g_ui_panel_fn && g_ui_panel_fn()) r.push_back(67); r.push_back(10); if (!w) { r.push_back(22); r.push_back(23); r.push_back(g.ovpos_mode == 0 ? 24 : 25); r.push_back(48); r.push_back(49); r.push_back(50); } break;   /* v076c: 배속 표시·FPS·뒤로가기 위치는 화면으로 이동 */
         case 7: r.push_back(18);
 #if defined(__ANDROID__)
             if (!w) r.push_back(28);

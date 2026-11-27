@@ -53,6 +53,9 @@ struct Settings {
     int tstick = 0, tmmode = 0, taccel = 1, tsens = 1, trclick = 0;   /* t862f: 스틱 조종 0 방향키 1 마우스 · 마우스 방식 0 트랙패드 1 길게 누름 · 가속 0 끔 1 약 2 강 · 감도 0~2 · 두 손가락 탭 우클릭 */
     int ovauto = 0;       /* t848: 패드 연결 시 오버레이 자동 숨김 0 끔 1 켬 (전역 전용) */
     int vpos = 0;         /* t848: 16:10 일 때 게임 화면 세로 위치 0 가운데 1 위 2 아래 (전역 전용) */
+    int vofs = 0;         /* v076c #3841: 16:10 일 때 게임 화면 세로 이동(PC-98 도트 단위, -40 위 ~ +40 아래). 작품별 값 가능(비트 30) */
+    int topctl = -1;      /* v076c #3851: 위 화면 조작 표시 -1 자동 0 끔 1 켬 (전역 전용) */
+    int appicon = 0;      /* v076c #3852: 앱 아이콘 0 B(베이지·기본) 1 A(검정) — 안드로이드·전역 전용 */
     int padbtn = 2;     // virtual pad in the side bands: 0 off, 1 on, 2 auto (on with a touch screen and no real pad)
     int bsound = 2;     /* r017 배속 중 소리: 0 끔 1 빠르게(음높이 상승) 2 음높이 유지 */
     int dsnd = 2;       /* #641: disk drive sound 0 off 1 seek only 2 on (t798: 슨상 결정 2026-11-14 - 기본 켬) */
@@ -111,6 +114,7 @@ static void ini_put(FILE * f, const Settings & s) {
     fprintf(f, "ovpos_mode=%d\novpos_edge=%d\n", s.ovpos_mode, s.ovpos_edge);   /* E2R */
     fprintf(f, "ovpos_align=%d\novpos_free=%d\n", s.ovpos_align, s.ovpos_free);   /* E2R */
     fprintf(f, "ovsize=%d\novalpha=%d\novauto=%d\nvpos=%d\n", s.ovsize, s.ovalpha, s.ovauto, s.vpos);   /* t848 */
+    fprintf(f, "vofs=%d\ntopctl=%d\nappicon=%d\n", s.vofs, s.topctl, s.appicon);   /* v076c */
     fprintf(f, "touchbar=%d\n", s.touchbar);   /* t860 */
     fprintf(f, "touchmode=%d\n", s.touchmode); fprintf(f, "touchdir=%d\n", s.touchdir); fprintf(f, "touchdir2=%d\n", s.touchdir2); fprintf(f, "tstick=%d\n", s.tstick); fprintf(f, "tmmode=%d\n", s.tmmode); fprintf(f, "taccel=%d\n", s.taccel); fprintf(f, "tsens=%d\n", s.tsens); fprintf(f, "trclick=%d\n", s.trclick);   /* t862a/b */
     fprintf(f, "fpsdisp=%d\n", s.fpsd ? 1 : 0);   /* 0 도 쓴다: 작품 구역은 전역 값을 먼저 복사하므로 줄이 없으면 전역 켬이 새어 든다 */
@@ -146,6 +150,7 @@ static void ini_put_masked(FILE * f, const Settings & s, unsigned m) {   /* #587
     if (m & (1u << 28)) fprintf(f, "hvol=%d\n", s.hvol);
     if (m & (1u << 16)) fprintf(f, "fpsdisp=%d\n", s.fpsd ? 1 : 0);
     if (m & (1u << 25)) fprintf(f, "cpuspd=%d\n", s.cpuspd);   /* 0 도 쓴다 (T252) */
+    if (m & (1u << 30)) fprintf(f, "vofs=%d\n", s.vofs);   /* v076c #3841: 0 도 쓴다(전역이 0 이 아닐 때 이 작품만 0) */
 }
 static bool ini_set(Settings & s, const std::string & k, int v) {
     if (k == "bgfx") { s.bgfx = v < 0 ? 0 : v > 12 ? 12 : v; return true; }
@@ -197,6 +202,9 @@ static bool ini_set(Settings & s, const std::string & k, int v) {
     if (k == "tsens") { s.tsens = v < 0 ? 0 : v > 2 ? 2 : v; return true; }
     if (k == "trclick") { s.trclick = v ? 1 : 0; return true; }
     if (k == "vpos") { s.vpos = v < 0 ? 0 : v > 2 ? 2 : v; return true; }
+    if (k == "vofs") { s.vofs = v < -40 ? -40 : v > 40 ? 40 : v; return true; }   /* v076c #3841 */
+    if (k == "topctl") { s.topctl = v < 0 ? -1 : v > 0 ? 1 : 0; return true; }   /* v076c #3851 */
+    if (k == "appicon") { s.appicon = v ? 1 : 0; return true; }   /* v076c 3852 */
     else return false;
     return true;
 }

@@ -255,6 +255,14 @@ extern "C" bool kha_relaunch_c(const char * cmd) {
     env->CallVoidMethod(act, m); if (env->ExceptionCheck()) { env->ExceptionClear(); gh_log("KHA relaunch: exception"); return false; }
     gh_log("KHA relaunch requested: %s", cmd); fflush(NULL); return true;
 }
+/* v076c #3852: 앱 아이콘 A/B 전환(KhActivity.khSetIcon) */
+extern "C" void kha_set_icon_c(int which) {
+    JNIEnv * env = (JNIEnv *)SDL_AndroidGetJNIEnv(); jobject act = (jobject)SDL_AndroidGetActivity(); if (!env || !act) { gh_log("KHA icon: JNI unavailable"); return; }
+    jclass c = env->GetObjectClass(act); jmethodID m = c ? env->GetMethodID(c, "khSetIcon", "(I)V") : NULL;
+    if (!m) { if (env->ExceptionCheck()) env->ExceptionClear(); gh_log("KHA icon: khSetIcon missing"); return; }
+    env->CallVoidMethod(act, m, (jint)which); if (env->ExceptionCheck()) { env->ExceptionClear(); gh_log("KHA icon: exception"); return; }
+    gh_log("KHA icon set %d", which);
+}
 static bool kha_take_nextargs(std::vector<std::string> & out) {
     const char * ip = SDL_AndroidGetInternalStoragePath(); if (!ip || !*ip) return false;
     std::string p = std::string(ip) + "/next_args.txt"; struct stat st; if (stat(p.c_str(), &st) != 0) return false;
