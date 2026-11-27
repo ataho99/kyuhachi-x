@@ -83,7 +83,14 @@ public class KhActivity extends SDLActivity {
         }
         super.onCreate(savedInstanceState);
         sFeTaken = true;   // E4 (manual): later VIEW calls go to onNewIntent
+        khDual_ = new KhDual(this);   // v076a 단계 1: 듀얼스크린 아래 화면 Presentation(보조 화면 없으면 아무 일도 안 함)
     }
+
+    private KhDual khDual_;
+    @Override
+    protected void onPause() { super.onPause(); if (khDual_ != null) khDual_.onPause(); }
+    @Override
+    protected void onDestroy() { if (khDual_ != null) khDual_.onDestroy(); super.onDestroy(); }
 
     // t55c: hide status+navigation bars (they overlapped the top title row and bottom help line)
     private void hideBars_() {
@@ -104,7 +111,7 @@ public class KhActivity extends SDLActivity {
         if (hasFocus) { hideBars_(); kh_posthide_(); }
     }
     @Override
-    protected void onResume() { super.onResume(); hideBars_(); kh_posthide_(); }
+    protected void onResume() { super.onResume(); hideBars_(); kh_posthide_(); if (khDual_ != null) khDual_.onResume(); }
     @Override
     protected void onNewIntent(android.content.Intent intent) {
         super.onNewIntent(intent);
