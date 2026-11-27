@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
-"""khwidth.py -- Kyuhachi X 설정 화면 폭 검사기 (빌드 관문, v076h)
+"""khwidth.py -- Kyuhachi X 설정 화면 폭 검사기 (빌드 관문, v076i: 칸 바이트 한도 추가)
 
 사용: python3 khwidth.py <src 루트(=워크트리)> [--inject 키=값 ...] [--lang en|ko]
  - 앱과 같은 폭 규칙(ASCII 8px · 그 밖 16px, ov::tw/phr_width)으로 설정 화면의 칸마다 문구 폭을 잰다.
@@ -547,6 +547,16 @@ for lang in LANGS:
             t = dkey(v)
             if len(wrap_words(t, 560)) > 3:
                 fail(lang, "기타 설명 키(3줄 한도)", k, tw(t), 1680, t)
+
+# ---------- 문구 칸 바이트 한도 (kh_phrase.h phr_: 칸 = strlen(키)+1+240 바이트, 값이 더 길면 끝이 말없이 잘림 — v076h 한국어 desc_preset 사건) ----------
+for lang in LANGS:
+    for k, v in TBL[lang].items():
+        if v == k:
+            continue
+        lim = len(k.encode('utf-8')) + 240
+        n = len(v.encode('utf-8'))
+        if n > lim:
+            fail(lang, '문구 칸 바이트 한도(키+240)', k, n, lim, v)
 
 # ---------- 결과 ----------
 FAILS.sort(key=lambda f: (f[0], f[1], f[2]))
