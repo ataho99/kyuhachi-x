@@ -522,7 +522,7 @@ struct Ui {
           std::string o; for (auto & t : T) if (gm->ov.count(t.k)) { if (!o.empty()) o += ", "; o += t.n; }
           if (cur >= 0 && cur < MAXG && ovm[cur]) { if (!o.empty()) o += " + "; o += phr_("내 설정"); }
           line(phr_("설정"), o.empty() ? std::string(phr_("전역과 같음")) : o); }
-        line(phr_("판정"), gm->jshort.empty() ? std::string("-") : gm->jshort);
+        line(phr_("판정"), gm->jshort.empty() ? std::string("-") : std::string(phr_(gm->jshort.c_str())));
         if (!blk_cur().empty()) line(phr_("사유"), blk_cur(), OR); else line(phr_("플레이"), play_str(gm->play_s));
         line(phr_("저장"), (gm->lastslot >= 0 && gm->slot[gm->lastslot].used) ? phr_("슬롯 ") + slot_lbl(gm->lastslot) + "  " + gm->slot[gm->lastslot].stamp : std::string(phr_("없음")));
     }

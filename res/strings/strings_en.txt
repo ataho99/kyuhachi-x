@@ -1506,7 +1506,6 @@ touch_help=Remap the 8 touch keys. OK: pick, TRI: reset
 사용=On
 마우스: 터치 방식·가속·감도, 터치 스틱, 패드 스틱 마우스, 클릭 표시를 한곳에서 정합니다.=Mouse: touch style, accel, speed, touch stick, pad-stick mouse and click marker are set here.
 터치 스틱 조종: 방향 입력이 아날로그일 때 화면 스틱으로 방향키 대신 마우스를 움직입니다. 터치 모드가 키보드+마우스이고 방향 입력이 아날로그일 때만 적용됩니다.=Touch stick control: with Analog direction, the stick moves the mouse, not the arrows. Needs Keyboard+Mouse mode.
-마우스 방식: 트랙패드에서 커서를 움직이는 방법. 트랙패드 = 손가락을 끌면 바로 움직입니다. 길게 누름 = 0.3초 가만히 누른 뒤 끌어야 움직입니다. 게임 마우스 터치가 트랙패드일 때만 적용됩니다.=Mouse method: how the cursor moves on the trackpad. Trackpad = drag a finger to move at once. Long press = hold still for 0.3 s, then drag. Applies only when the game mouse touch is Trackpad.
 마우스 가속: 손가락을 빠르게 끌수록 커서가 더 멀리 갑니다. 끔·약·강. 게임 마우스 터치가 트랙패드일 때만 적용됩니다.=Mouse accel: the faster you drag, the farther the cursor goes. Off / Weak / Strong. Only with Trackpad touch.
 마우스 감도: 트랙패드 이동량과 터치 스틱 속도를 정합니다. 낮음·보통·높음.=Mouse speed: trackpad movement and touch stick speed. Low / Normal / High.
 두 손가락 우클릭: 켜면 두 손가락 탭이 오른쪽 클릭이 됩니다. 게임 마우스 터치가 트랙패드일 때만 적용됩니다.=2-finger R-click: a two-finger tap becomes a right click. Only with Trackpad touch.
@@ -1526,7 +1525,7 @@ A 검정=A Black
 성능=Performance
 버튼 표시=Show buttons
 위치 모드=Position mode
-위치 변=Position shift
+위치 변=Position edge
 위치 정렬=Position align
 직접 위치=Exact position
 줄 음량 설정=Line volume
