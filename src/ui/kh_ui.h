@@ -467,7 +467,7 @@ struct Ui {
         /* t851: 글자 단위 줄바꿈 — 상자 높이만큼 줄을 쓰고(간격 20 → 모자라면 16) 넘으면 마지막 줄을 … 로 */
         std::vector<std::pair<std::string, uint32_t> > rows;
         for (int pass = 0; pass < 2; pass++) {
-            rows.clear(); for (size_t i = 0; i < ln.size(); i++) { std::vector<std::string> w = wrap_text(ln[i], 560, 0); for (auto & s1 : w) rows.push_back(std::make_pair(s1, (orfrom >= 0 && (int)i >= orfrom) ? OR : WH)); }
+            rows.clear(); for (size_t i = 0; i < ln.size(); i++) { std::vector<std::string> w = wrap_words(ln[i], 560); for (auto & s1 : w) rows.push_back(std::make_pair(s1, (orfrom >= 0 && (int)i >= orfrom) ? OR : WH)); }
             const int maxl = (h - 28) / dy + 1; if ((int)rows.size() <= (maxl < 1 ? 1 : maxl) || dy <= 16 || pass) break; dy = 16;
         }
         { int maxl = (h - 28) / dy + 1; if (maxl < 1) maxl = 1;
