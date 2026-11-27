@@ -42,7 +42,7 @@ inline void Ui::k_edit(UKey k, Act & a) {
             if (k == UK_LEFT || k == UK_RIGHT) {
                 int d = k == UK_RIGHT ? 1 : -1; msg.clear();
                 if (sel == 6) { static const char * bs[] = { "", "A", "B", "C", "D" }; int cu = 0; std::string b = kv_get("boot"); for (int i = 0; i < 5; i++) if (b == bs[i]) cu = i; cu = (cu + d + 5) % 5; kv_set("boot", bs[cu]); }
-                else if (sel == 10) { static const char * ms[] = { "", "none", "optional", "pointer", "required" }; int cu = 0; std::string m = kv_get("mouse"); for (int i = 0; i < 5; i++) if (m == ms[i]) cu = i; cu = (cu + d + 5) % 5; kv_set("mouse", ms[cu]); }
+                else if (sel == 10) { static const char * ms[] = { "", "none", "required" }; int cu = 0; std::string m = kv_get("mouse"); if (m == "optional" || m == "pointer") m = "required"; for (int i = 0; i < 3; i++) if (m == ms[i]) cu = i; cu = (cu + d + 3) % 3;   /* t869: 기본 / 사용 안 함 / 사용 (옛 optional·pointer 는 사용으로 읽음) */ kv_set("mouse", ms[cu]); }
                 else if (sel == 11) { if (kv_get("install") == "hdd_new") { ed.erase("install"); ed.erase("hdd_mb"); } else { ed["install"] = "hdd_new"; if (!ed.count("hdd_mb")) ed["hdd_mb"] = "40"; } }
                 break;
             }
@@ -58,7 +58,7 @@ inline void Ui::k_edit(UKey k, Act & a) {
                 else if (sel == 11) { if (kv_get("install") == "hdd_new") { if (kv_get("disk_c").empty()) { hddsel = 0; install_start = false; scr = S_HDDASK; } } else { ed["install"] = "hdd_new"; if (!ed.count("hdd_mb")) ed["hdd_mb"] = "40"; } }
             }
             else if (k == UK_SQ) { if (save_ed()) leave_edit_to_ent(); }
-#if !defined(__ANDROID__)   /* #B4: 시험 실행은 윈도 경로·--windowed 명령을 만드는 윈도 전용 기능 — 안드로이드에서는 키·도움말 숨김 */
+#if !defined(__ANDROID__)   /* #B4: 시험 실행은 윈도 경로·--windowed 명령을 만드는 윈도 전용 기능 - 안드로이드에서는 키·도움말 숨김 */
             else if (k == UK_TRI) { std::vector<ent::Issue> is = ed_issues(); if (ent::has_error(is)) { msg = phr_("오류가 있어 시험할 수 없습니다: ") + is[0].msg; } else yn_open(S_EDIT, YN_TEST, phr_("저장하지 않은 값으로 ") + std::to_string(test_secs()) + phr_("초 실행해 봅니다."), phr_("세이브는 임시 폴더에 쓰고 끝나면 지웁니다."), phr_("실행할까요?")); }
 #endif
             else if (k == UK_SELECT) ed_setdef = !ed_setdef;
