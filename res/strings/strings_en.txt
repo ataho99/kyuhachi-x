@@ -1409,7 +1409,7 @@ hanacd: 디스크와 cd 가 함께 있음 — cd 를 게스트 IDE CD 장치로 
 실행환경: 부팅 시퀀스·언어·성능·글꼴·배속·진단=System: boot sequence, language, performance, fonts, fast-forward, diagnostics
 
 # t848 (#1497)
-화면 위치 (16:10)=Screen position (16:10)
+화면 위치 (16:10)=Screen pos. (16:10)
 화면 위치: 비율이 16:10 일 때 게임 화면을 화면 위·가운데·아래 중 어디에 붙일지 정합니다. 남는 검은 띠는 반대쪽으로 모이고, 오버레이 버튼은 4:3 기준 자리에 그대로 있습니다.=Screen position: when the ratio is 16:10, sets whether the game picture sits at the top, middle or bottom. The leftover black band moves to the other side; overlay buttons stay in their 4:3 place.
 오버레이 크기=Overlay size
 오버레이 평소 진하기=Overlay idle opacity
@@ -1516,3 +1516,12 @@ touch_help=Remap the 8 touch keys. OK: pick, TRI: reset
 앱 아이콘=App icon
 B 베이지=B Beige
 A 검정=A Black
+화면=Screen
+소리=Sound
+시스템=System
+세로 이동 (16:10)=V-shift (16:10)
+세로 이동: 16:10 에서 게임 화면을 위(-)·아래(+)로 PC-98 도트 단위로 옮깁니다(±40). ○ = 0 으로 되돌림. 넘치는 부분은 잘리고 빈 곳은 검정입니다. 이 작품만 따로 정할 수도 있습니다.=V-shift: at 16:10, moves the game picture up (-) or down (+) in PC-98 dot units (±40). ○ = back to 0. Overflow is cropped and empty areas are black. Can also be set per game.
+아래 화면 배치=Bottom screen layout
+트랙패드 있음=With trackpad
+트랙패드 없음=No trackpad
+아래 화면 배치: 트랙패드 있음 = 키보드 아래에 트랙패드와 L·R 버튼. 트랙패드 없음 = 트랙패드 자리를 비우고 L·R 버튼을 넓게 놓습니다(마우스를 쓸 때 등). 바로 적용되고 전역으로 저장됩니다.=Bottom screen layout: With trackpad = trackpad plus L/R buttons under the keyboard. No trackpad = the trackpad area is removed and the L/R buttons are widened (for use with a mouse, etc.). Applies immediately and is saved globally.

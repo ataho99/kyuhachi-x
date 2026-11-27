@@ -14,7 +14,7 @@ inline bool kh_factory_row(bool screen_page, int id, const Settings & s) {
     case 19: return s.pwrseq == d.pwrseq;   case 20: return s.hddhum == d.hddhum;   case 21: return s.hvol == d.hvol;
     case 22: return s.ovpos_mode == d.ovpos_mode;   case 23: return s.ovpos_edge == d.ovpos_edge;
     case 24: return s.ovpos_align == d.ovpos_align;   case 25: return s.ovpos_free == d.ovpos_free;
-    case 26: return s.mclick == d.mclick;   case 48: return s.ovsize == d.ovsize;   case 49: return s.ovalpha == d.ovalpha;   case 50: return s.ovauto == d.ovauto;   case 67: return s.topctl == d.topctl;   case 68: return s.appicon == d.appicon;   case 52: return s.touchbar == d.touchbar;   case 53: return s.touchmode == d.touchmode;   case 54: return s.touchdir == d.touchdir && s.touchdir2 == d.touchdir2;
+    case 26: return s.mclick == d.mclick;   case 48: return s.ovsize == d.ovsize;   case 49: return s.ovalpha == d.ovalpha;   case 50: return s.ovauto == d.ovauto;   case 67: return s.topctl == d.topctl;   case 68: return s.appicon == d.appicon;   case 69: return s.padlayout == d.padlayout;   case 52: return s.touchbar == d.touchbar;   case 53: return s.touchmode == d.touchmode;   case 54: return s.touchdir == d.touchdir && s.touchdir2 == d.touchdir2;
     case 29: return s.touchfx == d.touchfx;   case 30: return s.tfxsz == d.tfxsz;   case 31: return s.tfxmouse == d.tfxmouse;
     case 32: return s.tmouse == d.tmouse;   case 33: return s.backpos == d.backpos;
     case 34: return s.vibe == d.vibe;   case 35: return s.vibe_pct == d.vibe_pct;

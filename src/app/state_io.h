@@ -244,7 +244,7 @@ static void gh_apply_volume(const ui::Settings & s) {
 static void gh_apply_settings(const ui::Settings & s, bool vol) {
     kh_stk_set(s.stk_l, s.stk_r, s.dz_l, s.dz_r, s.stk_sp);   /* #619/#620/#624 */
     kbov::apply_pos(s.ovpos_mode, s.ovpos_edge, s.ovpos_align, s.ovpos_free);   /* E2R */
-    kbov::g_ov_size = s.ovsize; kbov::g_ov_alpha = s.ovalpha; kbov::g_ov_auto = s.ovauto != 0; kbov::g_dirty = true; gApp.vpos = s.vpos; gApp.vofs = s.vofs; kbov::g_topctl = s.topctl;
+    kbov::g_ov_size = s.ovsize; kbov::g_ov_alpha = s.ovalpha; kbov::g_ov_auto = s.ovauto != 0; kbov::g_dirty = true; gApp.vpos = s.vpos; gApp.vofs = s.vofs; kbov::g_topctl = s.topctl; kbov::g_padlayout = s.padlayout;
 #if defined(__ANDROID__)
     { static int ai_last_ = -1; if (ai_last_ != s.appicon) { ai_last_ = s.appicon; kha_set_icon_c(s.appicon); } }   /* v076c 3852 */
 #endif   /* t848 · v076c #3841 */

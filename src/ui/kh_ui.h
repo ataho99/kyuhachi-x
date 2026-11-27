@@ -124,7 +124,7 @@ struct Ui {
     std::vector<int> pg_leaf(int pg) const {   /* 페이지 안 줄 id (0 적용 범위·14 개별 설정 초기화 제외). 비는 폴더는 숨김 */
         std::vector<int> r; const bool w = scope == 1;
         switch (pg) {
-        case 2: { static const int f[4] = { 38, 39, 61, 40 }; for (int q = 0; q < 4; q++) if (!pg_leaf(conf_child(f[q])).empty()) r.push_back(f[q]); if (!w) { r.push_back(34); r.push_back(35); } break; }   /* v076c: 폴더 4개 + 진동 2줄(소리에서 이동). 직접 터치 줄은 터치 페이지로 */
+        case 2: { static const int f[4] = { 38, 39, 61, 40 }; for (int q = 0; q < 4; q++) if (!pg_leaf(conf_child(f[q])).empty()) r.push_back(f[q]); if (!w) { r.push_back(34); r.push_back(35); if (g_ui_panel_fn && g_ui_panel_fn()) r.push_back(69); } break; }   /* v076e: 아래 화면 배치 */   /* v076c: 폴더 4개 + 진동 2줄(소리에서 이동). 직접 터치 줄은 터치 페이지로 */
         case 3: { r.push_back(8); if (!in_game && cur >= 0 && cur < (int)games.size()) r.push_back(47); if (!w) r.push_back(13);
             r.push_back(18);
 #if defined(__ANDROID__)

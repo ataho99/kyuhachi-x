@@ -194,6 +194,7 @@ inline Act Ui::k_screen_conf(UKey k, Act & a) {
                 if (sel == 50) s.ovauto = s.ovauto ? 0 : 1;
                 if (sel == 67) { const bool pn_ = g_ui_panel_fn && g_ui_panel_fn(); const int cv_ = s.topctl < 0 ? (pn_ ? 0 : 1) : s.topctl; s.topctl = cv_ ? 0 : 1; save_now = true; }   /* v076c 3851 */
                 if (sel == 68) { s.appicon = s.appicon ? 0 : 1; save_now = true; }   /* v076c 3852 */
+                if (sel == 69) { s.padlayout = s.padlayout ? 0 : 1; save_now = true; }   /* v076e: 아래 화면 배치 */
                 if (sel == 52) { s.touchbar = s.touchbar ? 0 : 1; save_now = true; }
                 if (sel == 53) { s.touchmode = s.touchmode ? 0 : 1; save_now = true; }   /* t862a */
                 if (sel == 54) { if (s.touchmode) s.touchdir2 = s.touchdir2 ? 0 : 1; else s.touchdir = s.touchdir ? 0 : 1; save_now = true; }   /* t860: 터치 키 표시 - 고르는 즉시 저장 */
@@ -220,7 +221,7 @@ inline Act Ui::k_screen_conf(UKey k, Act & a) {
                 e.hddhum = def.hddhum; e.hvol = def.hvol; e.mclick = def.mclick; e.vibe = def.vibe; e.vibe_pct = def.vibe_pct; /*E1R*/
                 e.touchfx = def.touchfx; e.tfxsz = def.tfxsz; e.tfxmouse = def.tfxmouse; e.tmouse = def.tmouse; e.backpos = def.backpos;   /* kx-touch */ }
             e.ovbtn = def.ovbtn; e.ovpos_mode = def.ovpos_mode; e.ovpos_edge = def.ovpos_edge;
-            e.ovpos_align = def.ovpos_align; e.ovpos_free = def.ovpos_free; e.ovsize = def.ovsize; e.ovalpha = def.ovalpha; e.ovauto = def.ovauto; e.topctl = def.topctl; e.appicon = def.appicon; e.touchbar = def.touchbar; e.touchmode = def.touchmode; e.touchdir = def.touchdir; e.touchdir2 = def.touchdir2;
+            e.ovpos_align = def.ovpos_align; e.ovpos_free = def.ovpos_free; e.ovsize = def.ovsize; e.ovalpha = def.ovalpha; e.ovauto = def.ovauto; e.topctl = def.topctl; e.appicon = def.appicon; e.padlayout = def.padlayout; e.touchbar = def.touchbar; e.touchmode = def.touchmode; e.touchdir = def.touchdir; e.touchdir2 = def.touchdir2;
             if (conf_grp == 11) { e.stk_l = def.stk_l; e.stk_r = def.stk_r; e.dz_l = def.dz_l; e.dz_r = def.dz_r; e.stk_sp = def.stk_sp;   /* t869: 마우스 페이지 출하 값 */
                 if (scope == 0) { e.tmouse = def.tmouse; e.tfxmouse = def.tfxmouse; e.tmmode = def.tmmode; e.taccel = def.taccel; e.tsens = def.tsens; e.trclick = def.trclick; e.tstick = def.tstick; } }
             if (scope == 0) g.fpsd = def.fpsd; } dirty = true; a.t = A_APPLY; }

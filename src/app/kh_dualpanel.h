@@ -45,6 +45,7 @@ static void calc_layout(Lay & L, int W, int H, float d) {
     L.pad = { L.m, ph_y, pw, ph_h > 0 ? ph_h : 0 };
     int rx = L.m + pw + L.g, rw = W - L.m - rx, hh = (ph_h - L.g) / 2; if (hh < 0) hh = 0;
     L.bL = { rx, ph_y, rw, hh }; L.bR = { rx, ph_y + hh + L.g, rw, hh };
+    if (kbov::g_padlayout) { const int fw = W - 2 * L.m; L.pad = Rect{}; L.bL = { L.m, ph_y, fw, hh }; L.bR = { L.m, ph_y + hh + L.g, fw, hh }; }   /* v076e: 트랙패드 없음 → 트랙패드 자리 비우고 L·R 폭 전체 */
 }
 static Rect keyrect(const Lay & L, int i) {
     const kbt::Key & k = kbt::g_keys[i]; Rect r; int x0 = L.kb.x + (int)((long long)k.x4 * L.kb.w / kbt::KB_GRID_W4), x1 = L.kb.x + (int)((long long)(k.x4 + k.w4) * L.kb.w / kbt::KB_GRID_W4);
@@ -136,7 +137,7 @@ static void draw_panel(std::vector<uint32_t> & buf, const Lay & L) {
         for (int i = 0; i < kbt::g_nkeys && i < 160; i++) { Rect r = keyrect(L, i); bool dn = kbov::g_pressed[i] || kbov::g_latch[i]; button(c, r, kbt::g_keys[i].label, dn, false); }
     }
     if (!L.collapsed || g_tab == 1) {
-        if (!(kbov::g_mouseonly_fn && kbov::g_mouseonly_fn())) {   /* v076d: 마우스만 연결 시 트랙패드 그림만 숨김(터치는 그대로) */
+        if (L.pad.w > 0) {   /* v076e: 트랙패드 없음이면 그리지 않음 */
         c.rect(L.pad.x, L.pad.y, L.pad.w, L.pad.h, g_pad_dn ? 0x103030 : C_BG); frame(c, L.pad, C_BD);
         label(c, Rect{ L.pad.x + L.pad.w / 4, L.pad.y + L.pad.h / 3, L.pad.w / 2, L.pad.h / 3 }, "\xED\x8A\xB8\xEB\x9E\x99\xED\x8C\xA8\xEB\x93\x9C", C_DIM, g_pad_dn ? 0x103030 : C_BG); }
         button(c, L.bL, "L", g_l_dn, false); button(c, L.bR, "R", g_r_dn, false);
@@ -166,6 +167,7 @@ static void hook(void) {
     }
     if (g_sw <= 0 || g_sh <= 0) return;
     const unsigned now = SDL_GetTicks();
+    { static int pl_last_ = -1; if (pl_last_ != kbov::g_padlayout) { pl_last_ = kbov::g_padlayout; g_dirty = true; } }   /* v076e: 배치 바뀌면 다시 그림 */
     if (!g_dirty && now - g_last_post < 1000u) return;
     if (!E.MakeCurrent(dpy, g_surf, g_surf, ctx)) { if (!g_err_once) { g_err_once = true; gh_log("KD eglMakeCurrent(아래) fail err=0x%x", E.GetError()); } return; }
     E.SwapInterval(dpy, 0);

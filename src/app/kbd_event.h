@@ -170,9 +170,6 @@ static bool g_ovpad_inited = (kbov::g_pad_fn = gh_ov_padconn, true);
 static bool g_hwkey_seen = false;   /* v076c #3851: 물리 키보드 키 이벤트가 한 번이라도 왔는가(화면 키보드는 SDL 키 이벤트를 만들지 않음) */
 static bool gh_hwin(void) { return !kh_pads.empty() || g_hwkey_seen; }
 static bool g_hwin_inited = (kbov::g_hwin_fn = gh_hwin, true);
-static bool g_hwmouse_seen = false;   /* v076d: 물리 마우스 이벤트(터치 에코 아님)가 한 번이라도 왔는가 */
-static bool gh_mouseonly(void) { return g_hwmouse_seen && !g_hwkey_seen && kh_pads.empty(); }
-static bool g_mo_inited = (kbov::g_mouseonly_fn = gh_mouseonly, true);
 static bool gh_vpad_update(vpad::Geo & g, int & ww, int & wh, int & dw, int & dh) {   /* decides whether the pad is shown and active */
     bool ok = !(gApp.headless || !gApp.win || !gApp.use_gl || !gApp.boot_tick || gApp.menu_open || (gApp.loading && !gApp.noload));
     if (ok && !kbov::topctl_on()) ok = false;   /* v076c #3851: 위 화면 조작 표시 */
@@ -345,7 +342,6 @@ static bool g_ctl_show_init = (ctlzone::g_show_fn = gh_ctl_visible, true);
 static bool gh_ctl_event(const SDL_Event & e) {
     if (!gh_ctl_own_init) { for (int i = 0; i < 8; i++) gh_ctl_own[i] = 0; gh_ctl_own_init = true; }
     if (gApp.menu_open) return false;   /* E-6 메뉴 우선 */
-    if ((e.type == SDL_MOUSEMOTION && e.motion.which != SDL_TOUCH_MOUSEID) || (e.type == SDL_MOUSEBUTTONDOWN && e.button.which != SDL_TOUCH_MOUSEID)) g_hwmouse_seen = true;   /* v076d */
     if (e.type == SDL_FINGERDOWN) kbov::g_topctl_flash = SDL_GetTicks() + 3000u;   /* v076c #3851: 숨김 중 화면을 만지면 잠깐 다시 보임 */
     kbov::sync_ky();   /* t860 */
     int dw = 0, dh = 0; if (gApp.win) SDL_GL_GetDrawableSize(gApp.win, &dw, &dh);
