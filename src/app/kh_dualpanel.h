@@ -186,6 +186,7 @@ static void hook(void) {
 }
 } // namespace kd
 static void khd_gl_hook(void) { kd::hook(); }
+static bool khd_panel_on(void) { return kd::g_nw != 0; }
 
 /* ---- 메인 스레드: GFX_Events 에서 매 루프 부른다. 터치 대기열을 기존 입력 경로로 보낸다 */
 namespace kd {
@@ -254,5 +255,7 @@ static void khd_pump(void) {
 }
 #else
 static void khd_gl_hook(void) {}
+static bool khd_panel_on(void) { return false; }
 static void khd_pump(void) {}
 #endif
+static bool g_khd_reg = (kbov::g_panel_fn = khd_panel_on, g_ui_panel_fn = khd_panel_on, true);   /* v076c #3851 */

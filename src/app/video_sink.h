@@ -269,6 +269,7 @@ static void gl_rect_raw(int dw, int dh, int w, int h, int fit, int & x, int & y,
     if (rh > dh) { rh = dh; rw = (int)(rh * A + 0.5); }
     x = (dw - rw) / 2; y = (dh - rh) / 2;
     if (fit == FIT_1610) { const int vp = (int)gApp.vpos; if (vp == 1) y = 0; else if (vp == 2) y = dh - rh; }   /* t848: 남는 검은 줄을 위/아래로 몰기 */
+    if (fit == FIT_1610) y += (int)gApp.vofs * rh / 400;   /* v076c #3841: 세로 이동 = 도트(400줄 기준) × 현재 배율. 넘치는 부분은 잘림, 빈 곳은 검정 */
 }
 /* t857: 화면 둘레 테두리(실기 CRT 틀) — 그림이 놓이는 사각형을 사방 같은 폭(m)만큼 안으로 들인다. 정수배·16:10·4:3 모두 같은 규칙이라 여백이 0 이 되는 경우가 없다(m >= 6 px). android.ini bezel=0..100(천분율, 40 = 짧은 변의 4%, 기본 0 = 끔 — t868: 슨상 결정 없이 기본으로 켜지 않는다) */
 static int g_bezel_cfg = -2;

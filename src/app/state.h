@@ -249,6 +249,7 @@ struct AppState {
     double fps = 0;
     volatile int fit = FIT_43;
     volatile int vpos = 0;   /* t848: 16:10 일 때 게임 그림의 세로 위치 0 가운데 1 위 2 아래 (t850: 메뉴 중에도 같은 위치) */
+    volatile int vofs = 0;   /* v076c #3841: 16:10 일 때 세로 이동 도트(-40~40) */
     volatile int shader = SH_SHARP;
     volatile float curve = 0.0f;
 #if defined(__ANDROID__)

@@ -237,4 +237,17 @@ public class KhActivity extends SDLActivity {
             startActivity(i);
         } catch (Exception e) { Log.v(TAG, "khRestart fail " + e); }
     }
+
+    /* v076c #3852: 앱 아이콘 전환. which 0 = B(베이지, 기본) 1 = A(검정). activity-alias 두 개 중 하나만 켠다(새 쪽을 먼저 켠 뒤 옛 쪽을 끔). */
+    public void khSetIcon(int which) {
+        try {
+            android.content.pm.PackageManager pm = getPackageManager();
+            String ns = KhActivity.class.getPackage().getName();
+            android.content.ComponentName cb = new android.content.ComponentName(getPackageName(), ns + ".IconB");
+            android.content.ComponentName ca = new android.content.ComponentName(getPackageName(), ns + ".IconA");
+            android.content.ComponentName on = which == 1 ? ca : cb, off = which == 1 ? cb : ca;
+            pm.setComponentEnabledSetting(on, android.content.pm.PackageManager.COMPONENT_ENABLED_STATE_ENABLED, android.content.pm.PackageManager.DONT_KILL_APP);
+            pm.setComponentEnabledSetting(off, android.content.pm.PackageManager.COMPONENT_ENABLED_STATE_DISABLED, android.content.pm.PackageManager.DONT_KILL_APP);
+        } catch (Throwable t) { Log.v(TAG, "khSetIcon fail " + t); }
+    }
 }

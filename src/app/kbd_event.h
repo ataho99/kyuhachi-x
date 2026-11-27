@@ -167,8 +167,12 @@ static void gh_vpad_fire(int b, bool d) {
 static bool g_vpad_inited = (vpad::g_fire = gh_vpad_fire, true);
 static bool gh_ov_padconn(void) { return !kh_pads.empty(); }   /* t848: 패드 연결 시 오버레이 숨김 */
 static bool g_ovpad_inited = (kbov::g_pad_fn = gh_ov_padconn, true);
+static bool g_hwkey_seen = false;   /* v076c #3851: 물리 키보드 키 이벤트가 한 번이라도 왔는가(화면 키보드는 SDL 키 이벤트를 만들지 않음) */
+static bool gh_hwin(void) { return !kh_pads.empty() || g_hwkey_seen; }
+static bool g_hwin_inited = (kbov::g_hwin_fn = gh_hwin, true);
 static bool gh_vpad_update(vpad::Geo & g, int & ww, int & wh, int & dw, int & dh) {   /* decides whether the pad is shown and active */
     bool ok = !(gApp.headless || !gApp.win || !gApp.use_gl || !gApp.boot_tick || gApp.menu_open || (gApp.loading && !gApp.noload));
+    if (ok && !kbov::topctl_on()) ok = false;   /* v076c #3851: 위 화면 조작 표시 */
     if (ok && vpad::g_mode == 0) ok = false;
     if (ok && vpad::g_mode == 2 && (!kh_pads.empty() || SDL_GetNumTouchDevices() <= 0)) ok = false;   /* auto: touch screen and no real pad */
     int rx = 0, ry = 0, rw = 0, rh = 0;
@@ -199,6 +203,7 @@ static void gh_tlay_paths(void) {   /* t862c: 배치 저장 파일(설정 폴더
 }
 static bool gh_tlay_update(tlay::Geo & g, int & ww, int & wh, int & dw, int & dh) {
     bool ok = !(gApp.headless || !gApp.win || !gApp.use_gl || !gApp.boot_tick || gApp.menu_open || (gApp.loading && !gApp.noload));
+    if (ok && !kbov::topctl_on()) ok = false;   /* v076c #3851: 위 화면 조작 표시 */
     if (ok && gApp.ui_.g.touchbar == 0) ok = false;
     if (ok && vpad::g_show) ok = false;   /* 기존 가상 패드(옆 띠)가 켜져 있으면 양보 */
     if (ok && SDL_GetNumTouchDevices() <= 0) ok = false;
@@ -328,6 +333,7 @@ static bool g_tlay_inited2 = (gh_tlay_initlab(), tlay::g_lab = g_tlay_labv, tlay
 static bool gh_ctl_visible(void) {
     kbov::sync_ky();   /* t860 */
     if (gApp.menu_open) return false;   /* 메뉴가 열려 있으면 안 그림(지시서 ①) */
+    if (!kbov::topctl_on()) return false;   /* v076c #3851 */
     int dw = 0, dh = 0; if (gApp.win) SDL_GL_GetDrawableSize(gApp.win, &dw, &dh);
     return ctlzone::want_kbm(gApp.mouse_game, gApp.boot_tick != 0, gApp.menu_open, true /* t862b: 옛 하단 바 폐기 — tlay 가 대체 */, dw, dh);
 }
@@ -336,6 +342,7 @@ static bool g_ctl_show_init = (ctlzone::g_show_fn = gh_ctl_visible, true);
 static bool gh_ctl_event(const SDL_Event & e) {
     if (!gh_ctl_own_init) { for (int i = 0; i < 8; i++) gh_ctl_own[i] = 0; gh_ctl_own_init = true; }
     if (gApp.menu_open) return false;   /* E-6 메뉴 우선 */
+    if (e.type == SDL_FINGERDOWN) kbov::g_topctl_flash = SDL_GetTicks() + 3000u;   /* v076c #3851: 숨김 중 화면을 만지면 잠깐 다시 보임 */
     kbov::sync_ky();   /* t860 */
     int dw = 0, dh = 0; if (gApp.win) SDL_GL_GetDrawableSize(gApp.win, &dw, &dh);
     if (!ctlzone::want_kbm(gApp.mouse_game, gApp.boot_tick != 0, gApp.menu_open, true /* t862b: 옛 하단 바 폐기 — tlay 가 대체 */, dw, dh)) {
@@ -412,6 +419,7 @@ static bool gh_tpad_finger(const SDL_Event & e) {   /* kx-touch+E: 게임 마우
     return true; }
 static bool gh_game_event(const SDL_Event & e) {
     if (gApp.menu_open) return false;   /* E-6 메뉴 우선: 메뉴 열림時は 게임 입력이 손대지 않음(호출 쪽 GFX_Events 도 menu_open時は 안 부름) */
+    if (e.type == SDL_FINGERDOWN) kbov::g_topctl_flash = SDL_GetTicks() + 3000u;   /* v076c #3851: 숨김 중 화면을 만지면 잠깐 다시 보임 */
     if (gApp.ui_.g.tmouse == 0 && gApp.mouse_game && gApp.boot_tick && !gApp.menu_open) {   /* kx-touch: 트랙패드 - 손가락은 직접 처리하고 SDL 의 터치→마우스 흉내는 삼킨다 */
         if (e.type == SDL_FINGERDOWN || e.type == SDL_FINGERUP || e.type == SDL_FINGERMOTION) {
             if (gh_ctl_event(e)) return true;   /* E: 키 줄·L/R 버튼이 먼저(E-5), 밖은 터치패드(E-2) */
@@ -435,6 +443,7 @@ static bool gh_game_event(const SDL_Event & e) {
         return false; }   /* 빌드 5a: 트리거(L2·R2)는 입력 층(kh_trigger)이 배정표대로 처리 */
     case SDL_KEYDOWN: case SDL_KEYUP: {
         bool d = e.type == SDL_KEYDOWN; SDL_Keycode k = e.key.keysym.sym;
+        if (d && !g_hwkey_seen && k >= 8 && k < 128) g_hwkey_seen = true;   /* v076c #3851 */
         if (kh_xb_event(e)) return true;
         if (e.key.repeat) return true;
         if (k == SDLK_F12) { if (d && gApp.boot_tick) gApp.menu_req = true; return true; }
