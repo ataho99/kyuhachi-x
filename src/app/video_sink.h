@@ -285,6 +285,7 @@ static void gl_ovrect(int dw, int dh, int fit, int sx, int sy, int srw, int srh,
     if (fit == FIT_1610) { gl_rect(dw, dh, 640, 400, FIT_43, x, y, rw, rh); return; }
     x = sx; y = sy; rw = srw; rh = srh;
 }
+static void khd_gl_hook(void);   /* v076b: 아래 화면 조작판 (kh_dualpanel.h) */
 static int SDLCALL gl_thread(void *) {
     SDL_GL_MakeCurrent(gApp.win, gApp.glctx);
     int tw = 0, th = 0, cw = 0, ch = 0; int ovw = 0, ovh = 0, otw = 0, oth = 0; bool ov_has = false, ov_dirty = false; std::vector<uint32_t> sw;
@@ -452,7 +453,7 @@ static int SDLCALL gl_thread(void *) {
             gApp.shot_w = rwd; gApp.shot_h = rht;
             gApp.shot_req = 0;
         }
-        SDL_GL_SwapWindow(gApp.win);
+        SDL_GL_SwapWindow(gApp.win); khd_gl_hook();
         if (!gApp.vsync) SDL_Delay(8);
     }
     SDL_GL_MakeCurrent(gApp.win, NULL);

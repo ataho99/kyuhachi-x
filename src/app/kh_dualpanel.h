@@ -1,0 +1,258 @@
+/* app/kh_dualpanel.h -- v076b: 듀얼스크린 기기의 아래 화면 조작판.
+ * Java KhDual(Presentation+SurfaceView) 이 Surface 와 터치를 JNI 로 넘긴다. gl 스레드가 같은 EGL 컨텍스트로 두 번째 EGLSurface 에 조작판을 그린다.
+ * 터치는 메인 스레드(GFX_Events)에서 기존 입력 경로로 보낸다: 키 = kbov::key_down/up, 트랙패드 = gh_tpad_finger, L/R = gh_ctl_fire, 메뉴·저장·불러오기·속도 = gh_ov_act.
+ * 해상도 고정 없음: 모든 크기는 표면 크기(W,H)와 밀도(dens)에서 비율로 계산. 이미지 파일 없음(소프트웨어 그리기).
+ * 윗 메뉴 스타일: 검정 바탕 · 흰 2px 테두리 · 청록 글자 · 눌림 = 반전. */
+#pragma once
+#if defined(__ANDROID__)
+#include <jni.h>
+#include <dlfcn.h>
+#include <mutex>
+#include <vector>
+#include <string>
+
+namespace kd {
+typedef void * Ptr;
+struct Rect { int x = 0, y = 0, w = 0, h = 0; bool has(int px, int py) const { return px >= x && px < x + w && py >= y && py < y + h; } };
+struct Touch { int act; int pid; float x, y; int vw, vh; };
+enum { NSTRIP = 7 };
+static const char * const k_strip[NSTRIP] = { "\xEB\xA9\x94\xEB\x89\xB4", "\xEC\xA0\x80\xEC\x9E\xA5", "\xEB\xB6\x88\xEB\x9F\xAC\xEC\x98\xA4\xEA\xB8\xB0", "\xEC\x86\x8D\xEB\x8F\x84", "\xEB\x94\x94\xEC\x8A\xA4\xED\x81\xAC", "\xEB\xB3\xBC\xEB\xA5\xA8", "\xEC\xB9\x98\xED\x8A\xB8" };
+/* 메뉴 저장 불러오기 속도 디스크 볼륨 치트 -- 디스크·볼륨·치트는 기존 호출 자리를 못 찾아 아직 연결 안 함(흐리게 그림) */
+static const bool k_wired[NSTRIP] = { true, true, true, true, false, false, false };
+
+struct Lay {
+    int W = 0, H = 0; float d = 2.625f; int m = 0, g = 0; bool collapsed = false;
+    Rect strip[NSTRIP], kb, pad, bL, bR, tabK, tabP; int rh = 0;
+};
+/* 비율 배치 규칙: 윗줄 7버튼 / 키보드(25.5u x 6줄, 폭 가득) / 아래에 트랙패드 + L·R. 아래 자리가 90dp 보다 작으면 [키보드|패드] 탭으로 접는다 */
+static void calc_layout(Lay & L, int W, int H, float d) {
+    L.W = W; L.H = H; L.d = d > 0.5f ? d : 2.625f;
+    L.m = (int)fmaxf(6.0f * L.d, 0.013f * W); L.g = (int)fmaxf(3.0f * L.d, 0.0065f * W);
+    int sh = (int)fmaxf(32.0f * L.d, 0.074f * H); int bw = W - 2 * L.m - 6 * L.g; if (bw < 7) bw = 7;
+    for (int i = 0; i < NSTRIP; i++) { L.strip[i].x = L.m + i * (bw / NSTRIP + L.g); L.strip[i].y = L.m; L.strip[i].h = sh; L.strip[i].w = (i == NSTRIP - 1) ? (W - L.m - L.strip[i].x) : bw / NSTRIP; }
+    const float u = (float)(W - 2 * L.m) / 25.5f; const int top = L.m + sh + L.g;
+    int rh = (int)fminf(0.489f * H / 6.0f, 1.5f * u); if (rh < 8) rh = 8;
+    int below = H - L.m - (top + 6 * rh) - L.g; const int padMin = (int)(90.0f * L.d);
+    L.collapsed = below < padMin; int kby = top; int ph_y = 0, ph_h = 0;
+    if (L.collapsed) {
+        const int th = (int)(32.0f * L.d); const int tw = (W - 2 * L.m - L.g) / 2;
+        L.tabK = { L.m, top, tw, th }; L.tabP = { L.m + tw + L.g, top, W - L.m - (L.m + tw + L.g), th };
+        kby = top + th + L.g; int avail = H - L.m - kby; rh = (int)fminf((float)avail / 6.0f, 1.7f * u); if (rh < 8) rh = 8;
+        ph_y = kby; ph_h = H - L.m - kby;
+    } else { L.tabK = {}; L.tabP = {}; ph_y = top + 6 * rh + L.g; ph_h = H - L.m - ph_y; }
+    L.rh = rh; L.kb = { L.m, kby, W - 2 * L.m, 6 * rh };
+    int pw = (int)(0.679f * (W - 2 * L.m)); if (pw > W - 2 * L.m - 2 * (int)(24 * L.d)) pw = W - 2 * L.m - 2 * (int)(24 * L.d);
+    L.pad = { L.m, ph_y, pw, ph_h > 0 ? ph_h : 0 };
+    int rx = L.m + pw + L.g, rw = W - L.m - rx, hh = (ph_h - L.g) / 2; if (hh < 0) hh = 0;
+    L.bL = { rx, ph_y, rw, hh }; L.bR = { rx, ph_y + hh + L.g, rw, hh };
+}
+static Rect keyrect(const Lay & L, int i) {
+    const kbt::Key & k = kbt::g_keys[i]; Rect r; int x0 = L.kb.x + (int)((long long)k.x4 * L.kb.w / kbt::KB_GRID_W4), x1 = L.kb.x + (int)((long long)(k.x4 + k.w4) * L.kb.w / kbt::KB_GRID_W4);
+    r.x = x0 + 1; r.w = x1 - x0 - 2; r.y = L.kb.y + k.row * L.rh + 1; r.h = k.rows * L.rh - 2; return r;
+}
+
+/* ---- 공유 상태(JNI 스레드 · 메인 스레드 · gl 스레드) */
+static std::mutex g_mx;
+static void * g_nw = 0;            /* ANativeWindow* */
+static int g_sw = 0, g_sh = 0; static float g_dens = 2.625f;
+static bool g_nw_new = false;      /* 새 창 -> gl 스레드가 EGLSurface 만들기 */
+static void * g_dpy = 0; static void * g_surf = 0; static void * g_cfg = 0;
+static std::vector<Touch> g_q;
+static volatile bool g_dirty = true; static unsigned g_last_post = 0;
+static int g_tab = 0;                                   /* 접힘 모드: 0 키보드 1 패드 */
+static int g_strip_dn = -1; static bool g_l_dn = false, g_r_dn = false, g_pad_dn = false;
+
+/* ---- dlopen 한 함수들 */
+static void * (*p_fromSurface)(JNIEnv *, jobject) = 0; static void (*p_release)(void *) = 0;
+typedef void * (*pf_gcd)(void); typedef unsigned (*pf_mk)(void *, void *, void *, void *); typedef void * (*pf_cws)(void *, void *, void *, const int *);
+static struct EGLF {
+    void * (*GetCurrentDisplay)(void); void * (*GetCurrentContext)(void); void * (*GetCurrentSurface)(int);
+    unsigned (*QueryContext)(void *, void *, int, int *); unsigned (*ChooseConfig)(void *, const int *, void **, int, int *);
+    void * (*CreateWindowSurface)(void *, void *, void *, const int *); unsigned (*DestroySurface)(void *, void *);
+    unsigned (*MakeCurrent)(void *, void *, void *, void *); unsigned (*SwapBuffers)(void *, void *); unsigned (*SwapInterval)(void *, int); int (*GetError)(void);
+    bool ok;
+} E;
+static bool load_dl(void) {
+    static int tried = 0; if (tried) return E.ok; tried = 1; E.ok = false;
+    void * la = dlopen("libandroid.so", RTLD_NOW); void * le = dlopen("libEGL.so", RTLD_NOW);
+    if (!la || !le) { gh_log("KD dlopen fail android=%p egl=%p", la, le); return false; }
+    p_fromSurface = (void * (*)(JNIEnv *, jobject))dlsym(la, "ANativeWindow_fromSurface"); p_release = (void (*)(void *))dlsym(la, "ANativeWindow_release");
+#define LE_(m, n) E.m = (decltype(E.m))dlsym(le, n); if (!E.m) { gh_log("KD dlsym %s fail", n); return false; }
+    LE_(GetCurrentDisplay, "eglGetCurrentDisplay"); LE_(GetCurrentContext, "eglGetCurrentContext"); LE_(GetCurrentSurface, "eglGetCurrentSurface");
+    LE_(QueryContext, "eglQueryContext"); LE_(ChooseConfig, "eglChooseConfig"); LE_(CreateWindowSurface, "eglCreateWindowSurface"); LE_(DestroySurface, "eglDestroySurface");
+    LE_(MakeCurrent, "eglMakeCurrent"); LE_(SwapBuffers, "eglSwapBuffers"); LE_(SwapInterval, "eglSwapInterval"); LE_(GetError, "eglGetError");
+#undef LE_
+    if (!p_fromSurface || !p_release) { gh_log("KD ANativeWindow dlsym fail"); return false; }
+    E.ok = true; return true;
+}
+
+/* ---- JNI */
+static void drop_surface_locked(void) {   /* g_mx 를 쥔 채로 */
+    if (g_surf && g_dpy && E.ok) { E.DestroySurface(g_dpy, g_surf); gh_log("KD EGLSurface 파괴"); }
+    g_surf = 0;
+    if (g_nw && p_release) p_release(g_nw);
+    g_nw = 0; g_nw_new = false;
+}
+} // namespace kd
+
+extern "C" JNIEXPORT void JNICALL Java_org_libsdl_app_KhDual_nativeSurface(JNIEnv * env, jclass, jobject surface, jint w, jint h, jfloat dens) {
+    std::lock_guard<std::mutex> lk(kd::g_mx);
+    if (!kd::load_dl()) return;
+    kd::drop_surface_locked();
+    if (!surface) { gh_log("KD nativeSurface null (닫힘)"); return; }
+    kd::g_nw = kd::p_fromSurface(env, surface); kd::g_sw = w; kd::g_sh = h; kd::g_dens = dens; kd::g_nw_new = kd::g_nw != 0; kd::g_dirty = true;
+    gh_log("KD nativeSurface %dx%d dens=%.3f nw=%p", (int)w, (int)h, (double)dens, kd::g_nw);
+}
+extern "C" JNIEXPORT void JNICALL Java_org_libsdl_app_KhDual_nativeTouch(JNIEnv *, jclass, jint act, jint pid, jfloat x, jfloat y, jint vw, jint vh) {
+    std::lock_guard<std::mutex> lk(kd::g_mx);
+    if (kd::g_q.size() < 512) kd::g_q.push_back({ (int)act, (int)pid, (float)x, (float)y, (int)vw, (int)vh });
+}
+
+namespace kd {
+/* ---- 그리기 (ov::Canvas 소프트웨어) */
+static const uint32_t C_BG = 0x000000, C_FG = 0x00FFFF, C_BD = 0xFFFFFF, C_DIM = 0x336666;
+static void frame(ov::Canvas & c, const Rect & r, uint32_t bd) {
+    c.rect(r.x, r.y, r.w, 2, bd); c.rect(r.x, r.y + r.h - 2, r.w, 2, bd); c.rect(r.x, r.y, 2, r.h, bd); c.rect(r.x + r.w - 2, r.y, 2, r.h, bd);
+}
+/* 16px 글꼴을 정수 배로 키워 상자 가운데에 놓는다 */
+static void label(ov::Canvas & c, const Rect & r, const char * s, uint32_t fg, uint32_t bg) {
+    int tw = ov::tw(s); if (tw <= 0) return; int sc = (int)fminf((float)(r.h - 8) * 0.55f / 16.0f, (float)(r.w - 8) / (float)tw); if (sc < 1) sc = 1; if (sc > 5) sc = 5;
+    std::vector<uint32_t> tmp((size_t)(tw + 2) * 18, bg); ov::Canvas t; t.p = tmp.data(); t.w = tw + 2; t.h = 18; t.shim = false; t.bgfill = false;
+    ov::text(t, 1, 1, s, fg, bg);
+    const int ow = (tw + 2) * sc, oh = 18 * sc; const int ox = r.x + (r.w - ow) / 2, oy = r.y + (r.h - oh) / 2;
+    c.clip(r.x + 2, r.y + 2, r.w - 4, r.h - 4);
+    for (int j = 0; j < oh; j++) for (int i = 0; i < ow; i++) { uint32_t v = tmp[(size_t)(j / sc) * (tw + 2) + (i / sc)]; if (v != bg) c.set(ox + i, oy + j, v); }
+    c.unclip();
+}
+static void button(ov::Canvas & c, const Rect & r, const char * s, bool down, bool dim) {
+    uint32_t bg = down ? C_BD : C_BG, fg = down ? C_BG : (dim ? C_DIM : C_FG), bd = dim ? C_DIM : C_BD;
+    c.rect(r.x, r.y, r.w, r.h, bg); frame(c, r, bd); label(c, r, s, fg, bg);
+}
+static void draw_panel(std::vector<uint32_t> & buf, const Lay & L) {
+    buf.assign((size_t)L.W * L.H, C_BG); ov::Canvas c; c.p = buf.data(); c.w = L.W; c.h = L.H; c.shim = false; c.bgfill = false;
+    for (int i = 0; i < NSTRIP; i++) button(c, L.strip[i], k_strip[i], g_strip_dn == i, !k_wired[i]);
+    if (L.collapsed) { button(c, L.tabK, "\xED\x82\xA4\xEB\xB3\xB4\xEB\x93\x9C", g_tab == 0, false); button(c, L.tabP, "\xED\x8C\xA8\xEB\x93\x9C", g_tab == 1, false); }
+    if (!L.collapsed || g_tab == 0) {
+        for (int i = 0; i < kbt::g_nkeys && i < 160; i++) { Rect r = keyrect(L, i); bool dn = kbov::g_pressed[i] || kbov::g_latch[i]; button(c, r, kbt::g_keys[i].label, dn, false); }
+    }
+    if (!L.collapsed || g_tab == 1) {
+        c.rect(L.pad.x, L.pad.y, L.pad.w, L.pad.h, g_pad_dn ? 0x103030 : C_BG); frame(c, L.pad, C_BD);
+        label(c, Rect{ L.pad.x + L.pad.w / 4, L.pad.y + L.pad.h / 3, L.pad.w / 2, L.pad.h / 3 }, "\xED\x8A\xB8\xEB\x9E\x99\xED\x8C\xA8\xEB\x93\x9C", C_DIM, g_pad_dn ? 0x103030 : C_BG);
+        button(c, L.bL, "L", g_l_dn, false); button(c, L.bR, "R", g_r_dn, false);
+    }
+    for (auto & p : buf) p |= 0xFF000000u;
+}
+
+/* ---- gl 스레드: 위 화면 swap 직후 불린다 */
+static GLuint g_tex = 0; static int g_tw = 0, g_th = 0; static std::vector<uint32_t> g_buf, g_up;
+static Lay g_lay; static bool g_err_once = false;
+} // namespace kd
+
+namespace kd {
+static void hook(void) {
+
+    std::unique_lock<std::mutex> lk(g_mx, std::try_to_lock); if (!lk.owns_lock()) return;
+    if (!g_nw || !E.ok) return;
+    void * dpy = E.GetCurrentDisplay(), * ctx = E.GetCurrentContext(), * sd = E.GetCurrentSurface(0x3059 /*EGL_DRAW*/), * sr = E.GetCurrentSurface(0x305A /*EGL_READ*/);
+    if (!dpy || !ctx || !sd || !sr) return;   /* 현재 면을 못 얻으면 건드리지 않는다 */
+    if (!g_surf) {
+        int cid = 0; if (!E.QueryContext(dpy, ctx, 0x3028 /*EGL_CONFIG_ID*/, &cid)) return;
+        const int at[] = { 0x3028, cid, 0x3038 }; void * cfg = 0; int n = 0;
+        if (!E.ChooseConfig(dpy, at, &cfg, 1, &n) || n < 1) { if (!g_err_once) { g_err_once = true; gh_log("KD eglChooseConfig fail err=0x%x", E.GetError()); } return; }
+        const int na[] = { 0x3038 }; g_surf = E.CreateWindowSurface(dpy, cfg, g_nw, na); g_dpy = dpy; g_cfg = cfg; g_nw_new = false;
+        if (!g_surf) { if (!g_err_once) { g_err_once = true; gh_log("KD eglCreateWindowSurface fail err=0x%x", E.GetError()); } return; }
+        gh_log("KD EGLSurface 생성 %dx%d cfg=%d", g_sw, g_sh, cid); g_dirty = true; g_tex = 0; g_tw = g_th = 0;
+    }
+    if (g_sw <= 0 || g_sh <= 0) return;
+    const unsigned now = SDL_GetTicks();
+    if (!g_dirty && now - g_last_post < 1000u) return;
+    if (!E.MakeCurrent(dpy, g_surf, g_surf, ctx)) { if (!g_err_once) { g_err_once = true; gh_log("KD eglMakeCurrent(아래) fail err=0x%x", E.GetError()); } return; }
+    E.SwapInterval(dpy, 0);
+    if (g_dirty || g_buf.size() != (size_t)g_sw * g_sh) { calc_layout(g_lay, g_sw, g_sh, g_dens); draw_panel(g_buf, g_lay); g_dirty = false; if (g_tex) { g_tw = 0; } }
+    if (g_tex == 0) { glGenTextures(1, &g_tex); glBindTexture(GL_TEXTURE_2D, g_tex); glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE); glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE); g_tw = g_th = 0; }
+    glBindTexture(GL_TEXTURE_2D, g_tex);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_NEAREST); glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_NEAREST);
+    glTexImage2D(GL_TEXTURE_2D, 0, GH_INTFMT, g_sw, g_sh, 0, GH_PIXFMT, GL_UNSIGNED_BYTE, gh_up(g_buf, (size_t)g_sw * g_sh, g_up)); g_tw = g_sw; g_th = g_sh;
+    glViewport(0, 0, g_sw, g_sh); glDisable(GL_BLEND);
+    if (gApp.prog_ov.ok) {
+        F.UseProgram(gApp.prog_ov.p); if (gApp.prog_ov.uTex >= 0) F.Uniform1i(gApp.prog_ov.uTex, 0);
+        F.BindBuffer(GL_ARRAY_BUFFER, gApp.vbo); F.EnableVertexAttribArray(0); F.EnableVertexAttribArray(1);
+        F.VertexAttribPointer(0, 2, GL_FLOAT, 0, 16, (const void *)0); F.VertexAttribPointer(1, 2, GL_FLOAT, 0, 16, (const void *)8);
+        glDrawArrays(GL_TRIANGLE_STRIP, 0, 4);
+    }
+    E.SwapBuffers(dpy, g_surf); g_last_post = now;
+    E.MakeCurrent(dpy, sd, sr, ctx);   /* 위 화면 면으로 복귀 */
+    glBindTexture(GL_TEXTURE_2D, gApp.tex_gl);
+}
+} // namespace kd
+static void khd_gl_hook(void) { kd::hook(); }
+
+/* ---- 메인 스레드: GFX_Events 에서 매 루프 부른다. 터치 대기열을 기존 입력 경로로 보낸다 */
+namespace kd {
+struct Own { bool on = false; int pid = 0; int type = 0; int idx = 0; unsigned t0 = 0; };   /* type: 1 키 2 줄 3 탭 4 패드 5 L 6 R */
+static Own g_own[10];
+static void pad_ev(int type, int pid, float bx, float by) {
+    SDL_Event e; memset(&e, 0, sizeof e); e.type = type; int ww = 640, wh = 400; if (gApp.win) SDL_GetWindowSize(gApp.win, &ww, &wh); if (ww <= 0) ww = 640; if (wh <= 0) wh = 400;
+    e.tfinger.touchId = 0x4B44; e.tfinger.fingerId = 7000 + pid; e.tfinger.x = bx / (float)ww; e.tfinger.y = by / (float)wh; e.tfinger.pressure = 1.0f;
+    gh_tpad_finger(e);
+}
+static void strip_act(int i, bool down, unsigned dt) {
+    if (!k_wired[i]) { if (down) gh_log("KD 줄 버튼 %d 미연결(호출 자리 못 찾음)", i); return; }
+    if (down) return;
+    if (i == 0) gh_ov_act(1); else if (i == 1) gh_ov_act(2); else if (i == 2) gh_ov_act(dt >= 500u ? 3 : 5); else if (i == 3) gh_ov_act(4);
+}
+static void on_touch(const Touch & t) {
+    Lay L; { std::lock_guard<std::mutex> lk(g_mx); L = g_lay; if (L.W <= 0) calc_layout(L, g_sw, g_sh, g_dens); }
+    const int W = L.W > 0 ? L.W : t.vw, H = L.H > 0 ? L.H : t.vh; if (W <= 0 || H <= 0) return;
+    const float bx = t.vw > 0 ? t.x * (float)W / (float)t.vw : t.x, by = t.vh > 0 ? t.y * (float)H / (float)t.vh : t.y; const int ix = (int)bx, iy = (int)by;
+    const unsigned now = SDL_GetTicks();
+    const int a = t.act; /* 0 DOWN 1 UP 2 MOVE 3 CANCEL 5 PTR_DOWN 6 PTR_UP */
+    int si = -1; for (int i = 0; i < 10; i++) if (g_own[i].on && g_own[i].pid == t.pid) si = i;
+    if (a == 0 || a == 5) {
+        if (si >= 0) return; for (int i = 0; i < 10; i++) if (!g_own[i].on) { si = i; break; } if (si < 0) return;
+        Own o; o.on = true; o.pid = t.pid; o.t0 = now; o.type = 0;
+        if (gApp.menu_open) { gh_log("KD 메뉴 열림: 조작판 터치 무시"); return; }
+        for (int i = 0; i < NSTRIP && !o.type; i++) if (L.strip[i].has(ix, iy)) { o.type = 2; o.idx = i; }
+        if (!o.type && L.collapsed) { if (L.tabK.has(ix, iy)) { o.type = 3; o.idx = 0; } else if (L.tabP.has(ix, iy)) { o.type = 3; o.idx = 1; } }
+        if (!o.type && (!L.collapsed || g_tab == 0)) for (int i = 0; i < kbt::g_nkeys && i < 160; i++) if (keyrect(L, i).has(ix, iy)) { o.type = 1; o.idx = i; break; }
+        if (!o.type && (!L.collapsed || g_tab == 1)) {
+            if (L.pad.has(ix, iy)) o.type = 4; else if (L.bL.has(ix, iy)) o.type = 5; else if (L.bR.has(ix, iy)) o.type = 6;
+        }
+        if (!o.type) return;
+        g_own[si] = o;
+        switch (o.type) {
+        case 1: kbov::key_down(o.idx); break;
+        case 2: g_strip_dn = o.idx; strip_act(o.idx, true, 0); break;
+        case 3: g_tab = o.idx; break;
+        case 4: g_pad_dn = true; pad_ev(SDL_FINGERDOWN, t.pid, bx, by); break;
+        case 5: g_l_dn = true; gh_ctl_fire(ctlzone::BTN_L, true); break;
+        case 6: g_r_dn = true; gh_ctl_fire(ctlzone::BTN_R, true); break;
+        }
+        g_dirty = true; return;
+    }
+    if (si < 0) return;
+    Own & o = g_own[si];
+    if (a == 2) { if (o.type == 4) pad_ev(SDL_FINGERMOTION, t.pid, bx, by); return; }
+    if (a == 1 || a == 6 || a == 3) {
+        switch (o.type) {
+        case 1: kbov::key_up(o.idx); break;
+        case 2: { bool inside = L.strip[o.idx].has(ix, iy) && a != 3; if (inside) strip_act(o.idx, false, now - o.t0); g_strip_dn = -1; break; }
+        case 4: g_pad_dn = false; pad_ev(SDL_FINGERUP, t.pid, bx, by); break;
+        case 5: g_l_dn = false; gh_ctl_fire(ctlzone::BTN_L, false); break;
+        case 6: g_r_dn = false; gh_ctl_fire(ctlzone::BTN_R, false); break;
+        }
+        o.on = false; g_dirty = true;
+    }
+}
+} // namespace kd
+
+static void khd_pump(void) {
+    std::vector<kd::Touch> q; { std::lock_guard<std::mutex> lk(kd::g_mx); if (kd::g_q.empty()) return; q.swap(kd::g_q); }
+    static int logn = 0;
+    for (auto & t : q) { if (logn < 60) { logn++; gh_log("KD touch act=%d pid=%d x=%d y=%d view=%dx%d", t.act, t.pid, (int)t.x, (int)t.y, t.vw, t.vh); } kd::on_touch(t); }
+    /* 눌림 표시(키 반전)용 레이아웃을 gl 스레드와 공유: 마지막 계산본 */
+}
+#else
+static void khd_gl_hook(void) {}
+static void khd_pump(void) {}
+#endif

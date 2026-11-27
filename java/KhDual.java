@@ -2,17 +2,16 @@ package org.libsdl.app;
 
 import android.app.Presentation;
 import android.content.Context;
-import android.graphics.Canvas;
-import android.graphics.Paint;
 import android.graphics.Point;
 import android.hardware.display.DisplayManager;
 import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
-import android.os.SystemClock;
+import android.util.DisplayMetrics;
 import android.util.Log;
 import android.view.Display;
 import android.view.MotionEvent;
+import android.view.Surface;
 import android.view.SurfaceHolder;
 import android.view.SurfaceView;
 import android.view.View;
@@ -23,12 +22,15 @@ import java.text.SimpleDateFormat;
 import java.util.Date;
 import java.util.Locale;
 
-// v076a 단계 1: 듀얼스크린 기기의 보조(아래) 화면에 Presentation + 단색 SurfaceView 를 띄우고 터치 좌표를 로그로만 남긴다.
-// 게임·입력 경로에는 연결하지 않는다. 보조 화면이 없는 기기(노바 등)에서는 아무것도 만들지 않는다.
-// 로그: <앱 외부 files>/logs/kh_dual_step1.txt (+ logcat 태그 KhDual)
+// v076b: 듀얼스크린 기기의 보조(아래) 화면 조작판. Presentation 안의 SurfaceView 의 Surface 를 네이티브로 넘기면 gl 스레드가 두 번째 EGLSurface 로 그린다.
+// 터치는 MotionEvent 를 그대로 네이티브로 넘긴다(레이아웃·판정은 전부 C++). 보조 화면이 없는 기기(노바 등)에서는 아무것도 만들지 않는다.
+// 로그: <앱 외부 files>/logs/kh_dual_v076b.txt (+ logcat 태그 KhDual)
 final class KhDual {
     private static final String TAG = "KhDual";
-    private static final String BUILD = "v076a step1";
+    private static final String BUILD = "v076b";
+
+    private static native void nativeSurface(Surface s, int w, int h, float dens);
+    private static native void nativeTouch(int act, int pid, float x, float y, int vw, int vh);
 
     private final KhActivity act;
     private final Handler h = new Handler(Looper.getMainLooper());
@@ -38,11 +40,8 @@ final class KhDual {
     private boolean registered = false;
     private Pres pres;
     private FileWriter lf;
-    private long lastMoveMs = 0;
-    private int svW = 0, svH = 0;
-    private float lastX = -1, lastY = -1;
-    private String lastTouch = "-";
-    private SurfaceHolder holder;
+    private float dens = 2.625f;
+    private int logn = 0;
 
     KhDual(KhActivity a) { act = a; }
 
@@ -108,7 +107,10 @@ final class KhDual {
         try {
             Point sz = new Point();
             d.getRealSize(sz);
-            log("show on display id=" + d.getDisplayId() + " name=" + d.getName() + " flags=0x" + Integer.toHexString(d.getFlags()) + " real=" + sz.x + "x" + sz.y + " own=" + act.getWindowManager().getDefaultDisplay().getDisplayId());
+            DisplayMetrics dmx = new DisplayMetrics();
+            d.getRealMetrics(dmx);
+            dens = dmx.density > 0.5f ? dmx.density : 2.625f;
+            log("show on display id=" + d.getDisplayId() + " name=" + d.getName() + " flags=0x" + Integer.toHexString(d.getFlags()) + " real=" + sz.x + "x" + sz.y + " dens=" + dens + " own=" + act.getWindowManager().getDefaultDisplay().getDisplayId());
             pres = new Pres(act, d);
             pres.show();
             log("presentation.show() 호출됨");
@@ -120,9 +122,9 @@ final class KhDual {
 
     private void dismiss() {
         if (pres == null) return;
+        try { nativeSurface(null, 0, 0, 0f); } catch (Throwable t) { }
         try { pres.dismiss(); } catch (Throwable t) { log("dismiss fail " + t); }
         pres = null;
-        holder = null;
         log("presentation 닫음");
     }
 
@@ -135,9 +137,15 @@ final class KhDual {
             getWindow().addFlags(WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE | WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL);
             SurfaceView sv = new SurfaceView(getContext());
             sv.getHolder().addCallback(new SurfaceHolder.Callback() {
-                public void surfaceCreated(SurfaceHolder hd) { holder = hd; log("surfaceCreated"); draw(); }
-                public void surfaceChanged(SurfaceHolder hd, int fmt, int w, int hh) { holder = hd; svW = w; svH = hh; log("surfaceChanged " + w + "x" + hh); draw(); }
-                public void surfaceDestroyed(SurfaceHolder hd) { log("surfaceDestroyed"); holder = null; }
+                public void surfaceCreated(SurfaceHolder hd) { log("surfaceCreated"); }
+                public void surfaceChanged(SurfaceHolder hd, int fmt, int w, int hh) {
+                    log("surfaceChanged " + w + "x" + hh);
+                    try { nativeSurface(hd.getSurface(), w, hh, dens); } catch (Throwable t) { log("nativeSurface fail " + t); }
+                }
+                public void surfaceDestroyed(SurfaceHolder hd) {
+                    log("surfaceDestroyed");
+                    try { nativeSurface(null, 0, 0, 0f); } catch (Throwable t) { log("nativeSurface(null) fail " + t); }
+                }
             });
             sv.setOnTouchListener(new View.OnTouchListener() {
                 public boolean onTouch(View v, MotionEvent e) { touch(v, e); return true; }
@@ -149,57 +157,17 @@ final class KhDual {
     private void touch(View v, MotionEvent e) {
         try {
             int a = e.getActionMasked();
-            int n = e.getPointerCount();
+            int vw = v.getWidth(), vh = v.getHeight();
             if (a == MotionEvent.ACTION_MOVE) {
-                long now = SystemClock.uptimeMillis();
-                if (now - lastMoveMs < 80) return;
-                lastMoveMs = now;
-                for (int i = 0; i < n; i++) log("MOVE p" + e.getPointerId(i) + " x=" + (int) e.getX(i) + " y=" + (int) e.getY(i));
-                lastX = e.getX(0); lastY = e.getY(0);
-                lastTouch = "MOVE " + (int) lastX + "," + (int) lastY;
+                for (int i = 0; i < e.getPointerCount(); i++) nativeTouch(2, e.getPointerId(i), e.getX(i), e.getY(i), vw, vh);
+            } else if (a == MotionEvent.ACTION_CANCEL) {
+                for (int i = 0; i < e.getPointerCount(); i++) nativeTouch(3, e.getPointerId(i), e.getX(i), e.getY(i), vw, vh);
             } else {
                 int idx = e.getActionIndex();
-                String nm = MotionEvent.actionToString(a);
-                int x = (int) e.getX(idx), y = (int) e.getY(idx);
-                log(nm + " p" + e.getPointerId(idx) + " x=" + x + " y=" + y + " n=" + n + " view=" + v.getWidth() + "x" + v.getHeight()
-                    + " dev=" + e.getDeviceId() + " src=0x" + Integer.toHexString(e.getSource()) + " disp=" + (v.getDisplay() != null ? v.getDisplay().getDisplayId() : -1));
-                if (a == MotionEvent.ACTION_UP || a == MotionEvent.ACTION_CANCEL) { lastX = -1; lastY = -1; }
-                else { lastX = x; lastY = y; }
-                lastTouch = nm + " " + x + "," + y;
+                if (logn < 40) { logn++; log(MotionEvent.actionToString(a) + " p" + e.getPointerId(idx) + " x=" + (int) e.getX(idx) + " y=" + (int) e.getY(idx) + " view=" + vw + "x" + vh + " dev=" + e.getDeviceId() + " src=0x" + Integer.toHexString(e.getSource()) + " disp=" + (v.getDisplay() != null ? v.getDisplay().getDisplayId() : -1)); }
+                nativeTouch(a, e.getPointerId(idx), e.getX(idx), e.getY(idx), vw, vh);
             }
-            draw();
         } catch (Throwable t) { log("touch fail " + t); }
-    }
-
-    private void draw() {
-        SurfaceHolder hd = holder;
-        if (hd == null) return;
-        Canvas c = null;
-        try {
-            c = hd.lockCanvas();
-            if (c == null) return;
-            c.drawColor(0xFF0B3C3C);
-            Paint p = new Paint();
-            p.setAntiAlias(true);
-            p.setColor(0xFFE0FFFF);
-            p.setTextSize(44);
-            c.drawText("KYUHACHI X DUAL  " + BUILD, 40, 90, p);
-            p.setTextSize(34);
-            c.drawText("surface " + svW + " x " + svH, 40, 150, p);
-            c.drawText("touch: " + lastTouch, 40, 210, p);
-            if (lastX >= 0) {
-                p.setStyle(Paint.Style.STROKE);
-                p.setStrokeWidth(5);
-                p.setColor(0xFFFFE000);
-                c.drawCircle(lastX, lastY, 44, p);
-                c.drawLine(lastX - 70, lastY, lastX + 70, lastY, p);
-                c.drawLine(lastX, lastY - 70, lastX, lastY + 70, p);
-            }
-        } catch (Throwable t) {
-            log("draw fail " + t);
-        } finally {
-            if (c != null) { try { hd.unlockCanvasAndPost(c); } catch (Throwable t) { } }
-        }
     }
 
     private synchronized void log(String s) {
@@ -210,7 +178,7 @@ final class KhDual {
                 if (dir == null) dir = act.getFilesDir();
                 File ld = new File(dir, "logs");
                 ld.mkdirs();
-                lf = new FileWriter(new File(ld, "kh_dual_step1.txt"), true);
+                lf = new FileWriter(new File(ld, "kh_dual_v076b.txt"), true);
                 lf.write(tf.format(new Date()) + " == KhDual " + BUILD + " pid=" + android.os.Process.myPid() + "\n");
             }
             lf.write(tf.format(new Date()) + " " + s + "\n");

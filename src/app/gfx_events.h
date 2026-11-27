@@ -69,6 +69,7 @@ void GFX_Events(void) {
         if (!gApp.headless) gh_wm_poll();
         { extern bool user_cursor_locked; bool lk = gApp.mouse_game && gApp.boot_tick && !gApp.menu_open; if (lk != user_cursor_locked) { user_cursor_locked = lk; gh_log("mouse: 코어 user_cursor_locked=%d (PC-98 버스마우스는 이 값이 참이어야 이동량을 받는다)", (int)lk); } }   /* r021: 코어 Mouse_CursorMoved 는 user_cursor_locked 일 때만 pc98_mouse_movement_apply 를 부른다 (r020 에서 커서가 안 움직인 원인) */
         if (!gApp.headless && gApp.win) { bool want = gApp.mouse_game && gApp.boot_tick && !gApp.menu_open && !gApp.mouse_free && !kbov::g_vis; if (want != gApp.relmouse) { gApp.relmouse = want; SDL_SetRelativeMouseMode(want ? SDL_TRUE : SDL_FALSE); gh_log("mouse: SDL 상대 마우스 모드 %s", want ? "켬" : "끔"); } }
+        khd_pump();   /* v076b: 아래 화면 터치 대기열 */
         if (gApp.menu_req) { gApp.menu_req = false; gh_menu_run(); }
         if (gApp.boot_tick) {
             unsigned int since = now - gApp.boot_tick;
