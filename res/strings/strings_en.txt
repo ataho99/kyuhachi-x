@@ -408,7 +408,7 @@ BGM 음량=BGM volume
 소리 출력 장치=Output device
 배속 배율=Speed-up rate
 배속 방식=Speed-up mode
-배속 중 소리=Sound while sped up
+배속 중 소리=Speed-up sound
 부팅 시퀀스=Boot sequence
 배속 표시=Speed display
 기본 장치=Default device
@@ -1120,7 +1120,7 @@ cpu_eq3=Max — no MHz equivalent (cycles=max, as fast as the host allows)
 cpu_core=CPU core
 cpucore_fast=Fast (default)
 cpucore_compat=Compatible
-desc_cpucore=Emulated CPU method. Fast (default) translates hot code to native code so slower devices keep up. Switch to Compatible if anything looks wrong (applies from next start)
+desc_cpucore=CPU method. Fast (default) runs hot code natively. If anything looks wrong, use Compatible (next start).
 목록 정리=Tidy list
 작품 목록을 정리합니다: 목록에서 빼기 · 합치기 · 원본 없음 찾기 · 숨긴 작품 되살리기 (원본 파일은 건드리지 않습니다).=Tidy the game list: remove from list, merge, relocate missing sources, restore hidden games (original files are never touched).
 보기=View
@@ -1409,7 +1409,7 @@ hanacd: 디스크와 cd 가 함께 있음 — cd 를 게스트 IDE CD 장치로 
 실행환경: 부팅 시퀀스·언어·성능·글꼴·배속·진단=System: boot sequence, language, performance, fonts, fast-forward, diagnostics
 
 # t848 (#1497)
-화면 위치 (16:10)=Screen pos. (16:10)
+화면 위치 (16:10)=Position (16:10)
 화면 위치: 비율이 16:10 일 때 게임 화면을 화면 위·가운데·아래 중 어디에 붙일지 정합니다. 남는 검은 띠는 반대쪽으로 모이고, 오버레이 버튼은 4:3 기준 자리에 그대로 있습니다.=Screen position: when the ratio is 16:10, sets whether the game picture sits at the top, middle or bottom. The leftover black band moves to the other side; overlay buttons stay in their 4:3 place.
 오버레이 크기=Overlay size
 오버레이 평소 진하기=Overlay idle opacity
