@@ -258,4 +258,4 @@ static void khd_gl_hook(void) {}
 static bool khd_panel_on(void) { return false; }
 static void khd_pump(void) {}
 #endif
-static bool g_khd_reg = (kbov::g_panel_fn = khd_panel_on, g_ui_panel_fn = khd_panel_on, true);   /* v076c #3851 */
+static bool g_khd_reg = (kbov::g_panel_fn = khd_panel_on, ui::g_ui_panel_fn = khd_panel_on, true);   /* v076c #3851 */
