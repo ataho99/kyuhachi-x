@@ -56,6 +56,7 @@ struct Settings {
     int vofs = 0;         /* v076c #3841: 16:10 일 때 게임 화면 세로 이동(PC-98 도트 단위, -40 위 ~ +40 아래). 작품별 값 가능(비트 30) */
     int topctl = -1;      /* v076c #3851: 위 화면 조작 표시 -1 자동 0 끔 1 켬 (전역 전용) */
     int appicon = 0;      /* v076c #3852: 앱 아이콘 0 B(베이지·기본) 1 A(검정) — 안드로이드·전역 전용 */
+    int padlayout = 0;    /* v076e: 아래 화면 배치 0 트랙패드 있음(기본) 1 없음 — 안드로이드·전역 전용 */
     int padbtn = 2;     // virtual pad in the side bands: 0 off, 1 on, 2 auto (on with a touch screen and no real pad)
     int bsound = 2;     /* r017 배속 중 소리: 0 끔 1 빠르게(음높이 상승) 2 음높이 유지 */
     int dsnd = 2;       /* #641: disk drive sound 0 off 1 seek only 2 on (t798: 슨상 결정 2026-11-14 - 기본 켬) */
@@ -114,7 +115,7 @@ static void ini_put(FILE * f, const Settings & s) {
     fprintf(f, "ovpos_mode=%d\novpos_edge=%d\n", s.ovpos_mode, s.ovpos_edge);   /* E2R */
     fprintf(f, "ovpos_align=%d\novpos_free=%d\n", s.ovpos_align, s.ovpos_free);   /* E2R */
     fprintf(f, "ovsize=%d\novalpha=%d\novauto=%d\nvpos=%d\n", s.ovsize, s.ovalpha, s.ovauto, s.vpos);   /* t848 */
-    fprintf(f, "vofs=%d\ntopctl=%d\nappicon=%d\n", s.vofs, s.topctl, s.appicon);   /* v076c */
+    fprintf(f, "vofs=%d\ntopctl=%d\nappicon=%d\npadlayout=%d\n", s.vofs, s.topctl, s.appicon, s.padlayout);   /* v076c */
     fprintf(f, "touchbar=%d\n", s.touchbar);   /* t860 */
     fprintf(f, "touchmode=%d\n", s.touchmode); fprintf(f, "touchdir=%d\n", s.touchdir); fprintf(f, "touchdir2=%d\n", s.touchdir2); fprintf(f, "tstick=%d\n", s.tstick); fprintf(f, "tmmode=%d\n", s.tmmode); fprintf(f, "taccel=%d\n", s.taccel); fprintf(f, "tsens=%d\n", s.tsens); fprintf(f, "trclick=%d\n", s.trclick);   /* t862a/b */
     fprintf(f, "fpsdisp=%d\n", s.fpsd ? 1 : 0);   /* 0 도 쓴다: 작품 구역은 전역 값을 먼저 복사하므로 줄이 없으면 전역 켬이 새어 든다 */
@@ -205,6 +206,7 @@ static bool ini_set(Settings & s, const std::string & k, int v) {
     if (k == "vofs") { s.vofs = v < -40 ? -40 : v > 40 ? 40 : v; return true; }   /* v076c #3841 */
     if (k == "topctl") { s.topctl = v < 0 ? -1 : v > 0 ? 1 : 0; return true; }   /* v076c #3851 */
     if (k == "appicon") { s.appicon = v ? 1 : 0; return true; }   /* v076c 3852 */
+    if (k == "padlayout") { s.padlayout = v ? 1 : 0; return true; }   /* v076e */
     else return false;
     return true;
 }

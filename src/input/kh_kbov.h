@@ -70,7 +70,7 @@ static bool (*g_pad_fn)(void) = 0;    /* t848: 호스트가 채움 - 실제 패�
 static inline bool ov_on(void) { return g_ov_on && !(g_ov_auto && g_pad_fn && g_pad_fn()); }
 static int g_topctl = -1;               /* v076c #3851: 위 화면 조작 표시 -1 자동(아래 조작판 켜짐=끔, 꺼짐=켬) 0 끔 1 켬 */
 static bool (*g_panel_fn)(void) = 0;    /* v076c: 아래 화면 조작판이 켜져 있는가(호스트가 채움) */
-static bool (*g_mouseonly_fn)(void) = 0;   /* v076d: 물리 마우스만 연결(키보드·패드 없음) → 트랙패드 그림만 숨김 */
+static int g_padlayout = 0;   /* v076e: 아래 화면 배치 0 트랙패드 있음 1 없음 (설정 반영은 state_io.h) */
 static bool (*g_hwin_fn)(void) = 0;    /* v076c: 패드·물리 키보드가 연결돼 있는가 */
 static unsigned g_topctl_flash = 0;     /* v076c: 숨김 중 화면을 만지면 잠깐 다시 보임(만료 ms) */
 static inline bool topctl_on(void) { const bool pn = g_panel_fn && g_panel_fn(); const bool want = g_topctl < 0 ? !pn : g_topctl != 0; if (!want) return false; if (g_hwin_fn && g_hwin_fn()) return g_topctl_flash && SDL_GetTicks() < g_topctl_flash; return true; }
