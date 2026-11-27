@@ -20,7 +20,7 @@ inline void Ui::d_screen(Canvas & c) {   /* t48c (#624·#625): 필터 1줄 + 효
     lst_arrows(c, top, NR, CAP, 296, 29, 228);
     rbox(c, 320, 24, 304, 220, WH, phr_("선택지"));
     auto row = [&](int i) { return rs == i; };
-    auto Y = [&](int id) { int k = 0; for (size_t i = 0; i < ri.size(); i++) if (ri[i] == id) k = (int)i; if (k < top || k >= top + CAP) return -20000; return 44 + (k - top) * PY; };
+    auto Y = [&](int id) { int k = -1; for (size_t i = 0; i < ri.size(); i++) if (ri[i] == id) k = (int)i; if (k < 0 || k < top || k >= top + CAP) return -20000; return 44 + (k - top) * PY; };
     const char * sc[] = { T("전역"), phr_("scope_this") }; if (scope_lock) text(c, 344, Y(0), scope == 1 ? T("이 작품 고정") : T("전역 기본값 고정"), scope == 1 ? YL : WH, K); else choices(c, 344, Y(0), sc, 2, scope, WH, row(0));
     { for (int q_ = top; q_ < std::min(NR, top + CAP); q_++) { const int id_ = ri[q_]; if (id_ == 0 || id_ == 12 || id_ == 15) continue;   /* 정리안 A안: 값 출처 꼬리표 */
         const bool ov_ = own && (ovm[cur] & rb[id_]) != 0u; const bool sl_ = q_ == sel;

@@ -136,8 +136,9 @@ static void draw_panel(std::vector<uint32_t> & buf, const Lay & L) {
         for (int i = 0; i < kbt::g_nkeys && i < 160; i++) { Rect r = keyrect(L, i); bool dn = kbov::g_pressed[i] || kbov::g_latch[i]; button(c, r, kbt::g_keys[i].label, dn, false); }
     }
     if (!L.collapsed || g_tab == 1) {
+        if (!(kbov::g_mouseonly_fn && kbov::g_mouseonly_fn())) {   /* v076d: 마우스만 연결 시 트랙패드 그림만 숨김(터치는 그대로) */
         c.rect(L.pad.x, L.pad.y, L.pad.w, L.pad.h, g_pad_dn ? 0x103030 : C_BG); frame(c, L.pad, C_BD);
-        label(c, Rect{ L.pad.x + L.pad.w / 4, L.pad.y + L.pad.h / 3, L.pad.w / 2, L.pad.h / 3 }, "\xED\x8A\xB8\xEB\x9E\x99\xED\x8C\xA8\xEB\x93\x9C", C_DIM, g_pad_dn ? 0x103030 : C_BG);
+        label(c, Rect{ L.pad.x + L.pad.w / 4, L.pad.y + L.pad.h / 3, L.pad.w / 2, L.pad.h / 3 }, "\xED\x8A\xB8\xEB\x9E\x99\xED\x8C\xA8\xEB\x93\x9C", C_DIM, g_pad_dn ? 0x103030 : C_BG); }
         button(c, L.bL, "L", g_l_dn, false); button(c, L.bR, "R", g_r_dn, false);
     }
     for (auto & p : buf) p |= 0xFF000000u;
