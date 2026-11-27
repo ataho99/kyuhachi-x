@@ -131,15 +131,15 @@ static void button(ov::Canvas & c, const Rect & r, const char * s, bool down, bo
 }
 static void draw_panel(std::vector<uint32_t> & buf, const Lay & L) {
     buf.assign((size_t)L.W * L.H, C_BG); ov::Canvas c; c.p = buf.data(); c.w = L.W; c.h = L.H; c.shim = false; c.bgfill = false;
-    for (int i = 0; i < NSTRIP; i++) button(c, L.strip[i], k_strip[i], g_strip_dn == i, !k_wired[i]);
-    if (L.collapsed) { button(c, L.tabK, "\xED\x82\xA4\xEB\xB3\xB4\xEB\x93\x9C", g_tab == 0, false); button(c, L.tabP, "\xED\x8C\xA8\xEB\x93\x9C", g_tab == 1, false); }
+    for (int i = 0; i < NSTRIP; i++) button(c, L.strip[i], phr_(k_strip[i]), g_strip_dn == i, !k_wired[i]);
+    if (L.collapsed) { button(c, L.tabK, phr_("\xED\x82\xA4\xEB\xB3\xB4\xEB\x93\x9C"), g_tab == 0, false); button(c, L.tabP, phr_("\xED\x8C\xA8\xEB\x93\x9C"), g_tab == 1, false); }
     if (!L.collapsed || g_tab == 0) {
         for (int i = 0; i < kbt::g_nkeys && i < 160; i++) { Rect r = keyrect(L, i); bool dn = kbov::g_pressed[i] || kbov::g_latch[i]; button(c, r, kbt::g_keys[i].label, dn, false); }
     }
     if (!L.collapsed || g_tab == 1) {
         if (L.pad.w > 0) {   /* v076e: 트랙패드 없음이면 그리지 않음 */
         c.rect(L.pad.x, L.pad.y, L.pad.w, L.pad.h, g_pad_dn ? 0x103030 : C_BG); frame(c, L.pad, C_BD);
-        label(c, Rect{ L.pad.x + L.pad.w / 4, L.pad.y + L.pad.h / 3, L.pad.w / 2, L.pad.h / 3 }, "\xED\x8A\xB8\xEB\x9E\x99\xED\x8C\xA8\xEB\x93\x9C", C_DIM, g_pad_dn ? 0x103030 : C_BG); }
+        label(c, Rect{ L.pad.x + L.pad.w / 4, L.pad.y + L.pad.h / 3, L.pad.w / 2, L.pad.h / 3 }, phr_("\xED\x8A\xB8\xEB\x9E\x99\xED\x8C\xA8\xEB\x93\x9C"), C_DIM, g_pad_dn ? 0x103030 : C_BG); }
         button(c, L.bL, "L", g_l_dn, false); button(c, L.bR, "R", g_r_dn, false);
     }
     for (auto & p : buf) p |= 0xFF000000u;
