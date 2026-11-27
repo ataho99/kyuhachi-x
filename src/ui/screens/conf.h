@@ -160,7 +160,7 @@ inline void Ui::d_conf(Canvas & c) {
       rs == 35 ? T("진동 세기: 기기 진동의 세기 (20~300%, 기본 100). ←→ 로 10씩. 설정 > 시스템 > 진단 > 진동 시험으로 확인") : rs == 34 ? "desc_vibe" : rs == 26 ? "desc_mclick" /*E1R*/ : rs == 18 ? "desc_cpuspd" :
         rs == 15 ? "desc_fps" : rs == 55 ? T("터치 배치 편집: 키 묶음을 끌어 옮기고, 키를 더하거나 내보내고 가져옵니다. 게임 중 메뉴에서만 열립니다.") : rs == 53 ? T("터치 모드: 키보드 = 방향·확인 키만 화면에 보입니다. 키보드+마우스 = 마우스 조작 영역과 L R 버튼이 더해집니다.") : rs == 54 ? T("방향 입력: 십자 = 방향 키 4개, 아날로그 = 화면 왼쪽을 누르면 그 자리에 스틱이 생깁니다.") : rs == 52 ? T("터치 키 표시: 게임 화면 아래 터치 키 줄을 보이거나 숨깁니다. 패드 연결 여부와 상관없습니다.") : rs == 51 ? T("메뉴 글꼴: 메뉴·설정 화면의 글자 모양. ○ 로 들어가 고릅니다.") : (rs >= 0 && rs < 18) ? dd[rs] : ""));   /* t854: 행 51 설명 추가 + dd[] 범위 막기 (노바 크래시 #1674: dd[51] 배열 밖 읽기) */   /* E3R */
     if (rs == 18) { static const char * const ce[4] = { "cpu_eq0", "cpu_eq1", "cpu_eq2", "cpu_eq3" }; const int cq = s.cpuspd < 0 ? 0 : s.cpuspd > 3 ? 3 : s.cpuspd; dt += std::string("  ·  ") + phr_(ce[cq]); }   /* #S2: 지금 단계의 실재 기종 기준 환산(DOSBox-X 위키 cycles 표 + PC-98 기종 클럭). 한 줄이 길면 desc_mq 가 흐른다 */
-    if (ind) dt = std::string(phr_("indiv_has")) + "  ·  " + dt;
+    if (ind) dt = std::string(phr_("indiv_pre")) + "  ·  " + dt;
     { const char * hp_ = phr_("↑↓:선택, ←→:값, ○:결정, ×:뒤로, △:출하 시 설정"); desc(c, 328, 44, clamp_lines(wrap_words(dt, 560), 2, 560), -1, hp_); }   /* t848: 흐르는 한 줄 대신 두 줄로 접어 고정 표시 */
     if (save_note_pend) { save_note = std::string(T("저장함: ")) + row_name_now + (g_row_val.empty() ? std::string() : " = " + g_row_val) + (scope == 1 ? T(" (이 작품)") : T(" (전역)")); save_note_pend = 0; }
     if (!save_note.empty() && ts_ms < save_note_until) { c.rect(336, 300, 280, 18, K); text(c, 344, 302, fit(save_note, 270), YL, K); }   /* t822: 잔상 지움 */

@@ -678,7 +678,7 @@ res/fonts 에 anex86 형식 글꼴 BMP 를 넣어 주세요=Put anex86-format fo
 열지 못했습니다=could not open
 작품·따름=Game·Follow
 작품·전용=Game·Own
-소리 버퍼 (다음 시작부터)=Sound buffer (next start)
+소리 버퍼 (다음 시작부터)=Sound buffer (restart)
 games 폴더 안에 게임 폴더(.fdi .hdi .d88 등)를 넣고 앱에서 「다시 검색」을 누르세요.\nfonts 폴더에는 글꼴 BMP 를 넣으세요.\n=Put game folders (.fdi .hdi .d88 etc.) inside the games folder, then press "Rescan" in the app.\nPut font BMP files in the fonts folder.\n
 실행 파일=Run file
 실행 인자=Arguments
@@ -710,26 +710,26 @@ desc_bleed=CRT color bleed: red/green/blue drift sideways. Higher = colored frin
 desc_glow=Light that spreads softly around bright areas. Higher = wider, stronger glow (off to 100%).
 desc_curve=CRT-style rounded screen edges. Flat at 0; higher = more curve and rounder corners.
 desc_fullscr=Fullscreen: switch between windowed and fullscreen. Alt+Enter works too.
-desc_fps=Shows frames per second and speed in a corner. In game: Alt+F toggles it. For a pad, assign a button in the hotkey tab of Controls.
+desc_fps=Shows FPS and speed in a corner. In game: Alt+F. For a pad, assign a button in Controls > hotkeys.
 desc_bgm=BGM volume, set separately from sound effects.
 desc_se=Sound effect volume (beeper, SB and other speaker-type channels). The startup sound follows this value.
 desc_snddev=Sound output device. Only the default device is used for now.
 desc_sndbuf=Sound buffer size. Larger = fewer dropouts but slightly delayed sound (applies from next start).
-desc_pad=Japanese style = right button confirms, bottom button cancels (PC-98 convention) · Western style = bottom confirms, right cancels. {○} opens the settings.
+desc_pad=Japanese: right button confirms, bottom cancels (PC-98 style) · Western: reverse. {○} opens the settings.
 desc_bmult=Fast-forward speed (x2 to x8). Higher = faster, but sound and motion may get rough.
-desc_bmode=Hold = fast only while the button is held · Toggle = press once to turn on, again to turn off · Both = either way.
+desc_bmode=Hold = fast only while held · Toggle = press to switch on or off · Both = either way.
 desc_bsound=Sound during fast-forward. Off = silent · Fast = pitch rises · Keep pitch = pitch unchanged.
 desc_boot=Shows the PC-98 boot screen (memory check, system text) at startup. Off = straight into the game.
 desc_bosd=Keeps showing the ▶▶ speed in the top right during fast-forward. Not captured in screenshots.
 desc_ovbtn=Shows the overlay buttons under the game screen (menu, save, load, speed, keyboard). Off hides them all.
 desc_fontkr=Glyph shapes for Korean-patched games. Choose with {○}. Without a font file (BMP) the default font is used.
 desc_fontjp=Glyph shapes for original (Japanese) games. Choose with {○}.
-desc_lang=Language of the Kyuhachi menu text (한국어 / English / にほんご), unrelated to in-game text. Applies and saves immediately.
+desc_lang=Language of the Kyuhachi menu (한국어 / English / にほんご). Not in-game text. Applies and saves at once.
 scr_allglobal_on=Apply to all globally: ON ({○} turns off)
 scr_allglobal_off={○}: reset every game's individual settings
 scr_follow=This game follows the global settings (switch to Game·Own for separate values)
 scope_this=This game
-indiv_reset=Reset individual settings
+indiv_reset=Reset game settings
 indiv_has=● Has individual settings
 indiv_q1=This deletes all individual settings of this game.
 indiv_q2=Afterwards it follows the global settings. Continue?
@@ -742,7 +742,7 @@ preset_b2=Strong CRT
 preset_new=+ Save current values
 preset_custom=Custom
 preset_user=My preset
-desc_preset=Pick with Left/Right to apply at once (one bundle: ratio, filter, scanlines, mask, RGB bleed, glow, curve). On "+ Save current values" {○} saves the current values as your preset (up to 12); on your preset {○} deletes it.
+desc_preset=Left/Right applies at once (a bundle of ratio, filter, scanlines, mask, RGB bleed, glow, curve). On "+ Save current values" {○} saves a preset (max 12); on a preset {○} deletes it.
 preset_q1=This preset will be deleted.
 preset_q2=Your current screen values stay as they are. Continue?
 fn_menu=Open menu
@@ -884,9 +884,9 @@ shim_help=Up/Down:Select, Left/Right:Value, X:Back
 indiv_help=Up/Down:Select, Left/Right:Value, Tri:Line back to global, X:Back
 this_set=This game's settings
 this_desc=Settings that apply only to this game.
-font_now=Now using:
-fsrc_ent=launch method
-fsrc_lang=game language default
+font_now=In use:
+fsrc_ent=launch
+fsrc_lang=game lang
 fsrc_sys=system
 extra_ttl=Extras
 extra_desc=Disc layout and extra features of the selected game.
@@ -934,7 +934,7 @@ snd_dvol=Disk sound volume
 dsnd_off=Off
 dsnd_seek=Seek only
 dsnd_on=On
-desc_dsnd=Floppy drive noises (seek, read, spin, insert, eject). Seek only = head clicks only. Loading speed is unchanged. No hard disk sound.
+desc_dsnd=Floppy drive noises (seek, read, spin, insert, eject). Seek only = head clicks. Loading speed is unchanged.
 desc_dvol=Disk sound volume. The sound files can be replaced in the res/disk-noises folder.
 cfg_savefail=Could not save settings
 # t672 (#656): hard-coded Korean moved here (key = Korean text)
@@ -1033,11 +1033,11 @@ CPU 속도=CPU speed
 표준=Standard
 빠름=Fast
 매우 빠름=Very fast
-desc_cpuspd=CPU speed (Standard/Fast/Very fast/Max). Game value wins.
+desc_cpuspd=CPU speed. Game value wins.
 기동 시퀀스=Boot sequence
 HDD 회전음=HDD spin sound
 회전음 음량=Spin sound volume
-desc_pwrseq=Shows the power-on effects when Kyuhachi starts (click, spin-up, noise), the game-start fade-in, and the CRT turn-on / turn-off screen effect with sound. Turns them all on and off.
+desc_pwrseq=Power-on effects (click, spin-up, noise), game-start fade-in and the CRT on/off effect. Switches all on or off.
 desc_hddhum=Plays a very quiet spin sound while a machine with an HDD is powered on.
 desc_hvol=HDD spin sound volume (0-8). Higher is louder.
 게임 중만=In game only
@@ -1067,7 +1067,7 @@ desc_mclick=Turns the small menu move/confirm/hotkey clicks on or off (silent in
 아래쪽=Bottom
 desc_ovpos_mode=Position mode of the overlay button row. Aligned = snap to edge and alignment, free = place with a 0-100 value.
 desc_ovpos_edge=Edge for the overlay button row. Bottom/Top = one horizontal row, left/right = one vertical column.
-desc_ovpos_align=Alignment inside the row in aligned mode. Horizontal edges: left/center/right, vertical edges: top/center/bottom.
+desc_ovpos_align=Alignment in aligned mode. Horizontal edges: left/center/right · vertical edges: top/center/bottom.
 desc_ovpos_free=Position along the edge in free mode (0-100).
 발매사=Publisher
 장르=Genre
@@ -1097,10 +1097,10 @@ HD 설치 필요=Needs HDD
 시스템 없음=No system
 안 됨=Fails
 미확인=Unknown
-cpu_eq0=Standard — about 286 25MHz to 386SX 20MHz (3000 cycles, PC-9801FS class)
-cpu_eq1=Fast — about 486DX 33MHz (12000 cycles, PC-9821As class)
-cpu_eq2=Very fast — about 486DX2 66MHz (24000 cycles, PC-9821Ap class)
-cpu_eq3=Max — no MHz equivalent (cycles=max, as fast as the host allows)
+cpu_eq0=Standard: ~286 25MHz to 386SX 20MHz (3000 cycles, PC-9801FS)
+cpu_eq1=Fast: ~486DX 33MHz (12000 cycles, PC-9821As)
+cpu_eq2=Very fast: ~486DX2 66MHz (24000 cycles, PC-9821Ap)
+cpu_eq3=Max: no MHz equivalent (cycles=max, as fast as the host allows)
 원판 후보 고르기=Pick the original
 자동으로 못 정한 작품=Games not matched automatically
 원판 후보=Original candidates
@@ -1261,13 +1261,13 @@ desc_tfxmouse=On Windows, also shows the marker while the left mouse button is h
 tmouse=Game mouse touch
 tmouse_pad=Trackpad
 tmouse_abs=Absolute
-desc_tmouse=Touch mode in games that use the mouse. Trackpad: drag to move the cursor; tap = left, two-finger tap = right, three-finger tap = middle click; hold 0.2 s then drag to drag. Absolute: the cursor jumps to where you touch.
+desc_tmouse=Touch in mouse games. Trackpad: drag moves, tap = left, 2 fingers = right, 3 = middle. Absolute: cursor jumps to the touch.
 backpos=Back button position
 bp_tl=Top L
 bp_tr=Top R
 bp_bl=Bot L
 bp_br=Bot R
-desc_backpos=Corner for the back arrow. Off hides it (the Android back key/gesture still works). The bottom corners sit just above the help line.
+desc_backpos=Corner for the back arrow. Off hides it (the Android back key/gesture still works).
 tfx_butterfly=Butterfly
 tfx_user=Custom
 sv_over=Press again to overwrite
@@ -1290,7 +1290,7 @@ tidy_msg_part=Only some were deleted.
 tidy_msg_fail=Could not delete.
 tidy_msg_done=Deleted completely.
 snd_voice=Voice/PCM volume
-desc_vo=Voice/PCM volume (PCM86 and ADPCM). Games use these devices for both voices and effects, so voices alone cannot be separated.
+desc_vo=Voice/PCM volume (PCM86, ADPCM). Games also use them for effects, so voices alone can't be lowered.
 \n(개인정보 가린 항목 %d개)\n=\n(%d masked privacy items)\n
 \n[마지막 에러 줄 50개]\n=\n[Last 50 error lines]\n
 \n[사용자 시험 응답]\n=\n[User test response]\n
@@ -1341,7 +1341,7 @@ hanacd: 디스크와 cd 가 함께 있음 — cd 를 게스트 IDE CD 장치로 
 실행 방법  >=How to run  >
 앱: =App: 
 연결된 입력 장치: %d\n=Connected input devices: %d\n
-예외=Exceptions
+예외=Except
 원본으로 초기화=Reset to original
 응답: =Response: 
 이 실행에서는 진단을 쓸 수 없습니다.=Diagnostics are unavailable in this run.
@@ -1354,7 +1354,7 @@ hanacd: 디스크와 cd 가 함께 있음 — cd 를 게스트 IDE CD 장치로 
 이 작품의 언어(글꼴 자동 선택)를 정합니다.=Set this game's language (font auto-selected).
 이름·일련번호는 가려집니다.=Names and serial numbers are masked.
 작품 목록에서 먼저 보이게 합니다.=Show first in the game list.
-작품: 이 줄 값을 따로 씀=Game: this line uses its own value
+작품: 이 줄 값을 따로 씀= game(s): own value
 저장함:=Saved:
 저장함: =Saved: 
 저장함: 슬롯 규칙 \= =Saved: slot rule = 
@@ -1371,7 +1371,7 @@ hanacd: 디스크와 cd 가 함께 있음 — cd 를 게스트 IDE CD 장치로 
 진동 시험=Vibration test
 진동 시험·컨트롤러 정보·진단 로그를 만듭니다. (진동이 되네 안되네 할 때)=Create a vibration test, controller info, and diagnostic log. (When vibration seems on/off)
 진동이 안 될 때: 진동 시험 → 진단 로그 저장 →=If vibration fails: vibration test → save diagnostic log →
-출하값=Factory value
+출하값=Default
 컨트롤러 정보=Controller info
 컨트롤러 진동 [%d] %s: %s (반환 %d,%d)%s\n=Controller vibration [%d] %s: %s (return %d,%d)%s\n
 컨트롤러 진동 [%d] %s: 열기 실패 (%s)\n=Controller vibration [%d] %s: open failed (%s)\n
@@ -1446,15 +1446,15 @@ touch_help=Remap the 8 touch keys. OK: pick, TRI: reset
 터치 키 꺼짐=Touch keys off
 터치 모드=Touch mode
 터치 모드: 키보드 = 방향·확인 키만 화면에 보입니다. 키보드+마우스 = 마우스 조작 영역과 L R 버튼이 더해집니다.=Touch mode: Keyboard shows only direction and action keys. Keyboard+Mouse adds a mouse area and L R buttons.
-방향 입력=Direction input
+방향 입력=Direction
 방향 입력: 십자 = 방향 키 4개, 아날로그 = 화면 왼쪽을 누르면 그 자리에 스틱이 생깁니다.=Direction input: Cross = four direction keys. Analog = a stick appears where you touch the left side of the screen.
 키보드=Keyboard
 키보드+마우스=Keyboard + Mouse
 십자=Cross
 아날로그=Analog
-터치 배치 편집=Edit touch layout
+터치 배치 편집=Edit layout
 편집=Edit
-터치 배치 편집: 키 묶음을 끌어 옮기고, 키를 더하거나 내보내고 가져옵니다. 게임 중 메뉴에서만 열립니다.=Edit touch layout: drag a key group to move it, add keys, export or import. Opens only from the in-game menu.
+터치 배치 편집: 키 묶음을 끌어 옮기고, 키를 더하거나 내보내고 가져옵니다. 게임 중 메뉴에서만 열립니다.=Edit layout: drag a key group to move it, add keys, export or import. Opens only from the in-game menu.
 누르기:입력=Tap: type
 위아래 끌기:선택  좌우 끌기:값  누르기:결정  ←:뒤로=Drag up/down: choose  Drag left/right: value  Tap: OK  ←: back
 누르기:선택  바깥 누르기:취소=Tap: choose  Tap outside: cancel
@@ -1463,8 +1463,8 @@ touch_help=Remap the 8 touch keys. OK: pick, TRI: reset
 스틱 조종=Stick control
 마우스 방식=Mouse style
 마우스 가속=Mouse accel
-마우스 감도=Mouse sensitivity
-두 손가락 우클릭=Two-finger right-click
+마우스 감도=Mouse speed
+두 손가락 우클릭=2-finger R-click
 방향키=Arrow keys
 트랙패드=Trackpad
 길게 누름=Long press
@@ -1504,12 +1504,12 @@ touch_help=Remap the 8 touch keys. OK: pick, TRI: reset
 터치 스틱 조종=Touch stick control
 사용 안 함=Off
 사용=On
-마우스: 터치 방식·가속·감도, 터치 스틱, 패드 스틱 마우스, 클릭 표시를 한곳에서 정합니다.=Mouse: touch method, acceleration and sensitivity, touch stick, pad-stick mouse and click display are all set here.
-터치 스틱 조종: 방향 입력이 아날로그일 때 화면 스틱으로 방향키 대신 마우스를 움직입니다. 터치 모드가 키보드+마우스이고 방향 입력이 아날로그일 때만 적용됩니다.=Touch stick control: with analog direction input, the on-screen stick moves the mouse instead of the arrow keys. Applies only when touch mode is Keyboard+Mouse and direction input is Analog.
+마우스: 터치 방식·가속·감도, 터치 스틱, 패드 스틱 마우스, 클릭 표시를 한곳에서 정합니다.=Mouse: touch style, accel, speed, touch stick, pad-stick mouse and click marker are set here.
+터치 스틱 조종: 방향 입력이 아날로그일 때 화면 스틱으로 방향키 대신 마우스를 움직입니다. 터치 모드가 키보드+마우스이고 방향 입력이 아날로그일 때만 적용됩니다.=Touch stick control: with Analog direction, the stick moves the mouse, not the arrows. Needs Keyboard+Mouse mode.
 마우스 방식: 트랙패드에서 커서를 움직이는 방법. 트랙패드 = 손가락을 끌면 바로 움직입니다. 길게 누름 = 0.3초 가만히 누른 뒤 끌어야 움직입니다. 게임 마우스 터치가 트랙패드일 때만 적용됩니다.=Mouse method: how the cursor moves on the trackpad. Trackpad = drag a finger to move at once. Long press = hold still for 0.3 s, then drag. Applies only when the game mouse touch is Trackpad.
-마우스 가속: 손가락을 빠르게 끌수록 커서가 더 멀리 갑니다. 끔·약·강. 게임 마우스 터치가 트랙패드일 때만 적용됩니다.=Mouse acceleration: the faster you drag, the farther the cursor goes. Off / Weak / Strong. Applies only when the game mouse touch is Trackpad.
-마우스 감도: 트랙패드 이동량과 터치 스틱 속도를 정합니다. 낮음·보통·높음.=Mouse sensitivity: sets the trackpad movement and the touch stick speed. Low / Normal / High.
-두 손가락 우클릭: 켜면 두 손가락 탭이 오른쪽 클릭이 됩니다. 게임 마우스 터치가 트랙패드일 때만 적용됩니다.=Two-finger right click: when on, a two-finger tap becomes a right click. Applies only when the game mouse touch is Trackpad.
+마우스 가속: 손가락을 빠르게 끌수록 커서가 더 멀리 갑니다. 끔·약·강. 게임 마우스 터치가 트랙패드일 때만 적용됩니다.=Mouse accel: the faster you drag, the farther the cursor goes. Off / Weak / Strong. Only with Trackpad touch.
+마우스 감도: 트랙패드 이동량과 터치 스틱 속도를 정합니다. 낮음·보통·높음.=Mouse speed: trackpad movement and touch stick speed. Low / Normal / High.
+두 손가락 우클릭: 켜면 두 손가락 탭이 오른쪽 클릭이 됩니다. 게임 마우스 터치가 트랙패드일 때만 적용됩니다.=2-finger R-click: a two-finger tap becomes a right click. Only with Trackpad touch.
 터치 조작: 터치할 때 나오는 표시를 정합니다.=Touch controls: sets the marks shown when you touch the screen.
 표시: 터치할 때 나오는 표시의 종류와 크기를 정합니다.=Display: sets the kind and size of the marks shown when you touch the screen.
 앱 아이콘=App icon
@@ -1531,8 +1531,8 @@ A 검정=A Black
 직접 위치=Exact position
 줄 음량 설정=Line volume
 위 화면 조작 표시=Top controls
- (키보드+마우스 모드)= (Keyboard+Mouse mode)
- (키보드 모드)= (Keyboard mode)
+ (키보드+마우스 모드)= (Keys+Mouse)
+ (키보드 모드)= (Keys)
 줄 음량 설정  ▶=Line volume  ▶
 컨트롤러: 결정 버튼(○×)과 패드 버튼 맵핑을 정합니다.=Controller: set the confirm buttons (○×) and the pad button mapping.
 터치: 터치 모드·방향 입력·키 표시·배치 편집·터치 효과를 한곳에서 정합니다.=Touch: touch mode, direction input, key display, layout editing and touch effects.
@@ -1543,12 +1543,12 @@ A 검정=A Black
 배속 설정: 배속 배율·방식·배속 중 소리를 정합니다.=Fast-forward: speed ratio, method and sound while fast-forwarding.
 진단: 진동 시험·컨트롤러 정보·진단 로그를 만듭니다.=Diagnostics: vibration test, controller info and diagnostic log.
 이 작품의 부팅 연출을 다시 봅니다.=Watch this game's boot sequence again.
-위 화면 조작 표시: 위 화면에 그리는 조작 그림(키·방향·트랙패드)을 보일지 정합니다. 아래 조작판이 켜져 있으면 처음엔 끔, 아니면 켬. 패드·키보드가 연결돼 있으면 켜 두어도 그림은 숨고, 화면을 만지면 잠깐 다시 보입니다.=Top controls: draws keys, directions and trackpad on the top screen. Hidden while a pad or keyboard is connected; touch to show briefly.
-마우스 방식: 트랙패드에서 커서를 움직이는 방법. 트랙패드 \= 손가락을 끌면 바로 움직입니다. 길게 누름 \= 0.3초 가만히 누른 뒤 끌어야 움직입니다. 게임 마우스 터치가 트랙패드일 때만 적용됩니다.=Mouse method: how the trackpad moves the cursor. Trackpad = drag to move. Long press = hold 0.3 s, then drag. Trackpad touch only.
+위 화면 조작 표시: 위 화면에 그리는 조작 그림(키·방향·트랙패드)을 보일지 정합니다. 아래 조작판이 켜져 있으면 처음엔 끔, 아니면 켬. 패드·키보드가 연결돼 있으면 켜 두어도 그림은 숨고, 화면을 만지면 잠깐 다시 보입니다.=Top controls: draws keys, directions and trackpad on the top screen. Hidden while a pad or keyboard is connected.
+마우스 방식: 트랙패드에서 커서를 움직이는 방법. 트랙패드 \= 손가락을 끌면 바로 움직입니다. 길게 누름 \= 0.3초 가만히 누른 뒤 끌어야 움직입니다. 게임 마우스 터치가 트랙패드일 때만 적용됩니다.=Mouse style: Trackpad = drag moves at once. Long press = hold 0.3 s, then drag. Only with Trackpad touch.
 줄 음량: 이 작품의 소리를 줄(음성·효과음·음악 등)별로 따로 조절합니다. ○ 로 들어갑니다.=Line volume: adjust this game's sound per line (voice, effects, music). Press ○ to enter.
-진동 세기: 기기 진동의 세기 (20~300%, 기본 100). ←→ 로 10씩. 설정 > 시스템 > 진단 > 진동 시험으로 확인=Vibration strength: device vibration level (20-300%, default 100). ←→ steps of 10. Test in System > Diagnostics.
-터치 모드: 키보드 \= 방향·확인 키만 화면에 보입니다. 키보드+마우스 \= 마우스 조작 영역과 L R 버튼이 더해집니다.=Touch mode: Keyboard = only direction and confirm keys. Keyboard+Mouse = adds the mouse area and L R buttons.
-방향 입력: 십자 \= 방향 키 4개, 아날로그 \= 화면 왼쪽을 누르면 그 자리에 스틱이 생깁니다.=Direction input: D-pad = 4 direction keys. Analog = a stick appears where you touch the left of the screen.
+진동 세기: 기기 진동의 세기 (20~300%, 기본 100). ←→ 로 10씩. 설정 > 시스템 > 진단 > 진동 시험으로 확인=Vibration strength: 20-300% (default 100), Left/Right by 10. Test in Settings > Diagnostics.
+터치 모드: 키보드 \= 방향·확인 키만 화면에 보입니다. 키보드+마우스 \= 마우스 조작 영역과 L R 버튼이 더해집니다.=Touch mode: Keyboard = direction and action keys only. Keyboard+Mouse adds a mouse area and L R buttons.
+방향 입력: 십자 \= 방향 키 4개, 아날로그 \= 화면 왼쪽을 누르면 그 자리에 스틱이 생깁니다.=Direction: Cross = four direction keys. Analog = a stick appears where you touch the left of the screen.
 메뉴 글꼴: 메뉴·설정 화면의 글자 모양. ○ 로 들어가 고릅니다.=Menu font: shape of the menu and settings text. Press ○ to choose.
 느꼈나요? ←: 느꼈음 →: 못 느꼈음=Did you feel it? ←: Yes →: No
 (DOS 프롬프트로 시작 - 아무것도 실행하지 않음)=(Start at the DOS prompt - run nothing)
@@ -1576,7 +1576,7 @@ FPS 표시=Show FPS
 FPS 표시: 속도(FPS)를 화면 구석에 보입니다. 모든 작품에 공통입니다.=FPS display: shows the speed (FPS) in a screen corner. Applies to all games.
 뒤로가기 위치: 화면 한 귀퉁이에 뒤로가기 표시를 둘 곳을 정합니다.=Back position: sets which screen corner shows the back marker.
 세로 이동: 16:10 에서 게임 화면을 위(-)·아래(+)로 PC-98 도트 단위로 옮깁니다(±40). ○ \= 0 으로 되돌림. 넘치는 부분은 잘리고 빈 곳은 검정입니다. 이 작품만 따로 정할 수도 있습니다.=V-shift: moves the 16:10 game screen up (-) or down (+) in PC-98 dots (±40). ○ = reset to 0. Overflow is cut, gaps are black.
-시스템: 시작 화면·언어·CPU 속도·배속·앱 아이콘·글꼴·진단=System: start screen, language, CPU speed, fast-forward, app icon, fonts, diagnostics
+시스템: 시작 화면·언어·CPU 속도·배속·앱 아이콘·글꼴·진단=System: boot, language, CPU, speed-up, app icon, fonts, diagnostics
 숫자\=일치한 실행 파일 이름 수=Number = matched executable names
 번호가 없는 후보는 고를 수 없습니다=Candidates without a number cannot be chosen
 판 구분(한글판·원판)은 그대로=Edition (Korean/original) is kept as is
@@ -1587,10 +1587,12 @@ game.ini 로 직접 지정 - 파일은 DB의 '=Set directly in game.ini - file m
 「게임 폴더」를 고르세요 - 켤 때마다 새 작품을 찾아 등록합니다=Choose the "Game folder" - new games are found and added each launch
 원본 없음 - △ 메뉴: 다시 찾기 / 빼기=Source missing - △ menu: find again / remove
 아래 화면 배치=Bottom layout
-아래 화면 배치: 트랙패드 있음 \= 키보드 아래에 트랙패드와 L·R 버튼. 없음 \= 트랙패드 없이 L·R 버튼을 넓게.=Bottom layout: With trackpad = trackpad and L/R buttons under the keyboard. No trackpad = wide L/R buttons only.
-앱 아이콘: 런처에 보이는 아이콘을 B(베이지, 기본) 또는 A(검정)로 바꿉니다. 바꾸면 앱이 다시 시작되며, 런처에 반영되기까지 몇 초 걸립니다.=App icon: launcher icon B (beige, default) or A (black). The app restarts; the launcher may take a few seconds to update.
+아래 화면 배치: 트랙패드 있음 \= 키보드 아래에 트랙패드와 L·R 버튼. 없음 \= 트랙패드 없이 L·R 버튼을 넓게.=Bottom layout: With trackpad = trackpad and L/R under the keyboard. No trackpad = wide L/R only.
+앱 아이콘: 런처에 보이는 아이콘을 B(베이지, 기본) 또는 A(검정)로 바꿉니다. 바꾸면 앱이 다시 시작되며, 런처에 반영되기까지 몇 초 걸립니다.=App icon: launcher icon B (beige, default) or A (black). The app restarts; the launcher may take a few seconds.
  (폴더에 없음)= (not in folder)
  (지원 안 하는 확장자)= (unsupported extension)
  (CD 는 첫 번째만)= (only the first CD is used)
 글꼴 폴더를 못 찾음 - 직접 지정하세요=Font folder not found - set it yourself
 실행 파일을 못 찾음 - 실행 방법에서 고르세요=Executable not found - choose it in Run method
+indiv_pre=● Custom
+           소스 코드 : https://github.com/joncampbell123/dosbox-x=           Source code: https://github.com/joncampbell123/dosbox-x
