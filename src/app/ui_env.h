@@ -731,6 +731,7 @@ static void gh_touch_key(SDL_Keycode k) { SDL_Event ke; SDL_zero(ke); ke.key.win
 static int gh_touch_fl(double v) { int i = (int)v; return (v < (double)i) ? i - 1 : i; }
 static void gh_kb_warp(double & u, double & v);   /* kbd_event.h */
 static bool gh_touch_pos(float fx, float fy, int & vx, int & vy) {   /* finger (window 0..1) to menu canvas (640x400); outside the frame gives out-of-range values */
+    if (fx >= 5.0f && fy >= 5.0f) { vx = gh_touch_fl(((double)fx - 10.0) * 640.0); vy = gh_touch_fl(((double)fy - 10.0) * 400.0); return true; }   /* v076p: 아래 화면 메뉴 터치 = 가상 좌표 직접(+10 표식) */
     if (gApp.use_gl && gApp.win) {   /* t57a: GL output -- same rectangle the render thread draws into (gl_rect) */
         int dw = 0, dh = 0, x = 0, y = 0, rw = 0, rh = 0; SDL_GL_GetDrawableSize(gApp.win, &dw, &dh); if (dw <= 0 || dh <= 0) return false;
         gl_rect(dw, dh, gApp.pub_w > 0 ? gApp.pub_w : 640, gApp.pub_h > 0 ? gApp.pub_h : 400, gh_fit_eff(), x, y, rw, rh); if (rw <= 0 || rh <= 0) return false;

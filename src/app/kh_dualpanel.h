@@ -12,6 +12,7 @@
 #include <string>
 #include <cstring>
 static void gh_touch_key(SDL_Keycode k);   /* ui_env.h */
+static void gh_touch_feed(const SDL_Event & e);   /* v076p: 메뉴 직접 터치 */
 
 namespace kd {
 typedef void * Ptr;
@@ -137,29 +138,41 @@ static void label(ov::Canvas & c, const Rect & r, const char * s, uint32_t fg, u
 static void button(ov::Canvas & c, const Rect & r, const char * s, bool down, bool dim) {
     if (g_inact) { down = false; dim = true; }
     uint32_t bg = down ? C_BD : C_BG, fg = down ? C_BG : (dim ? C_DIM : C_FG), bd = dim ? C_DIM : C_BD;
-    c.rect(r.x, r.y, r.w, r.h, bg); frame(c, r, bd); label(c, r, s, fg, bg);
+    if (down) c.rect(r.x, r.y, r.w, r.h, bg); frame(c, r, bd); label(c, r, s, fg, bg);   /* v076p: 눌렀을 때만 칠함 */
 }
 static int g_cx = 0, g_cy = 0, g_cw = 640, g_ch = 400; static bool g_menu_on = false; static std::vector<uint32_t> g_menu_px; static int g_nav_dn = -1; static unsigned g_nav_next[10];
 static const char * const k_nav[8] = { "\xEC\xB7\xA8\xEC\x86\x8C", "\xE2\x86\x90", "\xE2\x86\x91", "\xE2\x86\x93", "\xE2\x86\x92", "\xED\x99\x95\xEC\x9D\xB8", "\x4C", "\x52" };
 static const SDL_Keycode k_navk[8] = { SDLK_ESCAPE, SDLK_LEFT, SDLK_UP, SDLK_DOWN, SDLK_RIGHT, SDLK_RETURN, SDLK_q, SDLK_e };   /* 취소 ← ↑ ↓ → 확인 L R */
-static void menu_geo(const Lay & L, Rect & img, Rect * nav) {   /* v076m: 위 = 메뉴 그림(640x400 비율), 아래 = 조작 버튼 8개 한 줄 */
+static void menu_geo(const Lay & L, Rect & img, Rect * nav) {   /* v076p: 버튼 없이 메뉴 그림이 아래 화면을 꽉 채움(비율 유지) */
+    const int m = L.m; int iw = L.W - 2 * m, ih = iw * g_ch / g_cw; if (ih > L.H - 2 * m) { ih = L.H - 2 * m; iw = ih * g_cw / g_ch; } if (ih < 40) ih = 40;
+    img = Rect{ (L.W - iw) / 2, (L.H - ih) / 2, iw, ih }; if (nav) for (int i = 0; i < 8; i++) nav[i] = Rect{ 0, 0, 0, 0 };
+}
+__attribute__((unused)) static void menu_geo_old(const Lay & L, Rect & img, Rect * nav) {   /* v076m: 위 = 메뉴 그림(640x400 비율), 아래 = 조작 버튼 8개 한 줄 */
     const int m = L.m, g = L.g; int iw = L.W - 2 * m, ih = iw * g_ch / g_cw; const int minnav = (int)(70.0f * L.d);
     if (L.H - 3 * m - ih < minnav) { ih = L.H - 3 * m - minnav; if (ih < 40) ih = 40; iw = ih * g_cw / g_ch; }
     img = Rect{ (L.W - iw) / 2, m, iw, ih }; const int ny = m + ih + m; int nh = L.H - ny - m; if (nh < 20) nh = 20; const int bw = (L.W - 2 * m - 7 * g) / 8;
     for (int i = 0; i < 8; i++) nav[i] = Rect{ m + i * (bw + g), ny, bw, nh };
 }
+static void fx_bg(std::vector<uint32_t> & buf, const Lay & L) {   /* v076p: 아래 화면 전체에 배경 효과 상시(검은 칠 없음) */
+    const int fh = 640 * L.H / (L.W > 0 ? L.W : 1); if (fh < 40 || fh > 2000) return;
+    static std::vector<uint32_t> fx; fx.assign((size_t)640 * fh, 0u);
+    ov::Canvas fc; fc.p = fx.data(); fc.w = 640; fc.h = fh; fc.shim = false; fc.bgfill = true;
+    fc.rect(0, 0, 640, fh, 0x000000); bgx::draw(fc, gApp.ui_.g, (int)SDL_GetTicks(), -1);
+    ov::Canvas c; c.p = buf.data(); c.w = L.W; c.h = L.H; c.shim = false; c.bgfill = false;
+    ov::blit_scaled(c, fx.data(), 640, fh, 0, 0, L.W, L.H);
+}
 static void draw_menu_panel(std::vector<uint32_t> & buf, const Lay & L) {
-    g_inact = false; buf.assign((size_t)L.W * L.H, C_BG); ov::Canvas c; c.p = buf.data(); c.w = L.W; c.h = L.H; c.shim = false; c.bgfill = false;
+    g_inact = false; buf.assign((size_t)L.W * L.H, C_BG); ov::Canvas c; c.p = buf.data(); c.w = L.W; c.h = L.H; c.shim = false; c.bgfill = false; fx_bg(buf, L);
     Rect img, nav[8]; menu_geo(L, img, nav);
     if (g_menu_px.size() == (size_t)640 * 400) { std::vector<uint32_t> cr((size_t)g_cw * g_ch); for (int y = 0; y < g_ch; y++) memcpy(&cr[(size_t)y * g_cw], &g_menu_px[(size_t)(g_cy + y) * 640 + g_cx], (size_t)g_cw * 4); ov::blit_scaled(c, cr.data(), g_cw, g_ch, img.x, img.y, img.w, img.h); }
     frame(c, img, C_DIM);
-    for (int i = 0; i < 8; i++) button(c, nav[i], phr_(k_nav[i]), g_nav_dn == i, false);
+    (void)k_nav; (void)nav;
     for (auto & p : buf) p |= 0xFF000000u;
 }
 static void draw_panel(std::vector<uint32_t> & buf, const Lay & L) {
     if (g_menu_on) { draw_menu_panel(buf, L); return; }   /* v076m: 메뉴가 열려 있으면 아래 화면 = 메뉴 */
     g_inact = !gApp.boot_tick;
-    buf.assign((size_t)L.W * L.H, C_BG); ov::Canvas c; c.p = buf.data(); c.w = L.W; c.h = L.H; c.shim = false; c.bgfill = false;
+    buf.assign((size_t)L.W * L.H, C_BG); ov::Canvas c; c.p = buf.data(); c.w = L.W; c.h = L.H; c.shim = false; c.bgfill = false; fx_bg(buf, L);
     for (int i = 0; i < NSTRIP; i++) button(c, L.strip[i], phr_(k_strip[i]), g_strip_dn == i, !k_wired[i]);
     if (L.collapsed) { button(c, L.tabK, phr_("\xED\x82\xA4\xEB\xB3\xB4\xEB\x93\x9C"), g_tab == 0, false); button(c, L.tabP, phr_("\xED\x8C\xA8\xEB\x93\x9C"), g_tab == 1, false); }
     if ((!L.collapsed || g_tab == 0) && !kbov::g_padmode) {
@@ -167,7 +180,7 @@ static void draw_panel(std::vector<uint32_t> & buf, const Lay & L) {
     }
     if (!L.collapsed || g_tab == 1) {
         if (L.pad.w > 0) {   /* v076e: 트랙패드 없음이면 그리지 않음 */
-        c.rect(L.pad.x, L.pad.y, L.pad.w, L.pad.h, g_pad_dn ? 0x103030 : C_BG); frame(c, L.pad, g_inact ? C_DIM : C_BD);
+        if (g_pad_dn) c.rect(L.pad.x, L.pad.y, L.pad.w, L.pad.h, 0x103030); frame(c, L.pad, g_inact ? C_DIM : C_BD);
         label(c, Rect{ L.pad.x + L.pad.w / 4, L.pad.y + L.pad.h / 3, L.pad.w / 2, L.pad.h / 3 }, phr_("\xED\x8A\xB8\xEB\x9E\x99\xED\x8C\xA8\xEB\x93\x9C"), C_DIM, g_pad_dn ? 0x103030 : C_BG); }
         button(c, L.bL, "L", g_l_dn, false); button(c, L.bR, "R", g_r_dn, false);
     }
@@ -198,6 +211,7 @@ static void hook(void) {
     const unsigned now = SDL_GetTicks();
     { static int pl_last_ = -1; const int pl_ = kbov::g_padlayout * 4 + kbov::g_padmode; if (pl_last_ != pl_) { pl_last_ = pl_; g_dirty = true; } }
     { static int ia_ = -1; const int ia = gApp.boot_tick ? 0 : 1; if (ia_ != ia) { ia_ = ia; g_dirty = true; } }   /* v076l: 활성/비활성 바뀌면 다시 그림 */   /* v076e: 배치 바뀌면 다시 그림 */
+    { static unsigned fxl_ = 0; if (gApp.ui_.g.bgfx > 0 && now - fxl_ >= 33u) { fxl_ = now; g_dirty = true; } }   /* v076p: 효과 애니메이션 ~30fps */
     if (!g_dirty && now - g_last_post < 1000u) return;
     if (!E.MakeCurrent(dpy, g_surf, g_surf, ctx)) { if (!g_err_once) { g_err_once = true; gh_log("KD eglMakeCurrent(아래) fail err=0x%x", E.GetError()); } return; }
     E.SwapInterval(dpy, 0);
@@ -245,6 +259,12 @@ static void strip_act(int i, bool down, unsigned dt) {
     else if (i == 7) gh_ov_act(8);    /* 치트 = 메뉴를 치트 화면으로 */
     else if (i == 8) gh_ov_act(12);   /* 배치 전환 */
 }
+static void menu_touch(int ty, int pid, int px, int py, const Rect & img) {   /* v076p: 아래 화면 터치 → 메뉴 가상 좌표(640x400)로 바꿔 위 화면 메뉴 터치와 같은 처리기에 넘김 */
+    if (img.w <= 0 || img.h <= 0) return;
+    const double vx = g_cx + (double)(px - img.x) * g_cw / img.w, vy = g_cy + (double)(py - img.y) * g_ch / img.h;
+    SDL_Event e; SDL_zero(e); e.type = ty; e.tfinger.fingerId = 9000 + pid; e.tfinger.x = (float)(vx / 640.0 + 10.0); e.tfinger.y = (float)(vy / 400.0 + 10.0); e.tfinger.pressure = 1.0f;
+    gh_touch_feed(e);
+}
 static void on_touch(const Touch & t) {
     Lay L; { std::lock_guard<std::mutex> lk(g_mx); L = g_lay; if (L.W <= 0) calc_layout(L, g_sw, g_sh, g_dens); }
     const int W = L.W > 0 ? L.W : t.vw, H = L.H > 0 ? L.H : t.vh; if (W <= 0 || H <= 0) return;
@@ -255,8 +275,7 @@ static void on_touch(const Touch & t) {
     if (a == 0 || a == 5) {
         if (si >= 0) return; for (int i = 0; i < 10; i++) if (!g_own[i].on) { si = i; break; } if (si < 0) return;
         Own o; o.on = true; o.pid = t.pid; o.t0 = now; o.type = 0;
-        if (gApp.menu_open) { if (!g_menu_on) return; Rect img_, nv_[8]; menu_geo(L, img_, nv_); int ni_ = -1; for (int i = 0; i < 8; i++) if (nv_[i].has(ix, iy)) ni_ = i; if (ni_ < 0) return;
-            o.type = 7; o.idx = ni_; g_own[si] = o; g_nav_dn = ni_; g_nav_next[si] = now + 380u; gh_touch_key(k_navk[ni_]); g_dirty = true; return; }   /* v076m: 메뉴 조작 버튼 */
+        if (gApp.menu_open) { if (!g_menu_on) return; Rect img_; menu_geo(L, img_, 0); o.type = 7; o.idx = 0; g_own[si] = o; menu_touch(SDL_FINGERDOWN, t.pid, ix, iy, img_); return; }   /* v076p: 메뉴 직접 터치 */
         for (int i = 0; i < NSTRIP && !o.type; i++) if (L.strip[i].has(ix, iy)) { o.type = 2; o.idx = i; }
         if (!o.type && L.collapsed) { if (L.tabK.has(ix, iy)) { o.type = 3; o.idx = 0; } else if (L.tabP.has(ix, iy)) { o.type = 3; o.idx = 1; } }
         if (!o.type && (!L.collapsed || g_tab == 0) && !kbov::g_padmode) for (int i = 0; i < kbt::g_nkeys && i < 160; i++) if (keyrect(L, i).has(ix, iy)) { o.type = 1; o.idx = i; break; }
@@ -277,12 +296,12 @@ static void on_touch(const Touch & t) {
     }
     if (si < 0) return;
     Own & o = g_own[si];
-    if (a == 2) { if (o.type == 4) pad_ev(SDL_FINGERMOTION, t.pid, bx, by); return; }
+    if (a == 2) { if (o.type == 4) pad_ev(SDL_FINGERMOTION, t.pid, bx, by); else if (o.type == 7) { Rect img_; menu_geo(L, img_, 0); menu_touch(SDL_FINGERMOTION, t.pid, ix, iy, img_); } return; }
     if (a == 1 || a == 6 || a == 3) {
         switch (o.type) {
         case 1: kbov::key_up(o.idx); break;
         case 2: { bool inside = L.strip[o.idx].has(ix, iy) && a != 3; if (inside) strip_act(o.idx, false, now - o.t0); g_strip_dn = -1; break; }
-        case 7: g_nav_dn = -1; break;
+        case 7: { Rect img_; menu_geo(L, img_, 0); menu_touch(SDL_FINGERUP, t.pid, ix, iy, img_); break; }
         case 4: g_pad_dn = false; pad_ev(SDL_FINGERUP, t.pid, bx, by); break;
         case 5: g_l_dn = false; gh_ctl_fire(ctlzone::BTN_L, false); break;
         case 6: g_r_dn = false; gh_ctl_fire(ctlzone::BTN_R, false); break;
