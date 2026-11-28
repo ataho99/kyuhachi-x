@@ -306,6 +306,7 @@ static AppState gApp;
 /* the menu no longer forces 4:3: the game picture behind it keeps its own ratio */
 static inline int gh_fit_eff() { return (int)gApp.fit; }
 /* 4:3 menu band inside the 16:10 frame (menu_sq.h) */
-static inline bool gh_menu_sq() { return gApp.menu_open && (int)gApp.fit == (int)FIT_1610; }
+static bool g_khd_nosq = false;   /* v076t: 아래 화면 메뉴가 열려 있으면 4:3 가운데 조립(양옆 53칸 여백)을 끔 */
+static inline bool gh_menu_sq() { return gApp.menu_open && (int)gApp.fit == (int)FIT_1610 && !g_khd_nosq; }
 static inline int gh_menu_ux(int vx) { return (int)std::floor(((double)vx + 0.5 - 53.333) * 1.2); }
 #define GH_QUITSET() (gh_log("QUIT-SET %s:%d", __FILE__, __LINE__), gApp.quit = true)   /* t139: quit 세우는 곳 사유 로그(항상) */
