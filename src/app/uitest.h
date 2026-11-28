@@ -27,6 +27,26 @@ static int gh_slot_thread(void * p) {
     SDL_AtomicSet(&g_slots_done, 1);
     return 0;
 }
+/* v076v: 시험 전용 갈고리 — files/xtest.txt 가 있으면(없으면 거의 비용 0) 일시정지·설정 허브·끝내기 확인창을 고정 시각(ts=0)으로 그려 files/xtest_*.png 로 남기고 파일을 지운다 */
+static void gh_xtest_poll(ui::Ui & U) {
+    static unsigned nx_ = 0; if ((nx_++ & 31u) != 0) return;
+    const std::string trg = std::string(KHA_BASE) + "/xtest.txt"; if (!plat::exists(trg)) return;
+    plat::remove_file(trg.c_str());
+    if (U.cur < 0 || U.cur >= (int)U.games.size()) { gh_log("XTEST 건너뜀: 작품 없음 cur=%d", U.cur); return; }
+    const ui::Scr sv_scr = U.scr, sv_back = U.back; const int sv_sel = U.sel, sv_grp = U.conf_grp, sv_scope = U.scope, sv_lock = U.scope_lock, sv_slotsel = U.slotsel; const bool sv_ig = U.in_game, sv_tm = U.tmini;
+    gApp.cur_game = U.cur; gh_refresh_game_slots(gApp.cur_game); U.slotsel = U.games[gApp.cur_game].lastslot >= 0 ? U.games[gApp.cur_game].lastslot : 0;
+    static uint32_t xbuf_[640 * 400]; ov::Canvas c = { xbuf_, 640, 400 };
+    static const char * const nm_[3] = { "game", "set", "quit" };
+    for (int k = 0; k < 3; k++) {
+        U.yn_lock_frames = 0; U.tmini = false; U.in_game = true; U.ts_ms = 0; U.now_s = 0; U.sel = 0; kh_lk_fill(U.ln_name, U.ln_pct);
+        if (k == 0) { U.scr = ui::S_GAME; } else if (k == 1) { U.conf_grp = 0; U.scope = 1; U.scope_lock = 0; U.enter_conf_cfg(); U.go(ui::S_SET, 0); } else { U.go(ui::S_QUIT, 0); }
+        memset(xbuf_, 0, sizeof xbuf_); U.draw(c);
+        const std::string pth = std::string(KHA_BASE) + "/xtest_id_" + nm_[k] + ".png"; gh_png(pth.c_str(), xbuf_, 640, 400); gh_log("XTEST id %s", pth.c_str());
+        /*XF_PASS*/
+    }
+    U.scr = sv_scr; U.back = sv_back; U.sel = sv_sel; U.conf_grp = sv_grp; U.scope = sv_scope; U.scope_lock = sv_lock; U.slotsel = sv_slotsel; U.in_game = sv_ig; U.tmini = sv_tm;
+    gh_log("XTEST 끝");
+}
 static bool gh_ui_main_(std::string & out_id) {
     ui::Ui & U = gApp.ui_;
     /* t858-D: 슬롯 스캔을 별도 스레드로 돌리고 부팅 연출을 바로 시작한다. 결과 반영은 join 뒤(메뉴 진입 전). */
@@ -123,7 +143,7 @@ static bool gh_ui_main_(std::string & out_id) {
         gApp.cur_game = U.cur;
         if (U.lang_chg) { U.lang_chg = false; gh_reload_games(); gh_log("T52G 언어 바꿈 -> lang=%d, 목록 다시 만듦", U.lang); }   /* t52g (#133) */
         if (gApp.menushot && !gApp.headless && gApp.win && gh_menushot_tick(U)) return false;   /* t52f 시험 */
-        U.fs_now = gh_fs_now(); U.ts_ms = (int)SDL_GetTicks(); U.now_s = (long long)time(NULL); U.draw(c);
+        gh_xtest_poll(U); U.fs_now = gh_fs_now(); U.ts_ms = (int)SDL_GetTicks(); U.now_s = (long long)time(NULL); U.draw(c);
         if (gApp.note_until && SDL_GetTicks() < gApp.note_until)
             ov::osd_draw(c, gApp.note, false, 336);
         pwr::menu_fade_apply(buf, 640, 400);   /* C10: 0.3s */
