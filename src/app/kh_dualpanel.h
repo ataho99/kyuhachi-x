@@ -144,8 +144,8 @@ static int g_cx = 0, g_cy = 0, g_cw = 640, g_ch = 400; static bool g_menu_on = f
 static const char * const k_nav[8] = { "\xEC\xB7\xA8\xEC\x86\x8C", "\xE2\x86\x90", "\xE2\x86\x91", "\xE2\x86\x93", "\xE2\x86\x92", "\xED\x99\x95\xEC\x9D\xB8", "\x4C", "\x52" };
 static const SDL_Keycode k_navk[8] = { SDLK_ESCAPE, SDLK_LEFT, SDLK_UP, SDLK_DOWN, SDLK_RIGHT, SDLK_RETURN, SDLK_q, SDLK_e };   /* 취소 ← ↑ ↓ → 확인 L R */
 static void menu_geo(const Lay & L, Rect & img, Rect * nav) {   /* v076p: 버튼 없이 메뉴 그림이 아래 화면을 꽉 채움(비율 유지) */
-    const int m = L.m; int bh = 0; int ih = L.H - 2 * m;   /* v076s: 뒤로 버튼 줄 없음 */ if (ih < 40) ih = 40; const int iw = L.W - 2 * m;   /* v076r: 메뉴 그림이 패널 폭을 꽉 채움 + 아래 뒤로 버튼 줄 */
-    img = Rect{ m + 6, m + 6, iw - 12, ih - 12 };   /* v076t: 안쪽으로 6px — 아래 안내줄이 테두리에 닿지 않게 */ if (nav) { for (int i = 0; i < 8; i++) nav[i] = Rect{ 0, 0, 0, 0 }; nav[0] = Rect{ m, m + ih + m, iw, bh }; }
+    const int m = L.m; int bh = 0; int ih = (L.W - 2 * m) * g_ch / g_cw; if (ih > L.H - 2 * m) ih = L.H - 2 * m;   /* v076u: 가로세로 비율 유지(글자 안 늘어남), 남는 위아래는 비움 */   /* v076s: 뒤로 버튼 줄 없음 */ if (ih < 40) ih = 40; const int iw = ih * g_cw / g_ch;   /* v076r: 메뉴 그림이 패널 폭을 꽉 채움 + 아래 뒤로 버튼 줄 */
+    img = Rect{ (L.W - iw) / 2, (L.H - ih) / 2, iw, ih };   /* v076t: 안쪽으로 6px — 아래 안내줄이 테두리에 닿지 않게 */ if (nav) { for (int i = 0; i < 8; i++) nav[i] = Rect{ 0, 0, 0, 0 }; nav[0] = Rect{ m, m + ih + m, iw, bh }; }
 }
 __attribute__((unused)) static void menu_geo_old(const Lay & L, Rect & img, Rect * nav) {   /* v076m: 위 = 메뉴 그림(640x400 비율), 아래 = 조작 버튼 8개 한 줄 */
     const int m = L.m, g = L.g; int iw = L.W - 2 * m, ih = iw * g_ch / g_cw; const int minnav = (int)(70.0f * L.d);
