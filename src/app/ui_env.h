@@ -748,7 +748,7 @@ static void gh_touch_feed(const SDL_Event & e) {
     pwr::mclk::note_touch();   /* E1R: touch input stays silent */
     static bool dn = false, mv = false, hz = false; static SDL_FingerID fid = 0; static float x0 = 0, y0 = 0; static int ay = 0, ax = 0;
     const int STEP = 22, SLOP = 14;
-    if (e.type == SDL_FINGERDOWN) { if (dn) return; int vx, vy; if (!gh_touch_pos(e.tfinger.x, e.tfinger.y, vx, vy)) return; dn = true; mv = false; fid = e.tfinger.fingerId; x0 = e.tfinger.x; y0 = e.tfinger.y; ay = vy; return; }
+    if (e.type == SDL_FINGERDOWN) { if (dn && fid == e.tfinger.fingerId) return; int vx, vy; if (!gh_touch_pos(e.tfinger.x, e.tfinger.y, vx, vy)) return; dn = true; mv = false; fid = e.tfinger.fingerId; x0 = e.tfinger.x; y0 = e.tfinger.y; ay = vy; return; }
     if (!dn || e.tfinger.fingerId != fid) return;
     int vx, vy; if (!gh_touch_pos(e.tfinger.x, e.tfinger.y, vx, vy)) { if (e.type == SDL_FINGERUP) dn = false; return; }
     if (e.type == SDL_FINGERMOTION) {
@@ -762,7 +762,7 @@ static void gh_touch_feed(const SDL_Event & e) {
         const bool ba = gApp.ui_.scr != ui::S_MAIN;   /* kx-touch: ← 가 그려지는 화면 */
         if (vx < 0 || vx >= 640 || vy < 0 || vy >= 400) { if (ba) { gh_log("TOUCH tap v=(%d,%d) outside -> ignored", vx, vy); return; } gh_log("TOUCH tap v=(%d,%d) outside -> cancel", vx, vy); gh_touch_key(SDLK_ESCAPE); return; }
         int bx0 = 0, by0 = 0;
-        if (ba && gApp.ui_.back_xy(bx0, by0) && vx >= bx0 && vx < bx0 + 48 && vy >= by0 && vy < by0 + 32) { gh_log("TOUCH tap v=(%d,%d) back arrow -> cancel", vx, vy); gh_touch_key(SDLK_ESCAPE); return; }
+        if (ba && !ov::g_khd_nobk && gApp.ui_.back_xy(bx0, by0) && vx >= bx0 && vx < bx0 + 48 && vy >= by0 && vy < by0 + 32) { gh_log("TOUCH tap v=(%d,%d) back arrow -> cancel", vx, vy); gh_touch_key(SDLK_ESCAPE); return; }
         ui::Ui & U = gApp.ui_;
         if (U.scr == ui::S_PICK && U.prof_w > 0 && vx >= U.prof_x && vx < U.prof_x + U.prof_w && vy >= U.prof_y && vy < U.prof_y + U.prof_h) { gh_log("TOUCH tap v=(%d,%d) 실행 줄 -> 다음 방법", vx, vy); gh_touch_key(SDLK_p); return; }   /* v0.6.8 */
         if ((U.scr == ui::S_START || U.scr == ui::S_QUIT || U.scr == ui::S_YN) && U.cbw > 0

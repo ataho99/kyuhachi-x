@@ -40,7 +40,7 @@ static void gh_main_conf() {
                         for (auto & x : cand) if (ex(x)) { fp = x; break; }
                     }
                     if (fp.empty()) {
-                        if (soft) { gh_log("글꼴 종류=jp: res\\fonts\\jp_default.bmp 없음 -> 기본(한글 패치) 글꼴로 대신 (경고 없음)"); }
+                        if (soft) { fp = gh_default_font_path(); gh_log("WARN: 글꼴 '%s' 없음 (종류 jp/kr 기본) -> 번들 기본 글꼴 %s 로 대신 (v076r)", f0.c_str(), fp.c_str()); }
                         else {
                         std::string bf = gh_default_font_path();
                         gh_log("WARN: 글꼴 '%s' 을(를) 찾지 못함 -> 번들 글꼴 사용 (%s)  (이름 글꼴은 run\\res\\fonts\\<이름>.bmp)", f0.c_str(), bf.c_str());
@@ -48,7 +48,7 @@ static void gh_main_conf() {
                         }
                     }
                     if (!fp.empty()) c += "[pc98]\npc-98 anex86 font=" + fp + "\n";
-                } else gh_log("글꼴 = 기본 (번들 한글 패치 글꼴 %s)", gh_default_font_path().c_str());
+                } else { const std::string bf_ = gh_default_font_path(); if (!bf_.empty() && ex(bf_)) { c += "[pc98]\npc-98 anex86 font=" + bf_ + "\n"; gh_log("글꼴 미지정 -> 번들 기본 글꼴 강제 %s (v076r)", bf_.c_str()); } else gh_log("WARN: 글꼴 미지정이고 번들 기본 글꼴도 없음 (%s) -> 엔진 기본값 (글자가 안 나올 수 있음)", bf_.c_str()); }
             }
             if (!gApp.prof_.extra.empty()) { std::string e = gApp.prof_.extra; for (auto & ch : e) if (ch == '|') ch = '\n'; c += e + "\n"; }
             if (!c.empty()) { gh_log("profile conf:\n%s", c.c_str()); control->ParseConfigString("gensei:profile", c.c_str()); }
