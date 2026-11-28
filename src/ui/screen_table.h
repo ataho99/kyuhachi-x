@@ -103,7 +103,7 @@ inline void Ui::draw_body(Canvas & c) {
         static const bool sb = getenv("KH_BACKARROW") != NULL;
 #endif
         int bx0 = 0, by0 = 0;   /* kx-touch: thick outline-only arrow (interior transparent) with a faint glow; position = setting backpos */
-        if (sb && scr != S_MAIN && back_xy(bx0, by0)) {
+        if (sb && scr != S_MAIN && !ov::g_khd_nobk && back_xy(bx0, by0)) {
             auto in = [](int x, int y) { const int dy = y < 14 ? 14 - y : y - 14; return (x >= 0 && x < 14 && dy <= x) || (x >= 13 && x < 34 && dy <= 5); };
             const int ox = bx0 + 6, oy = by0 + 2;
             for (int y = -3; y < 31; y++) for (int x = -3; x < 38; x++) {
