@@ -15,10 +15,10 @@ namespace kd {
 typedef void * Ptr;
 struct Rect { int x = 0, y = 0, w = 0, h = 0; bool has(int px, int py) const { return px >= x && px < x + w && py >= y && py < y + h; } };
 struct Touch { int act; int pid; float x, y; int vw, vh; };
-enum { NSTRIP = 7 };
-static const char * const k_strip[NSTRIP] = { "\xEB\xA9\x94\xEB\x89\xB4", "\xEC\xA0\x80\xEC\x9E\xA5", "\xEB\xB6\x88\xEB\x9F\xAC\xEC\x98\xA4\xEA\xB8\xB0", "\xEC\x86\x8D\xEB\x8F\x84", "\xEB\x94\x94\xEC\x8A\xA4\xED\x81\xAC", "\xEB\xB3\xBC\xEB\xA5\xA8", "\xEC\xB9\x98\xED\x8A\xB8" };
-/* 메뉴 저장 불러오기 속도 디스크 볼륨 치트 -- 디스크·볼륨·치트는 기존 호출 자리를 못 찾아 아직 연결 안 함(흐리게 그림) */
-static const bool k_wired[NSTRIP] = { true, true, true, true, false, false, false };
+enum { NSTRIP = 9 };
+static const char * const k_strip[NSTRIP] = { "\xEB\xA9\x94\xEB\x89\xB4", "\xEC\xA0\x80\xEC\x9E\xA5", "\xEB\xB6\x88\xEB\x9F\xAC\xEC\x98\xA4\xEA\xB8\xB0", "\xEC\x86\x8D\xEB\x8F\x84", "\xEB\x94\x94\xEC\x8A\xA4\xED\x81\xAC", "\xEB\xB3\xBC\xEB\xA5\xA8\xE2\x96\xB2", "\xEB\xB3\xBC\xEB\xA5\xA8\xE2\x96\xBC", "\xEC\xB9\x98\xED\x8A\xB8", "\xEB\xB0\xB0\xEC\xB9\x98" };
+/* 메뉴 저장 불러오기 속도 디스크 볼륨▲ 볼륨▼ 치트 배치 -- v076k: 전부 연결(디스크·치트 = 메뉴를 그 화면으로 열기, 볼륨 = BGM·효과음·음성 함께 ±1, 배치 = 키보드 있음/없음) */
+static const bool k_wired[NSTRIP] = { true, true, true, true, true, true, true, true, true };
 
 struct Lay {
     int W = 0, H = 0; float d = 2.625f; int m = 0, g = 0; bool collapsed = false;
@@ -28,7 +28,7 @@ struct Lay {
 static void calc_layout(Lay & L, int W, int H, float d) {
     L.W = W; L.H = H; L.d = d > 0.5f ? d : 2.625f;
     L.m = (int)fmaxf(6.0f * L.d, 0.013f * W); L.g = (int)fmaxf(3.0f * L.d, 0.0065f * W);
-    int sh = (int)fmaxf(32.0f * L.d, 0.074f * H); int bw = W - 2 * L.m - 6 * L.g; if (bw < 7) bw = 7;
+    int sh = (int)fmaxf(32.0f * L.d, 0.074f * H); int bw = W - 2 * L.m - (NSTRIP - 1) * L.g; if (bw < 7) bw = 7;
     for (int i = 0; i < NSTRIP; i++) { L.strip[i].x = L.m + i * (bw / NSTRIP + L.g); L.strip[i].y = L.m; L.strip[i].h = sh; L.strip[i].w = (i == NSTRIP - 1) ? (W - L.m - L.strip[i].x) : bw / NSTRIP; }
     const float u = (float)(W - 2 * L.m) / 25.5f; const int top = L.m + sh + L.g;
     int rh = (int)fminf(0.489f * H / 6.0f, 1.5f * u); if (rh < 8) rh = 8;
@@ -46,6 +46,12 @@ static void calc_layout(Lay & L, int W, int H, float d) {
     int rx = L.m + pw + L.g, rw = W - L.m - rx, hh = (ph_h - L.g) / 2; if (hh < 0) hh = 0;
     L.bL = { rx, ph_y, rw, hh }; L.bR = { rx, ph_y + hh + L.g, rw, hh };
     if (kbov::g_padlayout) { const int fw = W - 2 * L.m; L.pad = Rect{}; L.bL = { L.m, ph_y, fw, hh }; L.bR = { L.m, ph_y + hh + L.g, fw, hh }; }   /* v076e: 트랙패드 없음 → 트랙패드 자리 비우고 L·R 폭 전체 */
+    if (kbov::g_padmode) {   /* v076k 배치2: 키보드 없음 — 트랙패드가 위, L·R 이 그 아래 */
+        L.collapsed = false; L.tabK = {}; L.tabP = {}; L.kb = Rect{};
+        const int fw = W - 2 * L.m; const int avail = H - L.m - top; int bh = (int)fmaxf(0.28f * (float)avail, 48.0f * L.d); if (bh > avail / 2) bh = avail / 2; if (bh < 0) bh = 0;
+        const int pht = avail - bh - L.g; L.pad = { L.m, top, fw, pht > 0 ? pht : 0 };
+        const int hw = (fw - L.g) / 2; L.bL = { L.m, top + (pht > 0 ? pht : 0) + L.g, hw, bh }; L.bR = { L.m + hw + L.g, L.bL.y, fw - hw - L.g, bh };
+    }
 }
 static Rect keyrect(const Lay & L, int i) {
     const kbt::Key & k = kbt::g_keys[i]; Rect r; int x0 = L.kb.x + (int)((long long)k.x4 * L.kb.w / kbt::KB_GRID_W4), x1 = L.kb.x + (int)((long long)(k.x4 + k.w4) * L.kb.w / kbt::KB_GRID_W4);
@@ -133,7 +139,7 @@ static void draw_panel(std::vector<uint32_t> & buf, const Lay & L) {
     buf.assign((size_t)L.W * L.H, C_BG); ov::Canvas c; c.p = buf.data(); c.w = L.W; c.h = L.H; c.shim = false; c.bgfill = false;
     for (int i = 0; i < NSTRIP; i++) button(c, L.strip[i], phr_(k_strip[i]), g_strip_dn == i, !k_wired[i]);
     if (L.collapsed) { button(c, L.tabK, phr_("\xED\x82\xA4\xEB\xB3\xB4\xEB\x93\x9C"), g_tab == 0, false); button(c, L.tabP, phr_("\xED\x8C\xA8\xEB\x93\x9C"), g_tab == 1, false); }
-    if (!L.collapsed || g_tab == 0) {
+    if ((!L.collapsed || g_tab == 0) && !kbov::g_padmode) {
         for (int i = 0; i < kbt::g_nkeys && i < 160; i++) { Rect r = keyrect(L, i); bool dn = kbov::g_pressed[i] || kbov::g_latch[i]; button(c, r, kbt::g_keys[i].label, dn, false); }
     }
     if (!L.collapsed || g_tab == 1) {
@@ -167,7 +173,7 @@ static void hook(void) {
     }
     if (g_sw <= 0 || g_sh <= 0) return;
     const unsigned now = SDL_GetTicks();
-    { static int pl_last_ = -1; if (pl_last_ != kbov::g_padlayout) { pl_last_ = kbov::g_padlayout; g_dirty = true; } }   /* v076e: 배치 바뀌면 다시 그림 */
+    { static int pl_last_ = -1; const int pl_ = kbov::g_padlayout * 4 + kbov::g_padmode; if (pl_last_ != pl_) { pl_last_ = pl_; g_dirty = true; } }   /* v076e: 배치 바뀌면 다시 그림 */
     if (!g_dirty && now - g_last_post < 1000u) return;
     if (!E.MakeCurrent(dpy, g_surf, g_surf, ctx)) { if (!g_err_once) { g_err_once = true; gh_log("KD eglMakeCurrent(아래) fail err=0x%x", E.GetError()); } return; }
     E.SwapInterval(dpy, 0);
@@ -204,6 +210,11 @@ static void strip_act(int i, bool down, unsigned dt) {
     if (!k_wired[i]) { if (down) gh_log("KD 줄 버튼 %d 미연결(호출 자리 못 찾음)", i); return; }
     if (down) return;
     if (i == 0) gh_ov_act(1); else if (i == 1) gh_ov_act(2); else if (i == 2) gh_ov_act(dt >= 500u ? 3 : 5); else if (i == 3) gh_ov_act(4);
+    else if (i == 4) gh_ov_act(9);    /* v076k 디스크 = 메뉴를 디스크 교체 화면으로 */
+    else if (i == 5) gh_ov_act(10);   /* 볼륨 ▲ */
+    else if (i == 6) gh_ov_act(11);   /* 볼륨 ▼ */
+    else if (i == 7) gh_ov_act(8);    /* 치트 = 메뉴를 치트 화면으로 */
+    else if (i == 8) gh_ov_act(12);   /* 배치 전환 */
 }
 static void on_touch(const Touch & t) {
     Lay L; { std::lock_guard<std::mutex> lk(g_mx); L = g_lay; if (L.W <= 0) calc_layout(L, g_sw, g_sh, g_dens); }
@@ -218,7 +229,7 @@ static void on_touch(const Touch & t) {
         if (gApp.menu_open) { gh_log("KD 메뉴 열림: 조작판 터치 무시"); return; }
         for (int i = 0; i < NSTRIP && !o.type; i++) if (L.strip[i].has(ix, iy)) { o.type = 2; o.idx = i; }
         if (!o.type && L.collapsed) { if (L.tabK.has(ix, iy)) { o.type = 3; o.idx = 0; } else if (L.tabP.has(ix, iy)) { o.type = 3; o.idx = 1; } }
-        if (!o.type && (!L.collapsed || g_tab == 0)) for (int i = 0; i < kbt::g_nkeys && i < 160; i++) if (keyrect(L, i).has(ix, iy)) { o.type = 1; o.idx = i; break; }
+        if (!o.type && (!L.collapsed || g_tab == 0) && !kbov::g_padmode) for (int i = 0; i < kbt::g_nkeys && i < 160; i++) if (keyrect(L, i).has(ix, iy)) { o.type = 1; o.idx = i; break; }
         if (!o.type && (!L.collapsed || g_tab == 1)) {
             if (L.pad.has(ix, iy)) o.type = 4; else if (L.bL.has(ix, iy)) o.type = 5; else if (L.bR.has(ix, iy)) o.type = 6;
         }
