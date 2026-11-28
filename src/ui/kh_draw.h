@@ -48,7 +48,7 @@ struct Canvas {
     uint32_t * p; int w, h; bool shim = false; bool bgfill = false;   /* bgfill: kx-bg, boxes are opaque while a background effect runs */
     int clx0 = 0, cly0 = 0, clx1 = 1 << 30, cly1 = 1 << 30;   /* r018: 그리기 제한 영역 (긴 제목을 상자 안에서 자르기) */
     /* v076v: 변환. w,h = 논리 크기(화면 코드가 보는 좌표계, 640x400). pw,ph = 실제 픽셀 크기(0 = 변환 없음, 지금과 동일). k = 배치 배율(면·선 위치), n = 도트 정수 배율(글자·점·선 두께), ox,oy = 실제 픽셀 원점 */
-    int pw = 0, ph = 0, n = 1, ox = 0, oy = 0; float k = 1.0f; int gorg = -(1 << 30);   /* gorg = 지금 그리는 글줄의 논리 시작 x (글자 사이를 n 배 간격으로 이어 붙이려고) */
+    int pw = 0, ph = 0, n = 1, ox = 0, oy = 0; float k = 1.0f; int gorg = -(1 << 30); bool nobg = false;   /* v076w: true 면 Ui::draw_body 가 바탕 칠·배경 효과를 건너뜀(바깥에서 이미 그림). 기본 false = 지금과 동일 */   /* gorg = 지금 그리는 글줄의 논리 시작 x (글자 사이를 n 배 간격으로 이어 붙이려고) */
     void clip(int x, int y, int cw, int ch) { clx0 = x; cly0 = y; clx1 = x + cw; cly1 = y + ch; }
     void unclip() { clx0 = 0; cly0 = 0; clx1 = 1 << 30; cly1 = 1 << 30; }
     bool xf() const { return pw != 0; }
@@ -92,6 +92,38 @@ struct Canvas {
 };
 struct XfScope { XfScope(const Canvas & c) { g_xf_k = c.pw ? c.k : 1.0f; g_xf_n = c.pw ? c.n : 1; } ~XfScope() { g_xf_k = 1.0f; g_xf_n = 1; } };   /* v076v: 변환 캔버스에 U.draw 를 하는 동안 tw() 가 같은 배율로 폭을 돌려주게 */
 
+
+/* v076w: 아래 화면 메뉴 배치. 메뉴(논리 640x400)를 패널 가운데에 비율 그대로 놓고(k = 면·선 배율, 실수), 글자·점·선 두께는 정수 n = 올림(k). 뒤로 화살표는 메뉴 그림 밖 구석 */
+struct PanelXf { float k = 1.0f; int n = 1, ox = 0, oy = 0, ax = 0, ay = 0, aw = 0, ah = 0, an = 2; bool arrow = false; };
+static PanelXf panel_xf(int pw, int ph, bool arrow) {
+    PanelXf X; X.arrow = arrow;
+    int na = (int)(fminf((float)pw, (float)ph) / 540.0f); if (na < 2) na = 2; if (na > 4) na = 4;
+    X.an = na; X.ax = 6 * na; X.ay = 6 * na; X.aw = 41 * na; X.ah = 34 * na;
+    float k = fminf((float)pw / 640.0f, (float)ph / 400.0f);
+    int cw = (int)floorf(640.0f * k), ch = (int)floorf(400.0f * k);
+    X.ox = (pw - cw) / 2; X.oy = (ph - ch) / 2;
+    if (arrow && X.ox < X.ax + X.aw && X.oy < X.ay + X.ah) {   /* 화살표 자리와 메뉴 그림이 겹치면 위쪽 띠를 비우고 그 아래로 */
+        const int band = X.ay + X.ah;
+        k = fminf((float)pw / 640.0f, (float)(ph - band) / 400.0f);
+        cw = (int)floorf(640.0f * k); ch = (int)floorf(400.0f * k);
+        X.ox = (pw - cw) / 2; X.oy = band + (ph - band - ch) / 2;
+    }
+    X.k = k; X.n = (int)ceilf(k - 0.001f); if (X.n < 1) X.n = 1;
+    return X;
+}
+/* v076w: 뒤로 화살표(←) 를 실제 픽셀 (X0,Y0) 에 n 배로 그린다. 모양은 Ui::draw_body 의 것과 같다(41 x 34 점) */
+static void draw_back_arrow(uint32_t * p, int pw, int ph, int X0, int Y0, int n) {
+    auto in = [](int x, int y) { const int dy = y < 14 ? 14 - y : y - 14; return (x >= 0 && x < 14 && dy <= x) || (x >= 13 && x < 34 && dy <= 5); };
+    for (int y = -3; y < 31; y++) for (int x = -3; x < 38; x++) {
+        uint32_t col = 0; bool d = false;
+        if (in(x, y)) { if (!(in(x - 1, y) && in(x + 1, y) && in(x, y - 1) && in(x, y + 1) && in(x - 2, y) && in(x + 2, y) && in(x, y - 2) && in(x, y + 2))) { col = 0xFFFFFFu; d = true; } }
+        else if (in(x - 1, y) || in(x + 1, y) || in(x, y - 1) || in(x, y + 1)) { col = 0x16525Eu; d = true; }
+        else if (in(x - 2, y) || in(x + 2, y) || in(x, y - 2) || in(x, y + 2) || in(x - 1, y - 1) || in(x + 1, y - 1) || in(x - 1, y + 1) || in(x + 1, y + 1)) { col = 0x0A2C34u; d = true; }
+        if (!d) continue;
+        const int X = X0 + (x + 3) * n, Y = Y0 + (y + 3) * n;
+        for (int j = 0; j < n; j++) for (int i = 0; i < n; i++) { const int xx = X + i, yy = Y + j; if ((unsigned)xx < (unsigned)pw && (unsigned)yy < (unsigned)ph) p[(size_t)yy * pw + xx] = col; }
+    }
+}
 
 /* one lit dot of shimmered text; remembered in the mask so that only text glows, not solid areas */
 static void shim_put(Canvas & c, int px, int py, uint32_t fg, int ox, int oy) {

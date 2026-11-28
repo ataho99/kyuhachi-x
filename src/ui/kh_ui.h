@@ -493,7 +493,7 @@ struct Ui {
     void sample_or_game(Canvas & c, int x, int y, int w, int h) { thumb(c, game(), x, y, w, h); }
 
     /* ---- 화면별 그리기 */
-    void draw(Canvas & c); void draw_body(Canvas & c);
+    void draw(Canvas & c); void draw_body(Canvas & c); ov::PanelXf draw_panel_xf(std::vector<uint32_t> & out, int pw, int ph, bool arrow, const std::string & bw, const std::string & osd);   /* v076w */
     void d_shim(Canvas & c); void k_shim(UKey k, Act & a);
     /* 인포메이션 = 현재 작품의 게임 정보 */
     static std::string src_label(const std::string & m) {   /* 내부 출처 이름 → 화면 글 (내부 용어는 쓰지 않는다) */
