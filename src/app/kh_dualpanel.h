@@ -157,7 +157,7 @@ static void fx_bg(std::vector<uint32_t> & buf, const Lay & L) {   /* v076p: ì•„ë
     const int fh = 640 * L.H / (L.W > 0 ? L.W : 1); if (fh < 40 || fh > 2000) return;
     static std::vector<uint32_t> fx; fx.assign((size_t)640 * fh, 0u);
     ov::Canvas fc; fc.p = fx.data(); fc.w = 640; fc.h = fh; fc.shim = false; fc.bgfill = true;
-    fc.rect(0, 0, 640, fh, 0x000000); bgx::draw(fc, gApp.ui_.g, (int)SDL_GetTicks(), -1);
+    fc.rect(0, 0, 640, fh, 0x000000); ui::bgx::draw(fc, gApp.ui_.g, (int)SDL_GetTicks(), -1);
     ov::Canvas c; c.p = buf.data(); c.w = L.W; c.h = L.H; c.shim = false; c.bgfill = false;
     ov::blit_scaled(c, fx.data(), 640, fh, 0, 0, L.W, L.H);
 }
