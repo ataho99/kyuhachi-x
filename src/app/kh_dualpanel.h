@@ -118,6 +118,7 @@ extern "C" JNIEXPORT void JNICALL Java_org_libsdl_app_KhDual_nativeTouch(JNIEnv 
 namespace kd {
 /* ---- 그리기 (ov::Canvas 소프트웨어) */
 static const uint32_t C_BG = 0x000000, C_FG = 0x00FFFF, C_BD = 0xFFFFFF, C_DIM = 0x336666;
+static bool g_inact = false;   /* v076l: 게임 부팅 전·메뉴 열림 = 조작판 비활성 → 전체를 흐리게 */
 static void frame(ov::Canvas & c, const Rect & r, uint32_t bd) {
     c.rect(r.x, r.y, r.w, 2, bd); c.rect(r.x, r.y + r.h - 2, r.w, 2, bd); c.rect(r.x, r.y, 2, r.h, bd); c.rect(r.x + r.w - 2, r.y, 2, r.h, bd);
 }
@@ -132,10 +133,12 @@ static void label(ov::Canvas & c, const Rect & r, const char * s, uint32_t fg, u
     c.unclip();
 }
 static void button(ov::Canvas & c, const Rect & r, const char * s, bool down, bool dim) {
+    if (g_inact) { down = false; dim = true; }
     uint32_t bg = down ? C_BD : C_BG, fg = down ? C_BG : (dim ? C_DIM : C_FG), bd = dim ? C_DIM : C_BD;
     c.rect(r.x, r.y, r.w, r.h, bg); frame(c, r, bd); label(c, r, s, fg, bg);
 }
 static void draw_panel(std::vector<uint32_t> & buf, const Lay & L) {
+    g_inact = !(gApp.boot_tick && !gApp.menu_open);
     buf.assign((size_t)L.W * L.H, C_BG); ov::Canvas c; c.p = buf.data(); c.w = L.W; c.h = L.H; c.shim = false; c.bgfill = false;
     for (int i = 0; i < NSTRIP; i++) button(c, L.strip[i], phr_(k_strip[i]), g_strip_dn == i, !k_wired[i]);
     if (L.collapsed) { button(c, L.tabK, phr_("\xED\x82\xA4\xEB\xB3\xB4\xEB\x93\x9C"), g_tab == 0, false); button(c, L.tabP, phr_("\xED\x8C\xA8\xEB\x93\x9C"), g_tab == 1, false); }
@@ -144,7 +147,7 @@ static void draw_panel(std::vector<uint32_t> & buf, const Lay & L) {
     }
     if (!L.collapsed || g_tab == 1) {
         if (L.pad.w > 0) {   /* v076e: 트랙패드 없음이면 그리지 않음 */
-        c.rect(L.pad.x, L.pad.y, L.pad.w, L.pad.h, g_pad_dn ? 0x103030 : C_BG); frame(c, L.pad, C_BD);
+        c.rect(L.pad.x, L.pad.y, L.pad.w, L.pad.h, g_pad_dn ? 0x103030 : C_BG); frame(c, L.pad, g_inact ? C_DIM : C_BD);
         label(c, Rect{ L.pad.x + L.pad.w / 4, L.pad.y + L.pad.h / 3, L.pad.w / 2, L.pad.h / 3 }, phr_("\xED\x8A\xB8\xEB\x9E\x99\xED\x8C\xA8\xEB\x93\x9C"), C_DIM, g_pad_dn ? 0x103030 : C_BG); }
         button(c, L.bL, "L", g_l_dn, false); button(c, L.bR, "R", g_r_dn, false);
     }
@@ -173,7 +176,8 @@ static void hook(void) {
     }
     if (g_sw <= 0 || g_sh <= 0) return;
     const unsigned now = SDL_GetTicks();
-    { static int pl_last_ = -1; const int pl_ = kbov::g_padlayout * 4 + kbov::g_padmode; if (pl_last_ != pl_) { pl_last_ = pl_; g_dirty = true; } }   /* v076e: 배치 바뀌면 다시 그림 */
+    { static int pl_last_ = -1; const int pl_ = kbov::g_padlayout * 4 + kbov::g_padmode; if (pl_last_ != pl_) { pl_last_ = pl_; g_dirty = true; } }
+    { static int ia_ = -1; const int ia = (gApp.boot_tick && !gApp.menu_open) ? 0 : 1; if (ia_ != ia) { ia_ = ia; g_dirty = true; } }   /* v076l: 활성/비활성 바뀌면 다시 그림 */   /* v076e: 배치 바뀌면 다시 그림 */
     if (!g_dirty && now - g_last_post < 1000u) return;
     if (!E.MakeCurrent(dpy, g_surf, g_surf, ctx)) { if (!g_err_once) { g_err_once = true; gh_log("KD eglMakeCurrent(아래) fail err=0x%x", E.GetError()); } return; }
     E.SwapInterval(dpy, 0);
