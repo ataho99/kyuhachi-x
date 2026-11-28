@@ -108,7 +108,7 @@ static PanelXf panel_xf(int pw, int ph, bool arrow) {
         cw = (int)floorf(640.0f * k); ch = (int)floorf(400.0f * k);
         X.ox = (pw - cw) / 2; X.oy = band + (ph - band - ch) / 2;
     }
-    X.k = k; X.n = (int)ceilf(k - 0.001f); if (X.n < 1) X.n = 1;
+    X.k = k; X.n = (int)ceilf(k - 0.001f); { const int nf_ = (int)floorf(k); if (nf_ >= 2 && (float)X.n / k > 1.05f) X.n = nf_; } if (X.n < 1) X.n = 1;
     return X;
 }
 /* v076w: 뒤로 화살표(←) 를 실제 픽셀 (X0,Y0) 에 n 배로 그린다. 모양은 Ui::draw_body 의 것과 같다(41 x 34 점) */
