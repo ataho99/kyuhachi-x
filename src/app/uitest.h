@@ -27,10 +27,11 @@ static int gh_slot_thread(void * p) {
     SDL_AtomicSet(&g_slots_done, 1);
     return 0;
 }
+static std::string gh_xtest_base(void) { const std::string cp_ = gApp.cfgpath; const size_t sl_ = cp_.find_last_of("\\/"); return sl_ == std::string::npos ? std::string(".") : cp_.substr(0, sl_); }   /* v076v: 시험 파일 폴더 = settings.ini 가 있는 폴더(files) */
 /* v076v: 시험 전용 갈고리 — files/xtest.txt 가 있으면(없으면 거의 비용 0) 일시정지·설정 허브·끝내기 확인창을 고정 시각(ts=0)으로 그려 files/xtest_*.png 로 남기고 파일을 지운다 */
 static void gh_xtest_poll(ui::Ui & U) {
     static unsigned nx_ = 0; if ((nx_++ & 31u) != 0) return;
-    const std::string trg = std::string(KHA_BASE) + "/xtest.txt"; if (!plat::exists(trg)) return;
+    const std::string trg = gh_xtest_base() + "/xtest.txt"; if (!plat::exists(trg)) return;
     plat::remove_file(trg.c_str());
     if (U.cur < 0 || U.cur >= (int)U.games.size()) { gh_log("XTEST 건너뜀: 작품 없음 cur=%d", U.cur); return; }
     const ui::Scr sv_scr = U.scr, sv_back = U.back; const int sv_sel = U.sel, sv_grp = U.conf_grp, sv_scope = U.scope, sv_lock = U.scope_lock, sv_slotsel = U.slotsel; const bool sv_ig = U.in_game, sv_tm = U.tmini;
@@ -41,7 +42,7 @@ static void gh_xtest_poll(ui::Ui & U) {
         U.yn_lock_frames = 0; U.tmini = false; U.in_game = true; U.ts_ms = 0; U.now_s = 0; U.sel = 0; kh_lk_fill(U.ln_name, U.ln_pct);
         if (k == 0) { U.scr = ui::S_GAME; } else if (k == 1) { U.conf_grp = 0; U.scope = 1; U.scope_lock = 0; U.enter_conf_cfg(); U.go(ui::S_SET, 0); } else { U.go(ui::S_QUIT, 0); }
         memset(xbuf_, 0, sizeof xbuf_); U.draw(c);
-        const std::string pth = std::string(KHA_BASE) + "/xtest_id_" + nm_[k] + ".png"; gh_png(pth.c_str(), xbuf_, 640, 400); gh_log("XTEST id %s", pth.c_str());
+        const std::string pth = gh_xtest_base() + "/xtest_id_" + nm_[k] + ".png"; gh_png(pth.c_str(), xbuf_, 640, 400); gh_log("XTEST id %s", pth.c_str());
         /*XF_PASS*/
     }
     U.scr = sv_scr; U.back = sv_back; U.sel = sv_sel; U.conf_grp = sv_grp; U.scope = sv_scope; U.scope_lock = sv_lock; U.slotsel = sv_slotsel; U.in_game = sv_ig; U.tmini = sv_tm;
