@@ -1602,3 +1602,4 @@ indiv_pre=● Custom
 볼륨▲=Vol▲
 볼륨▼=Vol▼
 배치=Layout
+정지=Paused

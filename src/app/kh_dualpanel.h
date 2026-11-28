@@ -10,6 +10,8 @@
 #include <mutex>
 #include <vector>
 #include <string>
+#include <cstring>
+static void gh_touch_key(SDL_Keycode k);   /* ui_env.h */
 
 namespace kd {
 typedef void * Ptr;
@@ -137,8 +139,26 @@ static void button(ov::Canvas & c, const Rect & r, const char * s, bool down, bo
     uint32_t bg = down ? C_BD : C_BG, fg = down ? C_BG : (dim ? C_DIM : C_FG), bd = dim ? C_DIM : C_BD;
     c.rect(r.x, r.y, r.w, r.h, bg); frame(c, r, bd); label(c, r, s, fg, bg);
 }
+static bool g_menu_on = false; static std::vector<uint32_t> g_menu_px; static int g_nav_dn = -1; static unsigned g_nav_next[10];
+static const char * const k_nav[8] = { "\xEC\xB7\xA8\xEC\x86\x8C", "\xE2\x86\x90", "\xE2\x86\x91", "\xE2\x86\x93", "\xE2\x86\x92", "\xED\x99\x95\xEC\x9D\xB8", "\x4C", "\x52" };
+static const SDL_Keycode k_navk[8] = { SDLK_ESCAPE, SDLK_LEFT, SDLK_UP, SDLK_DOWN, SDLK_RIGHT, SDLK_RETURN, SDLK_q, SDLK_e };   /* 취소 ← ↑ ↓ → 확인 L R */
+static void menu_geo(const Lay & L, Rect & img, Rect * nav) {   /* v076m: 위 = 메뉴 그림(640x400 비율), 아래 = 조작 버튼 8개 한 줄 */
+    const int m = L.m, g = L.g; int iw = L.W - 2 * m, ih = iw * 400 / 640; const int minnav = (int)(70.0f * L.d);
+    if (L.H - 3 * m - ih < minnav) { ih = L.H - 3 * m - minnav; if (ih < 40) ih = 40; iw = ih * 640 / 400; }
+    img = Rect{ (L.W - iw) / 2, m, iw, ih }; const int ny = m + ih + m; int nh = L.H - ny - m; if (nh < 20) nh = 20; const int bw = (L.W - 2 * m - 7 * g) / 8;
+    for (int i = 0; i < 8; i++) nav[i] = Rect{ m + i * (bw + g), ny, bw, nh };
+}
+static void draw_menu_panel(std::vector<uint32_t> & buf, const Lay & L) {
+    g_inact = false; buf.assign((size_t)L.W * L.H, C_BG); ov::Canvas c; c.p = buf.data(); c.w = L.W; c.h = L.H; c.shim = false; c.bgfill = false;
+    Rect img, nav[8]; menu_geo(L, img, nav);
+    if (g_menu_px.size() == (size_t)640 * 400) ov::blit_scaled(c, g_menu_px.data(), 640, 400, img.x, img.y, img.w, img.h);
+    frame(c, img, C_DIM);
+    for (int i = 0; i < 8; i++) button(c, nav[i], phr_(k_nav[i]), g_nav_dn == i, false);
+    for (auto & p : buf) p |= 0xFF000000u;
+}
 static void draw_panel(std::vector<uint32_t> & buf, const Lay & L) {
-    g_inact = !(gApp.boot_tick && !gApp.menu_open);
+    if (g_menu_on) { draw_menu_panel(buf, L); return; }   /* v076m: 메뉴가 열려 있으면 아래 화면 = 메뉴 */
+    g_inact = !gApp.boot_tick;
     buf.assign((size_t)L.W * L.H, C_BG); ov::Canvas c; c.p = buf.data(); c.w = L.W; c.h = L.H; c.shim = false; c.bgfill = false;
     for (int i = 0; i < NSTRIP; i++) button(c, L.strip[i], phr_(k_strip[i]), g_strip_dn == i, !k_wired[i]);
     if (L.collapsed) { button(c, L.tabK, phr_("\xED\x82\xA4\xEB\xB3\xB4\xEB\x93\x9C"), g_tab == 0, false); button(c, L.tabP, phr_("\xED\x8C\xA8\xEB\x93\x9C"), g_tab == 1, false); }
@@ -177,7 +197,7 @@ static void hook(void) {
     if (g_sw <= 0 || g_sh <= 0) return;
     const unsigned now = SDL_GetTicks();
     { static int pl_last_ = -1; const int pl_ = kbov::g_padlayout * 4 + kbov::g_padmode; if (pl_last_ != pl_) { pl_last_ = pl_; g_dirty = true; } }
-    { static int ia_ = -1; const int ia = (gApp.boot_tick && !gApp.menu_open) ? 0 : 1; if (ia_ != ia) { ia_ = ia; g_dirty = true; } }   /* v076l: 활성/비활성 바뀌면 다시 그림 */   /* v076e: 배치 바뀌면 다시 그림 */
+    { static int ia_ = -1; const int ia = gApp.boot_tick ? 0 : 1; if (ia_ != ia) { ia_ = ia; g_dirty = true; } }   /* v076l: 활성/비활성 바뀌면 다시 그림 */   /* v076e: 배치 바뀌면 다시 그림 */
     if (!g_dirty && now - g_last_post < 1000u) return;
     if (!E.MakeCurrent(dpy, g_surf, g_surf, ctx)) { if (!g_err_once) { g_err_once = true; gh_log("KD eglMakeCurrent(아래) fail err=0x%x", E.GetError()); } return; }
     E.SwapInterval(dpy, 0);
@@ -200,6 +220,10 @@ static void hook(void) {
 } // namespace kd
 static void khd_gl_hook(void) { kd::hook(); }
 static bool khd_panel_on(void) { return kd::g_nw != 0; }
+static void khd_menu_frame(const uint32_t * px) { std::lock_guard<std::mutex> lk(kd::g_mx); if (kd::g_menu_px.size() != (size_t)640 * 400) kd::g_menu_px.assign((size_t)640 * 400, 0u);
+    if (!kd::g_menu_on || memcmp(kd::g_menu_px.data(), px, (size_t)640 * 400 * 4) != 0) { memcpy(kd::g_menu_px.data(), px, (size_t)640 * 400 * 4); kd::g_menu_on = true; kd::g_dirty = true; } }   /* v076m */
+static void khd_menu_end(void) { std::lock_guard<std::mutex> lk(kd::g_mx); if (kd::g_menu_on) { kd::g_menu_on = false; kd::g_nav_dn = -1; kd::g_dirty = true; } }
+
 
 /* ---- 메인 스레드: GFX_Events 에서 매 루프 부른다. 터치 대기열을 기존 입력 경로로 보낸다 */
 namespace kd {
@@ -230,7 +254,8 @@ static void on_touch(const Touch & t) {
     if (a == 0 || a == 5) {
         if (si >= 0) return; for (int i = 0; i < 10; i++) if (!g_own[i].on) { si = i; break; } if (si < 0) return;
         Own o; o.on = true; o.pid = t.pid; o.t0 = now; o.type = 0;
-        if (gApp.menu_open) { gh_log("KD 메뉴 열림: 조작판 터치 무시"); return; }
+        if (gApp.menu_open) { if (!g_menu_on) return; Rect img_, nv_[8]; menu_geo(L, img_, nv_); int ni_ = -1; for (int i = 0; i < 8; i++) if (nv_[i].has(ix, iy)) ni_ = i; if (ni_ < 0) return;
+            o.type = 7; o.idx = ni_; g_own[si] = o; g_nav_dn = ni_; g_nav_next[si] = now + 380u; gh_touch_key(k_navk[ni_]); g_dirty = true; return; }   /* v076m: 메뉴 조작 버튼 */
         for (int i = 0; i < NSTRIP && !o.type; i++) if (L.strip[i].has(ix, iy)) { o.type = 2; o.idx = i; }
         if (!o.type && L.collapsed) { if (L.tabK.has(ix, iy)) { o.type = 3; o.idx = 0; } else if (L.tabP.has(ix, iy)) { o.type = 3; o.idx = 1; } }
         if (!o.type && (!L.collapsed || g_tab == 0) && !kbov::g_padmode) for (int i = 0; i < kbt::g_nkeys && i < 160; i++) if (keyrect(L, i).has(ix, iy)) { o.type = 1; o.idx = i; break; }
@@ -256,6 +281,7 @@ static void on_touch(const Touch & t) {
         switch (o.type) {
         case 1: kbov::key_up(o.idx); break;
         case 2: { bool inside = L.strip[o.idx].has(ix, iy) && a != 3; if (inside) strip_act(o.idx, false, now - o.t0); g_strip_dn = -1; break; }
+        case 7: g_nav_dn = -1; break;
         case 4: g_pad_dn = false; pad_ev(SDL_FINGERUP, t.pid, bx, by); break;
         case 5: g_l_dn = false; gh_ctl_fire(ctlzone::BTN_L, false); break;
         case 6: g_r_dn = false; gh_ctl_fire(ctlzone::BTN_R, false); break;
@@ -263,10 +289,14 @@ static void on_touch(const Touch & t) {
         o.on = false; g_dirty = true;
     }
 }
+static void nav_repeat(void) {   /* v076m: ← ↑ ↓ → 누르고 있으면 반복(볼륨 슬라이더 등) */
+    if (!gApp.menu_open || !g_menu_on) return; const unsigned now = SDL_GetTicks();
+    for (int i = 0; i < 10; i++) if (g_own[i].on && g_own[i].type == 7 && g_own[i].idx >= 1 && g_own[i].idx <= 4 && now >= g_nav_next[i]) { gh_touch_key(k_navk[g_own[i].idx]); g_nav_next[i] = now + 110u; }
+}
 } // namespace kd
 
 static void khd_pump(void) {
-    std::vector<kd::Touch> q; { std::lock_guard<std::mutex> lk(kd::g_mx); if (kd::g_q.empty()) return; q.swap(kd::g_q); }
+    std::vector<kd::Touch> q; { std::lock_guard<std::mutex> lk(kd::g_mx); q.swap(kd::g_q); } kd::nav_repeat();
     static int logn = 0;
     for (auto & t : q) { if (logn < 60) { logn++; gh_log("KD touch act=%d pid=%d x=%d y=%d view=%dx%d", t.act, t.pid, (int)t.x, (int)t.y, t.vw, t.vh); } kd::on_touch(t); }
     /* 눌림 표시(키 반전)용 레이아웃을 gl 스레드와 공유: 마지막 계산본 */
@@ -275,5 +305,7 @@ static void khd_pump(void) {
 static void khd_gl_hook(void) {}
 static bool khd_panel_on(void) { return false; }
 static void khd_pump(void) {}
+static void khd_menu_frame(const uint32_t *) {}
+static void khd_menu_end(void) {}
 #endif
 static bool g_khd_reg = (kbov::g_panel_fn = khd_panel_on, ui::g_ui_panel_fn = khd_panel_on, true);   /* v076c #3851 */
