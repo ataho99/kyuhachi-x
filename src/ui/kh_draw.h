@@ -47,15 +47,50 @@ static uint32_t shim_fg(uint32_t fg, int ox, int oy, int px, int py) {
 struct Canvas {
     uint32_t * p; int w, h; bool shim = false; bool bgfill = false;   /* bgfill: kx-bg, boxes are opaque while a background effect runs */
     int clx0 = 0, cly0 = 0, clx1 = 1 << 30, cly1 = 1 << 30;   /* r018: 그리기 제한 영역 (긴 제목을 상자 안에서 자르기) */
+    /* v076v: 변환. w,h = 논리 크기(화면 코드가 보는 좌표계, 640x400). pw,ph = 실제 픽셀 크기(0 = 변환 없음, 지금과 동일). k = 배치 배율(면·선 위치), n = 도트 정수 배율(글자·점·선 두께), ox,oy = 실제 픽셀 원점 */
+    int pw = 0, ph = 0, n = 1, ox = 0, oy = 0; float k = 1.0f; int gorg = -(1 << 30);   /* gorg = 지금 그리는 글줄의 논리 시작 x (글자 사이를 n 배 간격으로 이어 붙이려고) */
     void clip(int x, int y, int cw, int ch) { clx0 = x; cly0 = y; clx1 = x + cw; cly1 = y + ch; }
     void unclip() { clx0 = 0; cly0 = 0; clx1 = 1 << 30; cly1 = 1 << 30; }
-    void set(int x, int y, uint32_t c) { if ((unsigned)x < (unsigned)w && (unsigned)y < (unsigned)h && x >= clx0 && x < clx1 && y >= cly0 && y < cly1) p[(size_t)y * w + x] = c; }
+    bool xf() const { return pw != 0; }
+    int PW() const { return pw ? pw : w; }
+    int PH() const { return ph ? ph : h; }
+    int PX(int x) const { return pw ? ox + (int)floorf((float)x * k + 0.5f) : x; }
+    int PY(int y) const { return pw ? oy + (int)floorf((float)y * k + 0.5f) : y; }
+    void pfill(int X0, int Y0, int X1, int Y1, uint32_t c) {
+        if (X0 < 0) X0 = 0; if (Y0 < 0) Y0 = 0; const int W = PW(), H = PH(); if (X1 > W) X1 = W; if (Y1 > H) Y1 = H;
+        for (int j = Y0; j < Y1; j++) for (int i = X0; i < X1; i++) p[(size_t)j * W + i] = c;
+    }
+    bool lin(int x, int y) const { return (unsigned)x < (unsigned)w && (unsigned)y < (unsigned)h && x >= clx0 && x < clx1 && y >= cly0 && y < cly1; }
+    void set(int x, int y, uint32_t c) { if (!lin(x, y)) return; if (!pw) p[(size_t)y * w + x] = c; else pfill(PX(x), PY(y), PX(x) + n, PY(y) + n, c); }
+    void gdot(int lx, int ly, int X, int Y, uint32_t c) { if (!lin(lx, ly)) return; if (!pw) p[(size_t)ly * w + lx] = c; else pfill(X, Y, X + n, Y + n, c); }   /* 글자 도트: 논리 칸(lx,ly) 의 클립 검사 + 실제 (X,Y) 에 n x n */
+    int gbx(int lx) const { return pw ? (gorg > -(1 << 29) ? PX(gorg) + (lx - gorg) * n : PX(lx)) : lx; }
+    int gby(int ly) const { return pw ? PY(ly) : ly; }
+    void grect(int cx, int y, int dx, int dy, int rw, int rh, uint32_t c) {   /* 글자 칸(cx,y) 기준 (dx,dy) 에서 rw x rh 칸 — 변환 중엔 n 배 간격 */
+        if (!pw) { rect(cx + dx, y + dy, rw, rh, c); return; }
+        if (!lin(cx + dx, y + dy)) return; const int X = gbx(cx) + dx * n, Y = gby(y) + dy * n; pfill(X, Y, X + rw * n, Y + rh * n, c);
+    }
+    void darken(int lx0, int ly0, int lx1, int ly1) {   /* 논리 사각형 안쪽 점을 70% 밝기로 (rbox bgfill) */
+        int X0 = PX(lx0), Y0 = PY(ly0), X1 = PX(lx1), Y1 = PY(ly1); const int W = PW(), H = PH();
+        if (!pw) { X0 = lx0; Y0 = ly0; X1 = lx1; Y1 = ly1; }
+        for (int j = Y0; j < Y1; j++) for (int i = X0; i < X1; i++) {
+            if ((unsigned)i >= (unsigned)W || (unsigned)j >= (unsigned)H) continue;
+            uint32_t & q = p[(size_t)j * W + i]; q = ((((q >> 16) & 255u) * 7 / 10) << 16) | ((((q >> 8) & 255u) * 7 / 10) << 8) | ((q & 255u) * 7 / 10);
+        }
+    }
     void rect(int x, int y, int rw, int rh, uint32_t c) {
         int x0 = x < clx0 ? clx0 : x, y0 = y < cly0 ? cly0 : y, x1 = x + rw > clx1 ? clx1 : x + rw, y1 = y + rh > cly1 ? cly1 : y + rh;
         if (x0 < 0) x0 = 0; if (y0 < 0) y0 = 0; if (x1 > w) x1 = w; if (y1 > h) y1 = h;
+        if (pw) {
+            if (x1 <= x0 || y1 <= y0) return;
+            int X0 = PX(x0), Y0 = PY(y0), X1 = PX(x1), Y1 = PY(y1);
+            if (rw == 1) X1 = X0 + n; if (rh == 1) Y1 = Y0 + n;   /* 선 두께 = n */
+            if (X1 <= X0) X1 = X0 + 1; if (Y1 <= Y0) Y1 = Y0 + 1;
+            pfill(X0, Y0, X1, Y1, c); return;
+        }
         for (int j = y0; j < y1; j++) for (int i = x0; i < x1; i++) p[(size_t)j * w + i] = c;
     }
 };
+struct XfScope { XfScope(const Canvas & c) { g_xf_k = c.pw ? c.k : 1.0f; g_xf_n = c.pw ? c.n : 1; } ~XfScope() { g_xf_k = 1.0f; g_xf_n = 1; } };   /* v076v: 변환 캔버스에 U.draw 를 하는 동안 tw() 가 같은 배율로 폭을 돌려주게 */
 
 
 /* one lit dot of shimmered text; remembered in the mask so that only text glows, not solid areas */
@@ -63,11 +98,11 @@ static void shim_put(Canvas & c, int px, int py, uint32_t fg, int ox, int oy) {
     if (fg == K) { c.set(px, py, fg); return; }
     c.set(px, py, shim_fg(fg, ox, oy, px, py));
     if ((unsigned)px >= (unsigned)c.w || (unsigned)py >= (unsigned)c.h) return;
-    if (g_shim_mask.size() == (size_t)c.w * c.h) g_shim_mask[(size_t)py * c.w + px] = 1;
+    if (g_shim_mask.size() == (size_t)c.PW() * c.PH()) g_shim_mask[(size_t)py * c.PW() + px] = 1;
 }
 /* build 7: soft glow around bright dots (box blur of the bright part, added back) */
 static void shim_glow(Canvas & c) {
-    const int w = c.w, h = c.h, R = 2; const double ga = g_shim.glow * 0.1;
+    const int w = c.PW(), h = c.PH(), R = 2; const double ga = g_shim.glow * 0.1;
     if (ga <= 0.0 || w < 8 || h < 8) return;
     static std::vector<float> ch[3], tmp; static std::vector<char> rowhas;
     const size_t n = (size_t)w * h; bool any = false;
@@ -110,13 +145,13 @@ static void shim_glow(Canvas & c) {
 static void blit_glyph(Canvas & c, const uint8_t * g, int gw, int bpr, int x, int y, uint32_t fg, uint32_t bg) {
     for (int j = 0; j < 16; j++) for (int i = 0; i < gw; i++) {
         int on = (g[j * bpr + (i >> 3)] >> (7 - (i & 7))) & 1;
-        if (on) { if (c.shim) shim_put(c, x + i, y + j, fg, x, y); else c.set(x + i, y + j, fg); } else if (bg != NOBG) c.set(x + i, y + j, bg);
+        if (on) { if (c.shim) shim_put(c, x + i, y + j, fg, x, y); else c.gdot(x + i, y + j, c.gbx(x) + i * (c.pw ? c.n : 1), c.gby(y) + j * (c.pw ? c.n : 1), fg); } else if (bg != NOBG) c.gdot(x + i, y + j, c.gbx(x) + i * (c.pw ? c.n : 1), c.gby(y) + j * (c.pw ? c.n : 1), bg);
     }
 }
 /* 오른쪽 삼각형(▶) 직접 그리기: 16x16 칸 */
 static void tri_right(Canvas & c, int x, int y, uint32_t fg, uint32_t bg) {
-    if (bg != NOBG) c.rect(x, y, 16, 16, bg);
-    for (int j = 2; j < 14; j++) { int half = j < 8 ? j - 1 : 14 - j; int len = half * 2; if (len > 12) len = 12; c.rect(x + 2, y + j, len > 0 ? len : 1, 1, fg); }
+    if (bg != NOBG) c.grect(x, y, 0, 0, 16, 16, bg);
+    for (int j = 2; j < 14; j++) { int half = j < 8 ? j - 1 : 14 - j; int len = half * 2; if (len > 12) len = 12; c.grect(x, y, 2, j, len > 0 ? len : 1, 1, fg); }
 }
 /* t851: 넘침 검사 — --uitest 의 ovf 토큰이 켜면, 클립 없이 그린 글자가 화면 밖 또는 지정 상자(ovf_box) 밖으로 나가면 센다 (FAIL 조건) */
 static bool g_ovf_on = false; static int g_ovf_n = 0; static bool g_ovf_box = false; static int g_ovf_x0 = 0, g_ovf_y0 = 0, g_ovf_x1 = 0, g_ovf_y1 = 0; static std::string g_ovf_first;
@@ -133,25 +168,25 @@ static const BmpFont * g_menu_bmp = NULL;
 static bool menu_cell(Canvas & c, int cx, int y, int col, int row, int w, uint32_t fg, uint32_t bg, bool need_ink) {
     const BmpFont & f = *g_menu_bmp; if (need_ink) { bool any = false; for (int j = 0; j < 16 && !any; j++) for (int i = 0; i < w; i++) if (f.ink(col * 16 + i, row * 16 + j)) { any = true; break; } if (!any) return false; }
     for (int j = 0; j < 16; j++) for (int i = 0; i < w; i++) {
-        if (f.ink(col * 16 + i, row * 16 + j)) { if (c.shim) shim_put(c, cx + i, y + j, fg, cx, y); else c.set(cx + i, y + j, fg); } else if (bg != NOBG) c.set(cx + i, y + j, bg);
+        if (f.ink(col * 16 + i, row * 16 + j)) { if (c.shim) shim_put(c, cx + i, y + j, fg, cx, y); else c.gdot(cx + i, y + j, c.gbx(cx) + i * (c.pw ? c.n : 1), c.gby(y) + j * (c.pw ? c.n : 1), fg); } else if (bg != NOBG) c.gdot(cx + i, y + j, c.gbx(cx) + i * (c.pw ? c.n : 1), c.gby(y) + j * (c.pw ? c.n : 1), bg);
     }
     return true;
 }
 /* 텍스트 그리기. 반각 8px, 전각 16px. 폭 반환. bg=NOBG 면 투명. */
 static int text(Canvas & c, int x, int y, const char * s, uint32_t fg, uint32_t bg = NOBG) {
-    int cx = x; const char * s0_ = s; if (g_pos_on && fg == CY && x >= 256 && y < 300) { char b_[64]; snprintf(b_, sizeof b_, "L %d %d", x, y); g_pos.push_back(b_); }
+    int cx = x; const char * s0_ = s; c.gorg = x; if (g_pos_on && fg == CY && x >= 256 && y < 300) { char b_[64]; snprintf(b_, sizeof b_, "L %d %d", x, y); g_pos.push_back(b_); }
     for (;;) {
         uint32_t cp = u8next(s); if (!cp) break;
         if (g_menu_bmp && g_menu_bmp->ok) {
-            if (cp < 0x80) { const int ha_ = (g_menu_advp && cp >= 32 && cp < 127) ? g_menu_advp[cp] : g_menu_half; if (cp >= 32 && cp < 127) { menu_cell(c, cx, y, 0, (int)cp, ha_, fg, bg, false); } else if (bg != NOBG) c.rect(cx, y, 8, 16, bg); cx += ha_; continue; }
+            if (cp < 0x80) { const int ha_ = (g_menu_advp && cp >= 32 && cp < 127) ? g_menu_advp[cp] : g_menu_half; if (cp >= 32 && cp < 127) { menu_cell(c, cx, y, 0, (int)cp, ha_, fg, bg, false); } else if (bg != NOBG) c.grect(cx, y, 0, 0, 8, 16, bg); cx += ha_; continue; }
             const bool kjcp_ = (cp >= 0x3000 && cp <= 0x30FF) || (cp >= 0x3400 && cp <= 0x9FFF) || (cp >= 0xFF00 && cp <= 0xFFEF);   /* t857 (#1857): 가나·한자·전각은 시트(KS 배치)에서 구·점이 달라 한글 칸이 찍힌다(言語→밋몄) - 일본어 글꼴 경로로 */
             int mku, mten; if (!kjcp_ && cp != 0x25B6 && cp != 0xB7 && cp != 0x2026 && !(cp >= 0x3131 && cp <= 0x3163) && bmp_cell(cp, mku, mten) && menu_cell(c, cx, y, mku, mten + 32, 16, fg, bg, true)) { cx += g_menu_full; continue; }
         }
-        if (cp < 0x80) { const uint8_t * g = g_sb.glyph(cp); if (g) blit_glyph(c, g, 8, 1, cx, y, fg, bg); else if (bg != NOBG) c.rect(cx, y, 8, 16, bg); cx += g_menu_half; continue; }
+        if (cp < 0x80) { const uint8_t * g = g_sb.glyph(cp); if (g) blit_glyph(c, g, 8, 1, cx, y, fg, bg); else if (bg != NOBG) c.grect(cx, y, 0, 0, 8, 16, bg); cx += g_menu_half; continue; }
         if (cp == 0x25B6) { tri_right(c, cx, y, fg, bg); cx += g_menu_full; continue; }
         if (cp == 0xB7 || cp == 0x2026) {   /* r018: 글꼴에 없는 점 모양 글자(가운뎃점 · 말줄임표)는 직접 그린다 */
-            if (bg != NOBG) c.rect(cx, y, 16, 16, bg);
-            if (cp == 0xB7) c.rect(cx + 7, y + 7, 2, 2, fg); else { c.rect(cx + 2, y + 12, 2, 2, fg); c.rect(cx + 7, y + 12, 2, 2, fg); c.rect(cx + 12, y + 12, 2, 2, fg); }
+            if (bg != NOBG) c.grect(cx, y, 0, 0, 16, 16, bg);
+            if (cp == 0xB7) c.grect(cx, y, 7, 7, 2, 2, fg); else { c.grect(cx, y, 2, 12, 2, 2, fg); c.grect(cx, y, 7, 12, 2, 2, fg); c.grect(cx, y, 12, 12, 2, 2, fg); }
             cx += g_menu_full; continue;
         }
         if (cp >= 0x3131 && cp <= 0x3163) {   /* t48c2 (#641): hangul compat jamo are drawn in code (font has syllables only) */
@@ -159,34 +194,33 @@ static int text(Canvas & c, int x, int y, const char * s, uint32_t fg, uint32_t 
         }
         { uint8_t jb[32]; const uint8_t * jg = jp_glyph(cp, jb); if (jg) { blit_glyph(c, jg, 16, 2, cx, y, fg, bg); cx += g_menu_full; continue; } }   /* t52h (#134): 일본어 글꼴 */
         unsigned code = cp2code(cp); const uint8_t * g = code ? g_db.glyph(code) : NULL;
-        if (g) blit_glyph(c, g, 16, 2, cx, y, fg, bg); else if (bg != NOBG) c.rect(cx, y, 16, 16, bg);
+        if (g) blit_glyph(c, g, 16, 2, cx, y, fg, bg); else if (bg != NOBG) c.grect(cx, y, 0, 0, 16, 16, bg);
         cx += g_menu_full;
     }
     if (g_ovf_on) ovf_chk(c, x, y, cx - x, s0_);
-    return cx - x;
+    c.gorg = -(1 << 30);
+    return c.pw ? (int)ceilf((float)((cx - x) * c.n) / c.k) : cx - x;
 }
 static int text(Canvas & c, int x, int y, const std::string & s, uint32_t fg, uint32_t bg = NOBG) { return text(c, x, y, s.c_str(), fg, bg); }
 
 /* ---- 창: 1선 둥근 모서리, 창 제목은 테두리 위 가운데 */
 static int text_bmp(Canvas & c, const BmpFont & f, int x, int y, const std::string & str, uint32_t fg, uint32_t bg = NOBG) {
-    int cx = x; const char * s = str.c_str();
+    int cx = x; const char * s = str.c_str(); c.gorg = x;
     for (;;) {
         uint32_t cp = u8next(s); if (!cp) break;
         if (cp < 0x80) { const uint8_t * g = g_sb.glyph(cp); if (g) blit_glyph(c, g, 8, 1, cx, y, fg, bg); cx += 8; continue; }
         int ku, ten; if (f.ok && bmp_cell(cp, ku, ten)) {
-            for (int j = 0; j < 16; j++) for (int i = 0; i < 16; i++) { if (f.ink(ku * 16 + i, (ten + 32) * 16 + j)) { if (c.shim) shim_put(c, cx + i, y + j, fg, cx, y); else c.set(cx + i, y + j, fg); } else if (bg != NOBG) c.set(cx + i, y + j, bg); }
-        } else if (bg != NOBG) c.rect(cx, y, 16, 16, bg);
+            for (int j = 0; j < 16; j++) for (int i = 0; i < 16; i++) { if (f.ink(ku * 16 + i, (ten + 32) * 16 + j)) { if (c.shim) shim_put(c, cx + i, y + j, fg, cx, y); else c.gdot(cx + i, y + j, c.gbx(cx) + i * (c.pw ? c.n : 1), c.gby(y) + j * (c.pw ? c.n : 1), fg); } else if (bg != NOBG) c.gdot(cx + i, y + j, c.gbx(cx) + i * (c.pw ? c.n : 1), c.gby(y) + j * (c.pw ? c.n : 1), bg); }
+        } else if (bg != NOBG) c.grect(cx, y, 0, 0, 16, 16, bg);
         cx += 16;
     }
-    return cx - x;
+    c.gorg = -(1 << 30);
+    return c.pw ? (int)ceilf((float)((cx - x) * c.n) / c.k) : cx - x;
 }
 static std::string fit(const std::string & s, int maxw);
 static void rbox(Canvas & c, int x, int y, int w, int h, uint32_t col, const char * title) {
     /* kx-nova: 상자 안쪽은 비워 둔다(배경 효과가 비침). 글자·선택 막대·테두리는 그대로 불투명. 상자 안쪽 점은 바깥의 70% 밝기 */
-    if (c.bgfill) for (int j = y + 1; j < y + h - 1; j++) for (int i = x + 1; i < x + w - 1; i++) {
-        if ((unsigned)i >= (unsigned)c.w || (unsigned)j >= (unsigned)c.h) continue;
-        uint32_t & q = c.p[(size_t)j * c.w + i]; q = ((((q >> 16) & 255u) * 7 / 10) << 16) | ((((q >> 8) & 255u) * 7 / 10) << 8) | ((q & 255u) * 7 / 10);
-    }
+    if (c.bgfill) c.darken(x + 1, y + 1, x + w - 1, y + h - 1);
     c.rect(x + 3, y, w - 6, 1, col); c.rect(x + 3, y + h - 1, w - 6, 1, col); c.rect(x, y + 3, 1, h - 6, col); c.rect(x + w - 1, y + 3, 1, h - 6, col);
     c.set(x + 2, y + 1, col); c.set(x + 1, y + 2, col); c.set(x + w - 3, y + 1, col); c.set(x + w - 2, y + 2, col);
     c.set(x + 2, y + h - 2, col); c.set(x + 1, y + h - 3, col); c.set(x + w - 3, y + h - 2, col); c.set(x + w - 2, y + h - 3, col);
@@ -215,8 +249,8 @@ static int g_tap_half = 0; static long long g_tap_ms = 0;   /* kx-touch: 값 줄
 static long long tap_now_ms() { return (long long)std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now().time_since_epoch()).count(); }
 static int choices(Canvas & c, int x, int y, const char * const * arr, int n, int cur, uint32_t fg, bool rowsel) {
     if (rowsel && cur >= 0 && cur < n) g_row_val = arr[cur];
-    int tot_ = 0, sw_ = 0; for (int i = 0; i < n; i++) { tot_ += tw(arr[i]) + 16; sw_ += tw(arr[i]); } const bool tight_ = (x + tot_ - 8 > 632); const int pad_ = tight_ ? 4 : 8, gap_ = tight_ ? 2 : 8, hp_ = pad_ / 2; int cx = x;   /* t855: 큰 글꼴·영어에서 선택지가 화면 밖으로 나가면 여백을 줄인다 */
-    const int room_ = 632 - x - n * pad_ - (n - 1) * gap_ + hp_;   /* 그래도 모자라면(15 굵게 영어) 글자 폭에 비례해 …로 줄인다 */
+    int tot_ = 0, sw_ = 0; for (int i = 0; i < n; i++) { tot_ += tw(arr[i]) + 16; sw_ += tw(arr[i]); } const bool tight_ = (x + tot_ - 8 > c.w - 8); const int pad_ = tight_ ? 4 : 8, gap_ = tight_ ? 2 : 8, hp_ = pad_ / 2; int cx = x;   /* t855: 큰 글꼴·영어에서 선택지가 화면 밖으로 나가면 여백을 줄인다 */
+    const int room_ = (c.w - 8) - x - n * pad_ - (n - 1) * gap_ + hp_;   /* 그래도 모자라면(15 굵게 영어) 글자 폭에 비례해 …로 줄인다 */
     const bool cut_ = tight_ && sw_ > room_ && room_ > 0;
     for (int i = 0; i < n; i++) {
         const std::string s_ = cut_ ? fit(arr[i], std::max(16, tw(arr[i]) * room_ / sw_)) : std::string(arr[i]);
@@ -346,7 +380,7 @@ static void help_right(Canvas & c, const std::string & keys, const std::string &
     text(c, x, c.h - 16, fit(txt, w), OR, K);
 }
 /* 뒤 화면 어둡게(확인 창 아래) */
-static void dim(Canvas & c) { for (int i = 0; i < c.w * c.h; i++) c.p[i] = (c.p[i] >> 1) & 0x7F7F7F; }
+static void dim(Canvas & c) { const int nn_ = c.PW() * c.PH(); for (int i = 0; i < nn_; i++) c.p[i] = (c.p[i] >> 1) & 0x7F7F7F; }
 static int choices_w(const char * const * arr, int n) { int w = 0; for (int i = 0; i < n; i++) w += tw(arr[i]) + 8 + (i ? 8 : 0); return w; }
 /* 폭을 넘으면 … 로 자른다 */
 static std::string fit(const std::string & s, int maxw) { if (tw(s) <= maxw) return s; std::string o; const char * p = s.c_str(); for (;;) { const char * q = p; uint32_t cp = u8next(q); if (!cp) break; std::string ch(p, q - p); if (tw(o + ch + "\xE2\x80\xA6") > maxw) break; o += ch; p = q; } return o + "\xE2\x80\xA6"; }
@@ -431,6 +465,11 @@ static std::string safe_name(const std::string & in, int maxch = 48) {
 /* ---- 간이 축소 복사(최근접). src 는 0x00RRGGBB 배열 */
 static void blit_scaled(Canvas & c, const uint32_t * src, int sw, int sh, int dx, int dy, int dw, int dh) {
     if (!src || sw <= 0 || sh <= 0) return;
+    if (c.xf()) {   /* v076v: 논리 사각형 -> 실제 픽셀 사각형, 최근접 */
+        const int X0 = c.PX(dx), Y0 = c.PY(dy), X1 = c.PX(dx + dw), Y1 = c.PY(dy + dh), DW = X1 - X0, DH = Y1 - Y0; if (DW <= 0 || DH <= 0) return;
+        for (int Y = Y0; Y < Y1; Y++) { if ((unsigned)Y >= (unsigned)c.PH()) continue; const int sy = (int)((long long)(Y - Y0) * sh / DH); for (int X = X0; X < X1; X++) { if ((unsigned)X >= (unsigned)c.PW()) continue; const int sx = (int)((long long)(X - X0) * sw / DW); c.p[(size_t)Y * c.PW() + X] = src[(size_t)sy * sw + sx] & 0xFFFFFF; } }
+        return;
+    }
     for (int y = 0; y < dh; y++) { int sy = (int)((long long)y * sh / dh); for (int x = 0; x < dw; x++) { int sx = (int)((long long)x * sw / dw); c.set(dx + x, dy + y, src[(size_t)sy * sw + sx] & 0xFFFFFF); } }
 }
 /* #M3: 비율 유지로 칸(dw x dh) 안 가운데에 맞춘다. 남는 곳은 건드리지 않음(호출 쪽이 미리 검정으로 칠함) */
