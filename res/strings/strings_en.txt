@@ -1599,3 +1599,6 @@ indiv_pre=● Custom
 속도=Speed
 볼륨=Volume
 치트=Cheat
+볼륨▲=Vol▲
+볼륨▼=Vol▼
+배치=Layout

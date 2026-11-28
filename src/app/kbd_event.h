@@ -40,6 +40,7 @@ static bool gh_kb_ibm(void) { return pc98_force_ibm_layout; }
 static bool gh_kb_caps(void) { return pc98_caps(); }
 static bool gh_kb_kana(void) { return pc98_kana(); }
 static void gh_kb_log(const char * s) { gh_log("KBOV %s", s); }
+static void gh_apply_settings(const ui::Settings & s, bool vol);   /* v076k: state_io.h 뒤쪽에 정의 */
 /* t52f (#132): 오버레이 버튼 동작. 빠른 저장·불러오기는 Alt+F5 / Alt+F9 와 같은 슬롯 1, 배속은 ScrollLock 과 같은 토글 */
 static void gh_ov_act(int a) {
     if (a == 5) { gh_osd(phr_("길게 누르세요"), 1500); gh_log("OVBTN load 짧게 누름 -> 동작 안 함 (「길게 누르세요」 표시)"); return; }
@@ -54,6 +55,18 @@ static void gh_ov_act(int a) {
     else if (a == 6) { ui::Ui & U_ = gApp.ui_; U_.g.touchbar = U_.g.touchbar ? 0 : 1; ui::settings_save(U_, gApp.cfgpath); kbov::g_dirty = true; gh_log("OVBTN tbar -> touchbar=%d (settings.ini 저장)", U_.g.touchbar); gh_osd(U_.g.touchbar ? phr_("터치 키 켜짐") : phr_("터치 키 꺼짐"), 1500); }   /* t860 #2068 */
     else if (a == 7) { gApp.tset_req = true; gApp.menu_req = true; ov::g_helpdev = 2; gh_log("OVBTN tbar 길게 -> 터치 설정 창 요청 (g_menu_req)"); }
     else if (a == 4) { gApp.boost_tog = !gApp.boost_tog; gh_boost_update(); gh_log("OVBTN boost toggle -> tog=%d on=%d", (int)gApp.boost_tog, (int)gApp.boost_on); }
+    else if (a == 8 || a == 9) { gApp.menu_goto = a == 8 ? 1 : 2; gApp.menu_req = true;   /* v076k 치트(8)·디스크(9) */
+#if defined(__ANDROID__)
+        ov::g_helpdev = 2;
+#endif
+        gh_log("OVBTN %s -> menu_goto=%d", a == 8 ? "cheat" : "disk", gApp.menu_goto); }
+    else if (a == 10 || a == 11) {   /* v076k 볼륨 ▲▼: BGM·효과음·음성을 함께 0..8 안에서 ±1 */
+        ui::Ui & U_ = gApp.ui_; const int d_ = a == 10 ? 1 : -1; const int gi_ = gApp.cur_game;
+        auto adj_ = [&](ui::Settings & s_) { s_.bgm = s_.bgm + d_ < 0 ? 0 : s_.bgm + d_ > 8 ? 8 : s_.bgm + d_; s_.se = s_.se + d_ < 0 ? 0 : s_.se + d_ > 8 ? 8 : s_.se + d_; s_.vo = s_.vo + d_ < 0 ? 0 : s_.vo + d_ > 8 ? 8 : s_.vo + d_; };
+        adj_(U_.g); if (gi_ >= 0 && U_.ovm[gi_]) adj_(U_.t[gi_]);
+        ui::settings_save(U_, gApp.cfgpath); const ui::Settings es_ = U_.effective(gi_); gh_apply_settings(es_, true);
+        char b_[16]; snprintf(b_, sizeof b_, " %d/8", es_.bgm); gh_osd(std::string(phr_("볼륨")) + b_, 1200); gh_log("OVBTN volume %s -> bgm=%d se=%d vo=%d", a == 10 ? "up" : "down", es_.bgm, es_.se, es_.vo); }
+    else if (a == 12) { ui::Ui & U_ = gApp.ui_; U_.g.padmode = U_.g.padmode ? 0 : 1; kbov::g_padmode = U_.g.padmode; kbov::g_dirty = true; ui::settings_save(U_, gApp.cfgpath); gh_log("OVBTN layout -> padmode=%d (settings.ini 저장)", U_.g.padmode); }   /* v076k 배치 전환 */
 }
 static bool gh_ov_boostlit(void) { return gApp.boost_on; }
 static bool gh_ov_tbarlit(void) { return gApp.ui_.g.touchbar != 0; }   /* t860 */

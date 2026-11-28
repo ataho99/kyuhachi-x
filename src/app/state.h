@@ -210,6 +210,7 @@ struct AppState {
     std::string inw_sel_id;   /* 메뉴에서 고른 작품 id(폴백 재실행용) */
     bool menu_open = false;
     bool menu_req = false;
+    int menu_goto = 0;   /* v076k: 아래 조작판 치트(1)·디스크(2) → 메뉴를 그 화면으로 열기 */
     bool tset_req = false;   /* t862e: TK 길게 누름 → 일시정지 대신 터치 설정 창으로 메뉴 열기 */
     bool menu43 = false;   /* t52f (#132 2항): 큐하치 자체 화면(시작 메뉴)이 열려 있는 동안 화면비는 항상 4:3. 작품별 화면비는 게임이 시작될 때만 적용 */
     int resume_slot = 0;   /* 1..8 = 게임 시작 뒤 이 슬롯을 불러옴 */

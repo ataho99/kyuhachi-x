@@ -402,6 +402,7 @@ static void gh_menu_run(void) {
     sc.rect(0, 0, 640, 400, ov::K); if (!gApp.fb.empty()) ov::blit_scaled(sc, gApp.fb.data(), gApp.fbw, gApp.fbh, 0, 0, 640, 400); msq::dim_of(dimb, snap);
     ui::Ui & U = gApp.ui_; U.in_game = true; U.cur = gApp.cur_game; U.scr = ui::S_GAME; U.sel = 0; kh_lk_fill(U.ln_name, U.ln_pct);
     if (gApp.tset_req) { gApp.tset_req = false; U.tmini = true; U.conf_grp = 2; U.scope = 0; U.scope_lock = 1; U.enter_conf_cfg(); U.go(ui::S_CONF, 0); U.sel = 0; } else U.tmini = false;   /* t862e: TK 길게 누름 → 터치 설정 작은 창 */
+    if (gApp.menu_goto) { const int mg_ = gApp.menu_goto; gApp.menu_goto = 0; if (mg_ == 1) U.open_cheat(); else if (mg_ == 2) { U.swapdrv = 0; U.go(ui::S_SWAP, 0); } }   /* v076k */
     gh_refresh_game_slots(gApp.cur_game); U.slotsel = U.games[gApp.cur_game].lastslot >= 0 ? U.games[gApp.cur_game].lastslot : 0;
     bool done = false; bool sendk = false; int sendarg = 0; g_rep_k = ui::UK_NONE;
     gh_diag_enter(1);
