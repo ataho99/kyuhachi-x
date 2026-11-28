@@ -45,6 +45,11 @@ static void gh_xtest_poll(ui::Ui & U) {
         const std::string pth = gh_xtest_base() + "/xtest_id_" + nm_[k] + ".png"; gh_png(pth.c_str(), xbuf_, 640, 400); gh_log("XTEST id %s", pth.c_str());
         { static std::vector<uint32_t> xb_; xb_.assign((size_t)1240 * 1080, 0u); ov::Canvas xc = { xb_.data(), 640, 400 }; xc.pw = 1240; xc.ph = 1080; xc.k = 1.9375f; xc.n = 2; xc.ox = 0; xc.oy = (1080 - (int)(400 * 1.9375f)) / 2;
           { ov::XfScope xs_(xc); U.draw(xc); } const std::string px_ = gh_xtest_base() + "/xtest_xf_" + nm_[k] + ".png"; gh_png(px_.c_str(), xb_.data(), 1240, 1080); gh_log("XTEST xf %s", px_.c_str()); }
+        { static const int PS_[3][2] = { { 1240, 1080 }, { 1920, 1080 }, { 1080, 1240 } }; static std::vector<uint32_t> pb_;   /* v076w: 아래 화면 메뉴 3 크기 x (화살표 표시) + 1240x1080 설정 화살표 숨김 1장 */
+          for (int s_ = 0; s_ < 3; s_++) for (int a_ = 0; a_ < 2; a_++) { if (a_ == 1 && !(s_ == 0 && k == 1)) continue;
+            const ov::PanelXf X_ = U.draw_panel_xf(pb_, PS_[s_][0], PS_[s_][1], a_ == 0, std::string(), std::string());
+            char nb_[96]; snprintf(nb_, sizeof nb_, "/xtest_p%dx%d%s_%s.png", PS_[s_][0], PS_[s_][1], a_ ? "_noarrow" : "", nm_[k]);
+            const std::string pq_ = gh_xtest_base() + nb_; gh_png(pq_.c_str(), pb_.data(), PS_[s_][0], PS_[s_][1]); gh_log("XTEST p %s k=%.4f n=%d ox=%d oy=%d", pq_.c_str(), X_.k, X_.n, X_.ox, X_.oy); } }
     }
     U.scr = sv_scr; U.back = sv_back; U.sel = sv_sel; U.conf_grp = sv_grp; U.scope = sv_scope; U.scope_lock = sv_lock; U.slotsel = sv_slotsel; U.in_game = sv_ig; U.tmini = sv_tm;
     gh_log("XTEST 끝");

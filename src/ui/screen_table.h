@@ -61,15 +61,32 @@ inline void Ui::draw(Canvas & c) {
     draw_body(c);
     if (c.shim) { shim_glow(c); c.shim = false; }
 }
+/* v076w: 아래 화면(pw x ph 실제 픽셀)에 메뉴를 그린다. 바깥(패널 전체)에 배경 효과를 먼저 깔고, 메뉴(640x400)는 가운데에 변환 캔버스로, 뒤로 화살표는 구석에 따로 */
+inline ov::PanelXf Ui::draw_panel_xf(std::vector<uint32_t> & out, int pw, int ph, bool arrow, const std::string & bw, const std::string & osd) {
+    const ov::PanelXf X = ov::panel_xf(pw, ph, arrow);
+    out.assign((size_t)pw * ph, 0u);
+    const int fxe = bgfx_pv() >= 0 ? bgfx_pv() : g.bgfx;
+    Canvas c = { out.data(), 640, 400 }; c.pw = pw; c.ph = ph; c.k = X.k; c.n = X.n; c.ox = X.ox; c.oy = X.oy; c.nobg = true;
+    ov::XfScope xs_(c);
+    if (fxe > 0) {
+        Canvas f = { out.data(), (int)ceilf((float)pw / X.k) + 2, (int)ceilf((float)ph / X.k) + 2 }; f.pw = pw; f.ph = ph; f.k = X.k; f.n = X.n; f.ox = 0; f.oy = 0; f.bgfill = true;
+        bgx::draw(f, g, ts_ms, fxe);
+    }
+    draw(c);
+    if (!bw.empty()) ov::osd_draw(c, bw, false, 336);
+    if (!osd.empty()) ov::osd_draw(c, osd, true);
+    if (X.arrow) ov::draw_back_arrow(out.data(), pw, ph, X.ax, X.ay, X.an);
+    return X;
+}
 inline void Ui::draw_body(Canvas & c) {
     hits.clear(); ov::g_chit.clear();
     jp_refresh();   /* t52h (#134) */
     c.bgfill = false;
     const bool pn_ = g_ui_panel_fn && g_ui_panel_fn();   /* v076o: 아래 화면에 메뉴가 있으면 배경 효과 상시 */
     if (pn_ || (scr != S_GAME && scr != S_KEYS && !(in_game && (scr == S_QUIT || scr == S_SWAP || scr == S_SWAPI)))) {
-        c.rect(0, 0, c.w, c.h, K);
+        if (!c.nobg) c.rect(0, 0, c.w, c.h, K);
         const int fxe = bgfx_pv() >= 0 ? bgfx_pv() : g.bgfx;   /* kx-bg: the effect page previews the cursor row */
-        if ((!in_game || pn_) && fxe > 0) { c.bgfill = true; bgx::draw(c, g, ts_ms, fxe); }   /* kx-bg: behind everything */
+        if ((!in_game || pn_) && fxe > 0) { c.bgfill = true; if (!c.nobg) bgx::draw(c, g, ts_ms, fxe); }   /* kx-bg: behind everything */
     }
     switch (scr) {
     case S_MAIN: d_main(c, 0); break;
