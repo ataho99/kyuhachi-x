@@ -235,7 +235,7 @@ static std::string kha_mixer_patch(std::string cc) {
     static const int bs[4] = { 512, 1024, 2048, 4096 }, pb[4] = { 20, 40, 60, 100 };
     auto rp = [&](const std::string & a, const std::string & b) { size_t p = cc.find(a); if (p != std::string::npos) cc.replace(p, a.size(), b); };
     rp("blocksize=512", "blocksize=" + std::to_string(bs[ov::g_sndbuf])); rp("prebuffer=20", "prebuffer=" + std::to_string(pb[ov::g_sndbuf]));
-    rp("core=normal", ov::g_cpucore ? "core=dynamic" : "core=normal"); gh_log("KHA cpu core: %s", ov::g_cpucore ? "dynamic(빠름)" : "normal(호환)");   /* t733 */
+    int core_ = ov::g_cpucore; bool own_ = false; { const int cg_ = gApp.cur_game; if (cg_ >= 0 && cg_ < (int)ui::Ui::MAXG && (gApp.ui_.ovm[cg_] & (1u << 31))) { core_ = gApp.ui_.t[cg_].cpucore; own_ = true; } } rp("core=normal", core_ ? "core=dynamic" : "core=normal"); gh_log("KHA cpu core: %s (%s)", core_ ? "dynamic(빠름)" : "normal(호환)", own_ ? "작품별" : "전역");   /* t733 */
     gh_log("KHA sound buffer level %d: blocksize=%d prebuffer=%d", ov::g_sndbuf, bs[ov::g_sndbuf], pb[ov::g_sndbuf]); return cc;
 }
 

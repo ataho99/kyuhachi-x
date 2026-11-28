@@ -23,7 +23,7 @@ struct Settings {
     int bmode = 2;      /* 0 홀드 1 토글 2 둘 다 */
     int boot = 0;       /* 0 켬 1 끔 */
     int bosd = 1;       /* 배속 표시(오른쪽 위 ▶▶) 0 끔 1 켬 */
-    int fpsd = 0;
+    int fpsd = 0; int cpucore = 1;   /* v076y: 작품별 CPU 코어 0 호환 1 빠름(개별 비트 31). 전역 값은 android.ini cpucore(ov::g_cpucore) */
     int cpuspd = 0;   /* t665: 0 표준 1 빠름 2 매우빠름 3 최대 */       /* FPS / speed display 0 off 1 on (ini key fpsdisp) */
     int stk_l = 0, stk_r = 2, dz_l = 0, dz_r = 0, stk_sp = 2;   /* #624: stick role 0 off 1 d-pad 2 mouse (left default off, right default mouse); deadzone level 0 default .. 3 largest; mouse speed 1 slow .. 3 fast */
     int bgfx = 1, bgspd = 0, bgbri = 1;   /* kx-bg: menu background effect (global only): 0 off 1 stars 2 twinkle 3 warp 4 noise 5-12 bars,sine,liss,tunnel,rain,speed,plasma,moire / speed / brightness */
@@ -151,10 +151,10 @@ static void ini_put_masked(FILE * f, const Settings & s, unsigned m) {   /* #587
     if (m & (1u << 27)) fprintf(f, "hddhum=%d\n", s.hddhum);
     if (m & (1u << 28)) fprintf(f, "hvol=%d\n", s.hvol);
     if (m & (1u << 16)) fprintf(f, "fpsdisp=%d\n", s.fpsd ? 1 : 0);
-    if (m & (1u << 25)) fprintf(f, "cpuspd=%d\n", s.cpuspd);   /* 0 도 쓴다 (T252) */
+    if (m & (1u << 25)) fprintf(f, "cpuspd=%d\n", s.cpuspd); if (m & (1u << 31)) fprintf(f, "cpucore=%d\n", s.cpucore);   /* 0 도 쓴다 (T252) */
     if (m & (1u << 30)) fprintf(f, "vofs=%d\n", s.vofs);   /* v076c #3841: 0 도 쓴다(전역이 0 이 아닐 때 이 작품만 0) */
 }
-static bool ini_set(Settings & s, const std::string & k, int v) {
+static bool ini_set(Settings & s, const std::string & k, int v) {   if (k == "cpucore") { s.cpucore = v ? 1 : 0; return true; }
     if (k == "bgfx") { s.bgfx = v < 0 ? 0 : v > 12 ? 12 : v; return true; }
     if (k == "bgspd") { s.bgspd = v < 0 ? 0 : v > 2 ? 2 : v; return true; }
     if (k == "bgbri") { s.bgbri = v < 0 ? 0 : v > 2 ? 2 : v; return true; }
