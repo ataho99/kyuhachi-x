@@ -391,6 +391,7 @@ static void gh_bk_pause_set(bool on, const char * why) {   /* t47a (#559): 자�
 }
 #include "menu_sq.h"
 #include "../input/kh_tlay.h"
+static void khd_pump(void); static bool khd_panel_on(void); static void khd_menu_frame(const uint32_t * px); static void khd_menu_end(void);   /* v076m: 아래 화면에 메뉴 */
 static void gh_menu_run(void) {
 
     if (gApp.headless || !gApp.use_gl) return;
@@ -411,6 +412,7 @@ static void gh_menu_run(void) {
     while (!done && !gApp.quit) {
         const unsigned mo_f0 = SDL_GetTicks();
         gh_inj_poll_menu();   /* t49a: 하니스 inject 를 일시정지 메뉴에서도 */
+        khd_pump();   /* v076m: 아래 화면 터치(조작 버튼)도 메뉴 루프에서 처리 */
         gh_pad_rep();   /* v0.6.8: 패드 누르고 있기 반복 */
         SDL_Event e;
         while (SDL_PollEvent(&e)) {
@@ -454,10 +456,11 @@ static void gh_menu_run(void) {
         const bool snapscr = (U.scr == ui::S_CONF && U.tmini) || U.scr == ui::S_GAME || U.scr == ui::S_KEYS || U.scr == ui::S_QUIT || U.scr == ui::S_SWAP || U.scr == ui::S_SWAPI;
         gh_stem_step(); U.fs_now = gh_fs_now(); U.ts_ms = (int)SDL_GetTicks();
         if (gh_menu_sq()) msq::compose(U, buf, dimb, snapscr); else { if (snapscr) memcpy(buf, snap, sizeof buf); U.draw(c); } { std::string bw = gh_builtin_warn(); if (!bw.empty()) ov::osd_draw(c, bw, false, 336); } if (gApp.osd_until && SDL_GetTicks() < gApp.osd_until) ov::osd_draw(c, gApp.osd, true);
-        gh_publish(buf, 640, 400); if (mo_fr < 12u) { gh_log("MENU-OPEN frame %u +%ums work=%ums scr=%d", mo_fr, SDL_GetTicks() - mo_t0, SDL_GetTicks() - mo_f0, (int)U.scr); } mo_fr++; SDL_Delay(16);
+        if (khd_panel_on()) { static uint32_t tb_[640 * 400]; memcpy(tb_, dimb, sizeof tb_); ov::Canvas tc_ = { tb_, 640, 400 }; ov::osd_draw(tc_, std::string(phr_("정지")), false, 176); gh_publish(tb_, 640, 400); khd_menu_frame(buf); } else gh_publish(buf, 640, 400);   /* v076m: 아래 화면이 있으면 메뉴는 아래, 위는 정지 표시 */
+        if (mo_fr < 12u) { gh_log("MENU-OPEN frame %u +%ums work=%ums scr=%d", mo_fr, SDL_GetTicks() - mo_t0, SDL_GetTicks() - mo_f0, (int)U.scr); } mo_fr++; SDL_Delay(16);
     }
     if (U.dirty) { ui::settings_save(U, gApp.cfgpath); U.dirty = false; }
-    U.tmini = false; U.in_game = false; gApp.menu_open = false; gApp.bk_last = SDL_GetTicks();   /* t47a: 메뉴에 있던 시간은 자동 입력 시계에서 뺀다 */
+    khd_menu_end(); U.tmini = false; U.in_game = false; gApp.menu_open = false; gApp.bk_last = SDL_GetTicks();   /* t47a: 메뉴에 있던 시간은 자동 입력 시계에서 뺀다 */
     { int cg_ = gApp.cur_game; std::string o_; if (cg_ >= 0 && cg_ < (int)U.games.size()) for (auto & kv_ : U.games[cg_].ov) o_ += kv_.first + "=" + kv_.second + " "; gh_log("APPLYDIAG id=%s has_t=%d ov[%s] g.scan=%d glow=%d curve=%d", (cg_ >= 0 && cg_ < (int)U.games.size()) ? U.games[cg_].id.c_str() : "-", (int)(cg_ >= 0 && cg_ < (int)ui::Ui::MAXG && U.has_t[cg_]), o_.c_str(), U.g.scan, U.g.glow, U.g.curve); } gh_apply_settings(U.effective(gApp.cur_game), true); gh_boost_update(); kbov::wake();
     if (gApp.osd_until && !gApp.boost_on && SDL_GetTicks() < gApp.osd_until && gApp.osd.find("▶▶") == 0) gApp.osd_until = 0;
     if (sendk) gh_sendkey(sendarg);
