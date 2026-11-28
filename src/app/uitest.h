@@ -43,7 +43,8 @@ static void gh_xtest_poll(ui::Ui & U) {
         if (k == 0) { U.scr = ui::S_GAME; } else if (k == 1) { U.conf_grp = 0; U.scope = 1; U.scope_lock = 0; U.enter_conf_cfg(); U.go(ui::S_SET, 0); } else { U.go(ui::S_QUIT, 0); }
         memset(xbuf_, 0, sizeof xbuf_); U.draw(c);
         const std::string pth = gh_xtest_base() + "/xtest_id_" + nm_[k] + ".png"; gh_png(pth.c_str(), xbuf_, 640, 400); gh_log("XTEST id %s", pth.c_str());
-        /*XF_PASS*/
+        { static std::vector<uint32_t> xb_; xb_.assign((size_t)1240 * 1080, 0u); ov::Canvas xc = { xb_.data(), 640, 400 }; xc.pw = 1240; xc.ph = 1080; xc.k = 1.9375f; xc.n = 2; xc.ox = 0; xc.oy = (1080 - (int)(400 * 1.9375f)) / 2;
+          { ov::XfScope xs_(xc); U.draw(xc); } const std::string px_ = gh_xtest_base() + "/xtest_xf_" + nm_[k] + ".png"; gh_png(px_.c_str(), xb_.data(), 1240, 1080); gh_log("XTEST xf %s", px_.c_str()); }
     }
     U.scr = sv_scr; U.back = sv_back; U.sel = sv_sel; U.conf_grp = sv_grp; U.scope = sv_scope; U.scope_lock = sv_lock; U.slotsel = sv_slotsel; U.in_game = sv_ig; U.tmini = sv_tm;
     gh_log("XTEST 끝");
