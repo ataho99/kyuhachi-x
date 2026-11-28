@@ -283,7 +283,7 @@ static void gl_rect(int dw, int dh, int w, int h, int fit, int & x, int & y, int
 }
 /* t848: 오버레이가 놓이는 틀. 16:10 이어도 오버레이는 4:3 틀(= 4:3 일 때 그림이 놓이는 사각형)에 고정 — 그림만 위/가운데/아래로 움직인다. 나머지 비율은 그림 사각형 그대로 */
 static void gl_ovrect(int dw, int dh, int fit, int sx, int sy, int srw, int srh, int & x, int & y, int & rw, int & rh) {
-    if (fit == FIT_1610) { gl_rect(dw, dh, 640, 400, FIT_43, x, y, rw, rh); return; }
+    if (fit == FIT_1610) { int w_ = dh * 8 / 5, h_ = dh; if (w_ > dw) { w_ = dw; h_ = dw * 5 / 8; } rw = w_; rh = h_; x = (dw - rw) / 2; y = (dh - rh) / 2; return; }   /* v076p: 오버레이는 4:3 틀이 아니라 화면(16:10 전체) 기준 */
     x = sx; y = sy; rw = srw; rh = srh;
 }
 static void khd_gl_hook(void);   /* v076b: 아래 화면 조작판 (kh_dualpanel.h) */
