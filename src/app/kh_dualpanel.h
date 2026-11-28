@@ -139,19 +139,19 @@ static void button(ov::Canvas & c, const Rect & r, const char * s, bool down, bo
     uint32_t bg = down ? C_BD : C_BG, fg = down ? C_BG : (dim ? C_DIM : C_FG), bd = dim ? C_DIM : C_BD;
     c.rect(r.x, r.y, r.w, r.h, bg); frame(c, r, bd); label(c, r, s, fg, bg);
 }
-static bool g_menu_on = false; static std::vector<uint32_t> g_menu_px; static int g_nav_dn = -1; static unsigned g_nav_next[10];
+static int g_cx = 0, g_cy = 0, g_cw = 640, g_ch = 400; static bool g_menu_on = false; static std::vector<uint32_t> g_menu_px; static int g_nav_dn = -1; static unsigned g_nav_next[10];
 static const char * const k_nav[8] = { "\xEC\xB7\xA8\xEC\x86\x8C", "\xE2\x86\x90", "\xE2\x86\x91", "\xE2\x86\x93", "\xE2\x86\x92", "\xED\x99\x95\xEC\x9D\xB8", "\x4C", "\x52" };
 static const SDL_Keycode k_navk[8] = { SDLK_ESCAPE, SDLK_LEFT, SDLK_UP, SDLK_DOWN, SDLK_RIGHT, SDLK_RETURN, SDLK_q, SDLK_e };   /* 취소 ← ↑ ↓ → 확인 L R */
 static void menu_geo(const Lay & L, Rect & img, Rect * nav) {   /* v076m: 위 = 메뉴 그림(640x400 비율), 아래 = 조작 버튼 8개 한 줄 */
-    const int m = L.m, g = L.g; int iw = L.W - 2 * m, ih = iw * 400 / 640; const int minnav = (int)(70.0f * L.d);
-    if (L.H - 3 * m - ih < minnav) { ih = L.H - 3 * m - minnav; if (ih < 40) ih = 40; iw = ih * 640 / 400; }
+    const int m = L.m, g = L.g; int iw = L.W - 2 * m, ih = iw * g_ch / g_cw; const int minnav = (int)(70.0f * L.d);
+    if (L.H - 3 * m - ih < minnav) { ih = L.H - 3 * m - minnav; if (ih < 40) ih = 40; iw = ih * g_cw / g_ch; }
     img = Rect{ (L.W - iw) / 2, m, iw, ih }; const int ny = m + ih + m; int nh = L.H - ny - m; if (nh < 20) nh = 20; const int bw = (L.W - 2 * m - 7 * g) / 8;
     for (int i = 0; i < 8; i++) nav[i] = Rect{ m + i * (bw + g), ny, bw, nh };
 }
 static void draw_menu_panel(std::vector<uint32_t> & buf, const Lay & L) {
     g_inact = false; buf.assign((size_t)L.W * L.H, C_BG); ov::Canvas c; c.p = buf.data(); c.w = L.W; c.h = L.H; c.shim = false; c.bgfill = false;
     Rect img, nav[8]; menu_geo(L, img, nav);
-    if (g_menu_px.size() == (size_t)640 * 400) ov::blit_scaled(c, g_menu_px.data(), 640, 400, img.x, img.y, img.w, img.h);
+    if (g_menu_px.size() == (size_t)640 * 400) { std::vector<uint32_t> cr((size_t)g_cw * g_ch); for (int y = 0; y < g_ch; y++) memcpy(&cr[(size_t)y * g_cw], &g_menu_px[(size_t)(g_cy + y) * 640 + g_cx], (size_t)g_cw * 4); ov::blit_scaled(c, cr.data(), g_cw, g_ch, img.x, img.y, img.w, img.h); }
     frame(c, img, C_DIM);
     for (int i = 0; i < 8; i++) button(c, nav[i], phr_(k_nav[i]), g_nav_dn == i, false);
     for (auto & p : buf) p |= 0xFF000000u;
@@ -222,6 +222,7 @@ static void khd_gl_hook(void) { kd::hook(); }
 static bool khd_panel_on(void) { return kd::g_nw != 0; }
 static void khd_menu_frame(const uint32_t * px) { std::lock_guard<std::mutex> lk(kd::g_mx); if (kd::g_menu_px.size() != (size_t)640 * 400) kd::g_menu_px.assign((size_t)640 * 400, 0u);
     if (!kd::g_menu_on || memcmp(kd::g_menu_px.data(), px, (size_t)640 * 400 * 4) != 0) { memcpy(kd::g_menu_px.data(), px, (size_t)640 * 400 * 4); kd::g_menu_on = true; kd::g_dirty = true; } }   /* v076m */
+static void khd_menu_crop(int x, int y, int w, int h) { std::lock_guard<std::mutex> lk(kd::g_mx); if (kd::g_cx != x || kd::g_cy != y || kd::g_cw != w || kd::g_ch != h) { kd::g_cx = x; kd::g_cy = y; kd::g_cw = w; kd::g_ch = h; kd::g_dirty = true; } }   /* v076n */
 static void khd_menu_end(void) { std::lock_guard<std::mutex> lk(kd::g_mx); if (kd::g_menu_on) { kd::g_menu_on = false; kd::g_nav_dn = -1; kd::g_dirty = true; } }
 
 
@@ -307,5 +308,6 @@ static bool khd_panel_on(void) { return false; }
 static void khd_pump(void) {}
 static void khd_menu_frame(const uint32_t *) {}
 static void khd_menu_end(void) {}
+static void khd_menu_crop(int, int, int, int) {}
 #endif
 static bool g_khd_reg = (kbov::g_panel_fn = khd_panel_on, ui::g_ui_panel_fn = khd_panel_on, true);   /* v076c #3851 */
