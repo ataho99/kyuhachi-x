@@ -3,7 +3,7 @@
 inline void Ui::d_game(Canvas & c) {
     /* the host lays the game picture underneath (draw does not clear it) */
     const int exr = stage_next_label.empty() ? 0 : 22;
-    c.rect(120, 16, 400, 278 + exr, K); rbox(c, 128, 24, 384, 262 + exr, WH, phr_("pg_title"));   /* t822: 줄 하나 늘어 상자 22px 키움 */
+    if (!c.bgfill) c.rect(120, 16, 400, 278 + exr, K); rbox(c, 128, 24, 384, 262 + exr, WH, phr_("pg_title"));   /* t822: 줄 하나 늘어 상자 22px 키움 */
     std::vector<std::string> a = { phr_("pg_resume"), phr_("pg_save"), phr_("pg_load"), phr_("pg_swap"),
         phr_("pg_set"), T("이 작품 설정"), phr_("pg_kb"), phr_("pg_cheat"), phr_("pg_main"), phr_("pg_quit") };
     if (!stage_next_label.empty()) a.push_back(fit(stage_next_label, 280));
