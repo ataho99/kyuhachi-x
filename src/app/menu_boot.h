@@ -455,7 +455,7 @@ static void gh_menu_run(void) {
         gh_wm_poll();
         const bool snapscr = (U.scr == ui::S_CONF && U.tmini) || U.scr == ui::S_GAME || U.scr == ui::S_KEYS || U.scr == ui::S_QUIT || U.scr == ui::S_SWAP || U.scr == ui::S_SWAPI;
         gh_stem_step(); U.fs_now = gh_fs_now(); U.ts_ms = (int)SDL_GetTicks();
-        if (gh_menu_sq()) msq::compose(U, buf, dimb, snapscr); else { if (snapscr) memcpy(buf, snap, sizeof buf); U.draw(c); } { std::string bw = gh_builtin_warn(); if (!bw.empty()) ov::osd_draw(c, bw, false, 336); } if (gApp.osd_until && SDL_GetTicks() < gApp.osd_until) ov::osd_draw(c, gApp.osd, true);
+        { static uint32_t zb_[640 * 400]; static bool zi_ = false; if (!zi_) { ov::Canvas zc_ = { zb_, 640, 400 }; zc_.rect(0, 0, 640, 400, ov::K); zi_ = true; } const bool kp_ = khd_panel_on(); if (gh_menu_sq()) msq::compose(U, buf, kp_ ? zb_ : dimb, kp_ ? false : snapscr); else { if (kp_) memcpy(buf, zb_, sizeof buf); else if (snapscr) memcpy(buf, snap, sizeof buf); U.draw(c); } } { std::string bw = gh_builtin_warn(); if (!bw.empty()) ov::osd_draw(c, bw, false, 336); } if (gApp.osd_until && SDL_GetTicks() < gApp.osd_until) ov::osd_draw(c, gApp.osd, true);
         if (khd_panel_on()) { static uint32_t tb_[640 * 400]; memcpy(tb_, dimb, sizeof tb_); ov::Canvas tc_ = { tb_, 640, 400 }; ov::osd_draw(tc_, std::string(phr_("정지")), false, 176); gh_publish(tb_, 640, 400); khd_menu_frame(buf); } else gh_publish(buf, 640, 400);   /* v076m: 아래 화면이 있으면 메뉴는 아래, 위는 정지 표시 */
         if (mo_fr < 12u) { gh_log("MENU-OPEN frame %u +%ums work=%ums scr=%d", mo_fr, SDL_GetTicks() - mo_t0, SDL_GetTicks() - mo_f0, (int)U.scr); } mo_fr++; SDL_Delay(16);
     }
