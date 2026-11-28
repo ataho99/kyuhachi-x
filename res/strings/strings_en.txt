@@ -1603,4 +1603,4 @@ indiv_pre=● Custom
 볼륨▼=Vol▼
 배치=Layout
 정지=Paused
-CPU 코어: 빠름 = 동적 코어, 호환 = 일반 코어. 바꾼 값은 앱을 다시 시작해야 적용됩니다.=CPU core: Fast = dynamic core, Compatible = normal core. Changes apply after restarting the app.
+CPU 코어: 빠름은 동적 코어, 호환은 일반 코어. 바꾼 값은 앱을 다시 시작해야 적용됩니다.=CPU core: Fast uses the dynamic core, Compatible uses the normal core. Changes apply after restarting the app.
