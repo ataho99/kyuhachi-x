@@ -141,7 +141,7 @@ static const Sym g_syms[] = {
     { 0x2500, 0x849F }, { 0x2502, 0x84A0 }, { 0x250C, 0x84A1 }, { 0x2510, 0x84A2 }, { 0x2518, 0x84A3 }, { 0x2514, 0x84A4 }, { 0x251C, 0x84A5 }, { 0x252C, 0x84A6 }, { 0x2524, 0x84A7 }, { 0x2534, 0x84A8 }, { 0x253C, 0x84A9 },
     { 0x25CB, 0x819B }, { 0x25CF, 0x819C }, { 0x25CE, 0x819D }, { 0x25C7, 0x819E }, { 0x25C6, 0x819F }, { 0x25A1, 0x81A0 }, { 0x25A0, 0x81A1 }, { 0x25B3, 0x81A2 }, { 0x25B2, 0x81A3 }, { 0x25BD, 0x81A4 }, { 0x25BC, 0x81A5 },
     { 0x3001, 0x8141 }, { 0x3002, 0x8142 }, { 0x30FB, 0x8145 }, { 0x30FC, 0x815B }, { 0x300C, 0x8175 }, { 0x300D, 0x8176 },   /* t52g: 、。・ー「」 */
-    { 0x203B, 0x81A6 }, { 0x2192, 0x81A8 }, { 0x2190, 0x81A9 }, { 0x2191, 0x81AA }, { 0x2193, 0x81AB }, { 0x00D7, 0x817E }, { 0x3000, 0x8140 }, { 0x2605, 0x819A }, { 0x2606, 0x8199 }, { 0x266A, 0x81F4 },
+    { 0x203B, 0x81A6 }, { 0x2192, 0x81A8 }, { 0x2190, 0x81A9 }, { 0x2191, 0x81AA }, { 0x2193, 0x81AB }, { 0x00D7, 0x817E }, { 0x00B1, 0x817D }, { 0x3000, 0x8140 }, { 0x2605, 0x819A }, { 0x2606, 0x8199 }, { 0x266A, 0x81F4 },
 };
 static unsigned cp2code(uint32_t cp) {
     for (size_t i = 0; i < sizeof(g_syms) / sizeof(g_syms[0]); i++) if (g_syms[i].cp == cp) return g_syms[i].code;
@@ -175,9 +175,10 @@ static uint32_t u8next(const char *& s) {
     if ((c & 0xF0) == 0xE0 && s[1] && s[2]) { uint32_t r = ((c & 0x0F) << 12) | ((s[1] & 0x3F) << 6) | (s[2] & 0x3F); s += 3; return r; }
     s++; return '?';
 }
+static float g_xf_k = 1.0f; static int g_xf_n = 1;   /* v076v: 그리는 동안 Canvas 변환(k,n) 사본 — tw 가 논리 폭으로 되돌리는 데 씀(기본 1,1 = 변화 없음) */
 static int g_menu_half = 8, g_menu_full = 16; static const int * g_menu_advp = NULL;   /* t855: M갈무리 계열은 영문 글자마다 폭이 다르다(시트 열 1 의 0행 잉크 수 = 글자 폭). NULL = 고정 폭 */
    /* t852: 메뉴 글꼴 칸 폭(갈무리14 = 8/14 · 11 계열 = 8/11 · 옛 글꼴 8/16) — tw()·그리기가 같이 쓴다 */
-static int tw(const char * s) { int w = 0; for (;;) { uint32_t cp = u8next(s); if (!cp) break; w += cp < 0x80 ? ((g_menu_advp && cp >= 32 && cp < 127) ? g_menu_advp[cp] : g_menu_half) : g_menu_full; } return w; }
+static int tw(const char * s) { int w = 0; for (;;) { uint32_t cp = u8next(s); if (!cp) break; w += cp < 0x80 ? ((g_menu_advp && cp >= 32 && cp < 127) ? g_menu_advp[cp] : g_menu_half) : g_menu_full; } return (g_xf_n == 1 && g_xf_k == 1.0f) ? w : (int)ceilf((float)(w * g_xf_n) / g_xf_k); }
 static int tw(const std::string & s) { return tw(s.c_str()); }
 
 /* t48c2 (#641): 한글 낱자모(호환 자모 U+3131~U+3163) 글리프. 글꼴(FONTX2)에 완성형(가~힣)만 있고 낱자모가 없어서

@@ -1,16 +1,13 @@
 #pragma once
 /* screens/conf.h -- S8b: S_CONF screen. #587: 범위 둘(전역/이 작품) · 이 작품에서는 전역 전용 줄(소리 버퍼·글꼴·언어)을 숨기고 맨 아래 「개별 설정 초기화」 · 개별 값 줄 앞 ● */
 inline void Ui::d_conf(Canvas & c) {
-    const std::string pgt = conf_grp == 1 ? std::string(phr_("사운드")) : conf_grp == 2 ? std::string(phr_("조작")) : conf_grp == 3 ? std::string(phr_("실행환경")) : conf_grp == 4 ? std::string(phr_("컨트롤러")) : conf_grp == 5 ? std::string(phr_("터치 조작")) : conf_grp == 6 ? std::string(phr_("오버레이")) : conf_grp == 7 ? std::string(phr_("성능 설정")) : conf_grp == 8 ? std::string(phr_("글꼴 설정")) : conf_grp == 9 ? std::string(phr_("배속 설정")) : conf_grp == 10 ? std::string(phr_("표시")) : conf_grp == 11 ? std::string(phr_("마우스")) : std::string(phr_("소리/패드/배속 설정"));   /* #1478: 페이지 이름 */
+    const std::string pgt = conf_grp == 1 ? std::string(T("소리")) : conf_grp == 2 ? std::string(phr_("조작")) : conf_grp == 3 ? std::string(T("시스템")) : conf_grp == 4 ? std::string(phr_("컨트롤러")) : conf_grp == 5 ? std::string(T("터치")) : conf_grp == 6 ? std::string(T("화면 위 버튼")) : conf_grp == 7 ? std::string(T("성능")) : conf_grp == 8 ? std::string(phr_("글꼴 설정")) : conf_grp == 9 ? std::string(T("배속")) : conf_grp == 10 ? std::string(phr_("표시")) : conf_grp == 11 ? std::string(phr_("마우스")) : std::string(phr_("소리/패드/배속 설정"));   /* #1478: 페이지 이름 */
     if (!tmini) titlebar(c, pgt.c_str());
     Settings & s = eff();
     if (!tmini) rbox(c, 16, 24, 288, 296, WH, conf_grp >= 2 ? pgt.c_str() : phr_("동작 환경 설정"));
     const std::vector<int> ri = rowids(S_CONF);
     const bool own = scope == 1 && cur >= 0 && cur < MAXG; const bool ind = own && ovm[cur] != 0u;
-    static const unsigned rb[67] = { /*E1R*/ /* E3R */ 0u, 1u << 7, 1u << 8, 0u, (1u << 9) | (31u << 17),
-        1u << 10, 1u << 11,   /* E3R */ 1u << 14, 1u << 12, 1u << 13, 1u << 15,
-        0u, 0u, 0u, 0u, 0u, 1u << 23,   /* E3R */ 1u << 24, 1u << 25, 1u << 26, 1u << 27, 1u << 28, 0u, 0u, 0u, 0u,
-        0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 1u << 29, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 1u << 17, 1u << 18, 1u << 21, 1u << 19, 1u << 20 }; /* t831: 36 = 음성·PCM(vo) */ /* t869: 49~61 = 0 · 62 sk_l 63 sk_r 64 sk_sp 65 dz_l 66 dz_r */ /*E1R: 23-25 reserved, 26 mclick global */ /* E3R: 27 fontdir */ /* t733: 28 cpucore */
+    static const unsigned long long rb[70] = { 0u, 1u << 7, 1u << 8, 0u, (1u << 9) | (31u << 17), 1u << 10, 1u << 11, 1u << 14, 1u << 12, 1u << 13, 1u << 15, 0u, 0u, 0u, 0u, 0u, 1u << 23, 1u << 24, 1u << 25, 1u << 26, 1u << 27, 1u << 28, 1ull << 32, 1ull << 33, 1ull << 34, 1ull << 35, 0u, 0u, 1u << 31, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 1u << 29, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 1ull << 36, 1ull << 37, 1ull << 38, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 1u << 17, 1u << 18, 1u << 21, 1u << 19, 1u << 20, 0u, 0u, 0u }; /* t831: 36 = 음성·PCM(vo) */ /* t869: 49~61 = 0 · 62 sk_l 63 sk_r 64 sk_sp 65 dz_l 66 dz_r */ /*E1R: 23-25 reserved, 26 mclick global */ /* E3R: 27 fontdir */ /* t733: 28 cpucore */
     if (tmini) {   /* t862f: 오버레이 TK 길게 누름 → 터치 설정 작은 창(게임 일시정지 위) */
         const int H_ = 20 * (int)ri.size() + 74;
         c.rect(120, 16, 400, H_ + 24, K); rbox(c, 128, 24, 384, H_ + 8, WH, T("터치 설정"));
@@ -34,19 +31,19 @@ inline void Ui::d_conf(Canvas & c) {
         return;
     }
     std::vector<std::string> n;
-    { const std::string nm[67] = { /*E1R*/ /* E3R */ T("적용 범위"), T("BGM 음량"), T("효과음 음량"),   /* E2R */
+    { const std::string nm[70] = { /*E1R*/ /* E3R */ T("적용 범위"), T("BGM 음량"), T("효과음 음량"),   /* E2R */
       KH_SNDLABEL,   /* E3R */
         (conf_grp ? phr_("pad_decide") : phr_("조작 설정")), phr_("배속 배율"), phr_("배속 방식"), phr_("배속 중 소리"),
-      phr_("부팅 시퀀스"), phr_("배속 표시"), phr_("오버레이 버튼 표시"),
+      phr_("부팅 시퀀스"), phr_("배속 표시"), T("버튼 표시"),
         phr_("게임 글꼴 (한글)"),   /* E3R */
       phr_("게임 글꼴 (일본어)"), phr_("언어 / Language / 言語"), phr_("indiv_reset"), "",
         phr_("snd_disk"),   /* E3R */ phr_("snd_dvol"), phr_("CPU 속도"), phr_("기동 시퀀스"),
-      phr_("HDD 회전음"), phr_("회전음 음량"), phr_("오버레이 위치 모드"), phr_("오버레이 변"),
-      phr_("오버레이 정렬"), phr_("오버레이 직접 위치"), phr_("메뉴 클릭음"),
+      phr_("HDD 회전음"), phr_("회전음 음량"), T("위치 모드"), T("위치 변"),
+      T("위치 정렬"), T("직접 위치"), phr_("메뉴 클릭음"),
         phr_("글꼴 폴더"), phr_("cpu_core"),
         phr_("touchfx"), phr_("tfxsz"), phr_("tfxmouse"), phr_("tmouse"), phr_("backpos"), phr_("set_vibe"), T("진동 세기"), phr_("snd_voice"), T("줄 음량 설정"),
-      std::string(phr_("컨트롤러")) + "  >", std::string(phr_("터치 조작")) + "  >", std::string(phr_("오버레이")) + "  >", std::string(phr_("맵핑")) + "  >", std::string(phr_("표시")) + "  >", std::string(phr_("성능 설정")) + "  >", std::string(phr_("글꼴 설정")) + "  >", std::string(phr_("배속 설정")) + "  >", std::string(phr_("진단")) + "  >", phr_("부팅 시퀀스 다시 보기"), T("오버레이 크기"), T("오버레이 평소 진하기"), T("패드 연결 시 숨김"), phr_("메뉴 글꼴"), T("터치 키 표시"), T("터치 모드"), T("방향 입력"), T("터치 배치 편집"), T("터치 스틱 조종"), T("마우스 방식"), T("마우스 가속"), T("마우스 감도"), T("두 손가락 우클릭"), std::string(phr_("마우스")) + "  >", phr_("pad_stk_l"), phr_("pad_stk_r"), phr_("pad_msp"), phr_("pad_dz_l"), phr_("pad_dz_r") };   /* E3R / t733 / t869: 56~66 */ /*E1R: 26 mclick */ /* E2R: 22-25 overlay */
-      for (int id : ri) n.push_back(id == 15 ? std::string("FPS / Speed") : ((own && (ovm[cur] & rb[id])) ? std::string("● ") + nm[id] : nm[id])); }
+      std::string(phr_("컨트롤러")) + "  >", std::string(T("터치")) + "  >", std::string(T("화면 위 버튼")) + "  >", std::string(phr_("맵핑")) + "  >", std::string(phr_("표시")) + "  >", std::string(phr_("성능 설정")) + "  >", std::string(phr_("글꼴 설정")) + "  >", std::string(phr_("배속 설정")) + "  >", std::string(phr_("진단")) + "  >", phr_("부팅 시퀀스 다시 보기"), T("오버레이 크기"), T("오버레이 평소 진하기"), T("패드 연결 시 숨김"), phr_("메뉴 글꼴"), T("터치 키 표시"), T("터치 모드"), T("방향 입력"), T("터치 배치 편집"), T("터치 스틱 조종"), T("마우스 방식"), T("마우스 가속"), T("마우스 감도"), T("두 손가락 우클릭"), std::string(phr_("마우스")) + "  >", phr_("pad_stk_l"), phr_("pad_stk_r"), phr_("pad_msp"), phr_("pad_dz_l"), phr_("pad_dz_r"), T("위 화면 조작 표시"), T("앱 아이콘"), T("아래 화면 배치") };   /* E3R / t733 / t869: 56~66 */ /*E1R: 26 mclick */ /* E2R: 22-25 overlay */
+      for (int id : ri) n.push_back(id == 15 ? std::string("FPS / Speed") : id == 54 ? nm[54] + std::string(s.touchmode ? T(" (키보드+마우스 모드)") : T(" (키보드 모드)")) : ((own && (ovm[cur] & rb[id])) ? std::string("● ") + nm[id] : nm[id])); }
     const int rs = (sel >= 0 && sel < (int)ri.size()) ? ri[sel] : 0;
     const int NR = (int)ri.size(), CAP = 14; const int top = lst_win(NR, sel, CAP);   /* kx-nova: 상자에 안 들어가면 스크롤 */
     { std::vector<std::string> n2(n.begin() + top, n.begin() + std::min(NR, top + CAP)); items(c, 40, 44, 256, n2, sel - top, 19); }
@@ -111,6 +108,11 @@ inline void Ui::d_conf(Canvas & c) {
     const char * bt[] = { phr_("켬"), phr_("끔") }; choices(c, 344, ry(8), bt, 2, s.boot, WH, row(8));
     { const char * bo[] = { phr_("끔"), phr_("켬") }; choices(c, 344, ry(9), bo, 2, s.bosd, WH, row(9)); }
     { const char * ob[] = { phr_("끔"), phr_("켬") }; choices(c, 344, ry(10), ob, 2, s.ovbtn, WH, row(10)); }   /* t52f (#132) */
+    if (scope == 0) { const char * tc_[] = { phr_("끔"), phr_("켬") }; const bool pn_ = g_ui_panel_fn && g_ui_panel_fn(); const int tv_ = s.topctl < 0 ? (pn_ ? 0 : 1) : s.topctl; choices(c, 344, ry(67), tc_, 2, tv_, WH, row(67)); }   /* v076c 3851 */
+#if defined(__ANDROID__)
+    if (scope == 0) { const char * ai_[] = { T("B 베이지"), T("A 검정") }; choices(c, 344, ry(68), ai_, 2, s.appicon ? 1 : 0, WH, row(68)); }   /* v076c 3852 */
+#endif
+    if (scope == 0 && g_ui_panel_fn && g_ui_panel_fn()) { const char * pl_[] = { T("트랙패드 있음"), T("트랙패드 없음") }; choices(c, 344, ry(69), pl_, 2, s.padlayout ? 1 : 0, WH, row(69)); }   /* v076e: 아래 화면 배치 */
     { const char * om[] = { phr_("정렬 배치"), phr_("직접 지정") };   /* E2R */
       choices(c, 344, ry(22), om, 2, s.ovpos_mode, WH, row(22)); }
     { const char * oe[] = { phr_("하"), phr_("상"), phr_("좌"), phr_("우") };   /* E2R */
@@ -123,7 +125,7 @@ inline void Ui::d_conf(Canvas & c) {
     else { char b4[8]; snprintf(b4, sizeof b4, "%d", s.ovpos_free);   /* E2R */
       barv(c, 340, ry(25), 216, s.ovpos_free / 100.0, "0", "100", WH, row(25));
       text(c, 574, ry(25), b4, WH, K); }
-    if (scope == 0) { const char * os_[] = { T("작게"), T("보통"), T("크게"), T("아주 크게") }; choices(c, 344, ry(48), os_, 4, s.ovsize, WH, row(48));   /* t848 */
+    { const char * os_[] = { T("작게"), T("보통"), T("크게"), T("아주 크게") }; choices(c, 344, ry(48), os_, 4, s.ovsize, WH, row(48));   /* t848 */
       const char * oa_[] = { T("연하게"), T("보통"), T("진하게"), T("항상 진하게") }; choices(c, 344, ry(49), oa_, 4, s.ovalpha, WH, row(49));
       const char * oh_[] = { "OFF", "ON" }; choices(c, 344, ry(50), oh_, 2, s.ovauto ? 1 : 0, WH, row(50)); }
     if (scope == 0) { const char * tb_[] = { phr_("끔"), phr_("켬") }; choices(c, 344, ry(52), tb_, 2, s.touchbar ? 1 : 0, WH, row(52)); }   /* t860 */
@@ -139,7 +141,7 @@ inline void Ui::d_conf(Canvas & c) {
 #if defined(__ANDROID__)
     { std::string fdv = ov::g_kha_fontdir.empty() ? std::string(phr_("글꼴 폴더: 자동")) : ov::g_kha_fontdir;   /* E3R */
       text(c, 344, ry(27), fit(fdv, 250), row(27) ? K : WH, row(27) ? WH : K); }
-    { const char * cq[] = { phr_("cpucore_fast"), phr_("cpucore_compat") }; choices(c, 344, ry(28), cq, 2, g_cpucore ? 0 : 1, WH, row(28)); }   /* t733: CPU 코어 */
+    { const char * cq[] = { phr_("cpucore_fast"), phr_("cpucore_compat") }; { const int cc_ = (scope == 1 && cur >= 0 && cur < MAXG && (ovm[cur] & (1u << 31))) ? t[cur].cpucore : g_cpucore; choices(c, 344, ry(28), cq, 2, cc_ ? 0 : 1, WH, row(28)); } }   /* t733: CPU 코어 */
 #endif   /* E3R */
     }
 #if defined(__ANDROID__)
@@ -147,22 +149,22 @@ inline void Ui::d_conf(Canvas & c) {
 #else
     static const char * dd[] = { "desc_scope", "desc_bgm", "desc_se", "desc_snddev", "desc_pad", "desc_bmult", "desc_bmode", "desc_bsound", "desc_boot", "desc_bosd", "desc_ovbtn", "desc_fontkr", "desc_fontjp", "desc_lang", "desc_indiv_reset", "desc_fps", "desc_dsnd", "desc_dvol" };
 #endif
-    static const char * const fd[10] = { T("컨트롤러: 결정 버튼(○×)과 패드 버튼 맵핑을 정합니다."), T("터치 조작: 터치할 때 나오는 표시를 정합니다."), T("오버레이: 화면 위 버튼의 표시·위치·뒤로가기 버튼 위치를 정합니다."), T("맵핑: 패드 버튼마다 키·기능을 배정합니다."), T("표시: 터치할 때 나오는 표시의 종류와 크기를 정합니다."), T("성능 설정: CPU 속도와 (안드로이드) CPU 코어를 정합니다."), T("글꼴 설정: 한글·일본어 글꼴과 글꼴 폴더를 정합니다."), T("배속 설정: 배속 배율·방식·배속 중 소리를 정합니다."), T("진단: 진동 시험·컨트롤러 정보·진단 로그를 만듭니다."), T("이 작품의 부팅 연출을 다시 봅니다.") };
-    std::string dt = dkey(phr_((rs >= 38 && rs <= 47) ? fd[rs - 38] : rs == 61 ? T("마우스: 터치 방식·가속·감도, 터치 스틱, 패드 스틱 마우스, 클릭 표시를 한곳에서 정합니다.") : rs == 56 ? T("터치 스틱 조종: 방향 입력이 아날로그일 때 화면 스틱으로 방향키 대신 마우스를 움직입니다. 터치 모드가 키보드+마우스이고 방향 입력이 아날로그일 때만 적용됩니다.") : rs == 57 ? T("마우스 방식: 트랙패드에서 커서를 움직이는 방법. 트랙패드 = 손가락을 끌면 바로 움직입니다. 길게 누름 = 0.3초 가만히 누른 뒤 끌어야 움직입니다. 게임 마우스 터치가 트랙패드일 때만 적용됩니다.") : rs == 58 ? T("마우스 가속: 손가락을 빠르게 끌수록 커서가 더 멀리 갑니다. 끔·약·강. 게임 마우스 터치가 트랙패드일 때만 적용됩니다.") : rs == 59 ? T("마우스 감도: 트랙패드 이동량과 터치 스틱 속도를 정합니다. 낮음·보통·높음.") : rs == 60 ? T("두 손가락 우클릭: 켜면 두 손가락 탭이 오른쪽 클릭이 됩니다. 게임 마우스 터치가 트랙패드일 때만 적용됩니다.") : (rs == 62 || rs == 63) ? "pad_stk_help" : rs == 64 ? "pad_msp_help" : (rs == 65 || rs == 66) ? "pad_dz_help" : rs == 48 ? T("오버레이 크기: 화면 위 버튼 줄의 크기. 작게 80% · 보통 100% · 크게 125% · 아주 크게 150%.") : rs == 49 ? T("오버레이 평소 진하기: 만지지 않을 때 버튼 줄의 진하기. 연하게·보통·진하게·항상 진하게.") : rs == 50 ? T("패드 연결 시 숨김: 켜면 게임패드가 연결돼 있는 동안 버튼 줄을 숨깁니다.") : rs == 37 ? T("줄 음량: 이 작품의 소리를 줄(음성·효과음·음악 등)별로 따로 조절합니다. ○ 로 들어갑니다.") : rs == 36 ? "desc_vo" : rs == 33 ? "desc_backpos" : rs == 32 ? "desc_tmouse" : rs == 31 ? "desc_tfxmouse" : rs == 30 ? "desc_tfxsz" : rs == 29 ? "desc_touchfx" : rs == 28 ? "desc_cpucore" : rs == 27   /* E3R */
+    static const char * const fd[10] = { T("컨트롤러: 결정 버튼(○×)과 패드 버튼 맵핑을 정합니다."), T("터치: 터치 모드·방향 입력·키 표시·배치 편집·터치 효과를 한곳에서 정합니다."), T("화면 위 버튼: 화면 위 조작 표시, 버튼 줄의 표시·위치·크기·진하기를 정합니다."), T("맵핑: 패드 버튼마다 키·기능을 배정합니다."), T("표시: 터치할 때 나오는 표시의 종류와 크기를 정합니다."), T("성능: CPU 속도와 (안드로이드) CPU 코어를 정합니다."), T("글꼴 설정: 한글·일본어 글꼴과 글꼴 폴더를 정합니다."), T("배속 설정: 배속 배율·방식·배속 중 소리를 정합니다."), T("진단: 진동 시험·컨트롤러 정보·진단 로그를 만듭니다."), T("이 작품의 부팅 연출을 다시 봅니다.") };
+    std::string dt = dkey(phr_(rs == 28 ? T("CPU 코어: 빠름은 동적 코어, 호환은 일반 코어. 바꾼 값은 앱을 다시 시작해야 적용됩니다.") : rs == 69 ? T("아래 화면 배치: 트랙패드 있음 = 키보드 아래에 트랙패드와 L·R 버튼. 없음 = 트랙패드 없이 L·R 버튼을 넓게.") : rs == 68 ? T("앱 아이콘: 런처에 보이는 아이콘을 B(베이지, 기본) 또는 A(검정)로 바꿉니다. 바꾸면 앱이 다시 시작되며, 런처에 반영되기까지 몇 초 걸립니다.") : rs == 67 ? T("위 화면 조작 표시: 위 화면에 그리는 조작 그림(키·방향·트랙패드)을 보일지 정합니다. 아래 조작판이 켜져 있으면 처음엔 끔, 아니면 켬. 패드·키보드가 연결돼 있으면 켜 두어도 그림은 숨고, 화면을 만지면 잠깐 다시 보입니다.") : (rs >= 38 && rs <= 47) ? fd[rs - 38] : rs == 61 ? T("마우스: 터치 방식·가속·감도, 터치 스틱, 패드 스틱 마우스, 클릭 표시를 한곳에서 정합니다.") : rs == 56 ? T("터치 스틱 조종: 방향 입력이 아날로그일 때 화면 스틱으로 방향키 대신 마우스를 움직입니다. 터치 모드가 키보드+마우스이고 방향 입력이 아날로그일 때만 적용됩니다.") : rs == 57 ? T("마우스 방식: 트랙패드에서 커서를 움직이는 방법. 트랙패드 = 손가락을 끌면 바로 움직입니다. 길게 누름 = 0.3초 가만히 누른 뒤 끌어야 움직입니다. 게임 마우스 터치가 트랙패드일 때만 적용됩니다.") : rs == 58 ? T("마우스 가속: 손가락을 빠르게 끌수록 커서가 더 멀리 갑니다. 끔·약·강. 게임 마우스 터치가 트랙패드일 때만 적용됩니다.") : rs == 59 ? T("마우스 감도: 트랙패드 이동량과 터치 스틱 속도를 정합니다. 낮음·보통·높음.") : rs == 60 ? T("두 손가락 우클릭: 켜면 두 손가락 탭이 오른쪽 클릭이 됩니다. 게임 마우스 터치가 트랙패드일 때만 적용됩니다.") : (rs == 62 || rs == 63) ? "pad_stk_help" : rs == 64 ? "pad_msp_help" : (rs == 65 || rs == 66) ? "pad_dz_help" : rs == 48 ? T("오버레이 크기: 화면 위 버튼 줄의 크기. 작게 80% · 보통 100% · 크게 125% · 아주 크게 150%.") : rs == 49 ? T("오버레이 평소 진하기: 만지지 않을 때 버튼 줄의 진하기. 연하게·보통·진하게·항상 진하게.") : rs == 50 ? T("패드 연결 시 숨김: 켜면 게임패드가 연결돼 있는 동안 버튼 줄을 숨깁니다.") : rs == 37 ? T("줄 음량: 이 작품의 소리를 줄(음성·효과음·음악 등)별로 따로 조절합니다. ○ 로 들어갑니다.") : rs == 36 ? "desc_vo" : rs == 33 ? "desc_backpos" : rs == 32 ? "desc_tmouse" : rs == 31 ? "desc_tfxmouse" : rs == 30 ? "desc_tfxsz" : rs == 29 ? "desc_touchfx" : rs == 28 ? "desc_cpucore" : rs == 27   /* E3R */
         ? "desc_fontdir" : rs == 22 ? "desc_ovpos_mode" : rs == 23 ?   /* E2R */
       "desc_ovpos_edge" : rs == 24 ? "desc_ovpos_align" : rs == 25 ? "desc_ovpos_free" :
       rs == 19 ? "desc_pwrseq" : rs == 20 ? "desc_hddhum" : rs == 21 ? "desc_hvol" :
-      rs == 35 ? T("진동 세기: 기기 진동의 세기 (20~300%, 기본 100). ←→ 로 10씩. 설정 > 실행환경 > 진단 > 진동 시험으로 확인") : rs == 34 ? "desc_vibe" : rs == 26 ? "desc_mclick" /*E1R*/ : rs == 18 ? "desc_cpuspd" :
+      rs == 35 ? T("진동 세기: 기기 진동의 세기 (20~300%, 기본 100). ←→ 로 10씩. 설정 > 시스템 > 진단 > 진동 시험으로 확인") : rs == 34 ? "desc_vibe" : rs == 26 ? "desc_mclick" /*E1R*/ : rs == 18 ? "desc_cpuspd" :
         rs == 15 ? "desc_fps" : rs == 55 ? T("터치 배치 편집: 키 묶음을 끌어 옮기고, 키를 더하거나 내보내고 가져옵니다. 게임 중 메뉴에서만 열립니다.") : rs == 53 ? T("터치 모드: 키보드 = 방향·확인 키만 화면에 보입니다. 키보드+마우스 = 마우스 조작 영역과 L R 버튼이 더해집니다.") : rs == 54 ? T("방향 입력: 십자 = 방향 키 4개, 아날로그 = 화면 왼쪽을 누르면 그 자리에 스틱이 생깁니다.") : rs == 52 ? T("터치 키 표시: 게임 화면 아래 터치 키 줄을 보이거나 숨깁니다. 패드 연결 여부와 상관없습니다.") : rs == 51 ? T("메뉴 글꼴: 메뉴·설정 화면의 글자 모양. ○ 로 들어가 고릅니다.") : (rs >= 0 && rs < 18) ? dd[rs] : ""));   /* t854: 행 51 설명 추가 + dd[] 범위 막기 (노바 크래시 #1674: dd[51] 배열 밖 읽기) */   /* E3R */
     if (rs == 18) { static const char * const ce[4] = { "cpu_eq0", "cpu_eq1", "cpu_eq2", "cpu_eq3" }; const int cq = s.cpuspd < 0 ? 0 : s.cpuspd > 3 ? 3 : s.cpuspd; dt += std::string("  ·  ") + phr_(ce[cq]); }   /* #S2: 지금 단계의 실재 기종 기준 환산(DOSBox-X 위키 cycles 표 + PC-98 기종 클럭). 한 줄이 길면 desc_mq 가 흐른다 */
-    if (ind) dt = std::string(phr_("indiv_has")) + "  ·  " + dt;
+    if (ind) dt = std::string(phr_("indiv_pre")) + "  ·  " + dt;
     { const char * hp_ = phr_("↑↓:선택, ←→:값, ○:결정, ×:뒤로, △:출하 시 설정"); desc(c, 328, 44, clamp_lines(wrap_words(dt, 560), 2, 560), -1, hp_); }   /* t848: 흐르는 한 줄 대신 두 줄로 접어 고정 표시 */
     if (save_note_pend) { save_note = std::string(T("저장함: ")) + row_name_now + (g_row_val.empty() ? std::string() : " = " + g_row_val) + (scope == 1 ? T(" (이 작품)") : T(" (전역)")); save_note_pend = 0; }
     if (!save_note.empty() && ts_ms < save_note_until) { c.rect(336, 300, 280, 18, K); text(c, 344, 302, fit(save_note, 270), YL, K); }   /* t822: 잔상 지움 */
     else if (scope == 0 && rs > 0 && rs < 36 && rb[rs]) { int n_ = 0; for (int gi_ = 0; gi_ < (int)games.size() && gi_ < MAXG; gi_++) if (ovm[gi_] & rb[rs]) n_++;   /* t822: 예외 N작품 설명줄 */
         if (n_ > 0) { char eb_[96]; snprintf(eb_, sizeof eb_, "%s %d%s", T("예외"), n_, T("작품: 이 줄 값을 따로 씀")); text(c, 344, 302, fit(eb_, 270), OR, K); } }   /* 정리안: 저장함 한 줄 */
     if (scope == 0 && (rs == 11 || rs == 12)) { const std::string & fl = font_now(); if (!fl.empty()) text(c, 344, 288, fit(fl, 270), CY, K); }   /* build 5b-3: font now applied to the current work */
-    const bool ibk = own && (rs < 38 || (rs >= 62 && rs <= 66)) && (ovm[cur] & indiv_bit(S_CONF, rs));
+    const bool ibk = own && (rs < 38 || (rs >= 48 && rs <= 50) || (rs >= 62 && rs <= 66)) && (ovm[cur] & indiv_bit(S_CONF, rs));
     helpline(c, ibk ? phr_("indiv_help") : phr_("↑↓:선택, ←→:값, ○:결정, ×:뒤로, △:출하 시 설정"));
 }
 /* build 5b-3: "now applied: <font> (source)" for the current work. priority: launch method (font=) > work language default (font_kind) > system. */

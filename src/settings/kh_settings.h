@@ -23,7 +23,7 @@ struct Settings {
     int bmode = 2;      /* 0 홀드 1 토글 2 둘 다 */
     int boot = 0;       /* 0 켬 1 끔 */
     int bosd = 1;       /* 배속 표시(오른쪽 위 ▶▶) 0 끔 1 켬 */
-    int fpsd = 0;
+    int fpsd = 0; int cpucore = 1;   /* v076y: 작품별 CPU 코어 0 호환 1 빠름(개별 비트 31). 전역 값은 android.ini cpucore(ov::g_cpucore) */
     int cpuspd = 0;   /* t665: 0 표준 1 빠름 2 매우빠름 3 최대 */       /* FPS / speed display 0 off 1 on (ini key fpsdisp) */
     int stk_l = 0, stk_r = 2, dz_l = 0, dz_r = 0, stk_sp = 2;   /* #624: stick role 0 off 1 d-pad 2 mouse (left default off, right default mouse); deadzone level 0 default .. 3 largest; mouse speed 1 slow .. 3 fast */
     int bgfx = 1, bgspd = 0, bgbri = 1;   /* kx-bg: menu background effect (global only): 0 off 1 stars 2 twinkle 3 warp 4 noise 5-12 bars,sine,liss,tunnel,rain,speed,plasma,moire / speed / brightness */
@@ -53,6 +53,11 @@ struct Settings {
     int tstick = 0, tmmode = 0, taccel = 1, tsens = 1, trclick = 0;   /* t862f: 스틱 조종 0 방향키 1 마우스 · 마우스 방식 0 트랙패드 1 길게 누름 · 가속 0 끔 1 약 2 강 · 감도 0~2 · 두 손가락 탭 우클릭 */
     int ovauto = 0;       /* t848: 패드 연결 시 오버레이 자동 숨김 0 끔 1 켬 (전역 전용) */
     int vpos = 0;         /* t848: 16:10 일 때 게임 화면 세로 위치 0 가운데 1 위 2 아래 (전역 전용) */
+    int vofs = 0;         /* v076c #3841: 16:10 일 때 게임 화면 세로 이동(PC-98 도트 단위, -40 위 ~ +40 아래). 작품별 값 가능(비트 30) */
+    int topctl = -1;      /* v076c #3851: 위 화면 조작 표시 -1 자동 0 끔 1 켬 (전역 전용) */
+    int appicon = 0;      /* v076c #3852: 앱 아이콘 0 B(베이지·기본) 1 A(검정) — 안드로이드·전역 전용 */
+    int padmode = 0;      /* v076k: 아래 화면 배치 전환 0 배치1 1 배치2(키보드 없음) — 안드로이드·전역 전용 */
+    int padlayout = 0;    /* v076e: 아래 화면 배치 0 트랙패드 있음(기본) 1 없음 — 안드로이드·전역 전용 */
     int padbtn = 2;     // virtual pad in the side bands: 0 off, 1 on, 2 auto (on with a touch screen and no real pad)
     int bsound = 2;     /* r017 배속 중 소리: 0 끔 1 빠르게(음높이 상승) 2 음높이 유지 */
     int dsnd = 2;       /* #641: disk drive sound 0 off 1 seek only 2 on (t798: 슨상 결정 2026-11-14 - 기본 켬) */
@@ -111,11 +116,12 @@ static void ini_put(FILE * f, const Settings & s) {
     fprintf(f, "ovpos_mode=%d\novpos_edge=%d\n", s.ovpos_mode, s.ovpos_edge);   /* E2R */
     fprintf(f, "ovpos_align=%d\novpos_free=%d\n", s.ovpos_align, s.ovpos_free);   /* E2R */
     fprintf(f, "ovsize=%d\novalpha=%d\novauto=%d\nvpos=%d\n", s.ovsize, s.ovalpha, s.ovauto, s.vpos);   /* t848 */
+    fprintf(f, "vofs=%d\ntopctl=%d\nappicon=%d\npadlayout=%d\npadmode=%d\n", s.vofs, s.topctl, s.appicon, s.padlayout, s.padmode);   /* v076c */
     fprintf(f, "touchbar=%d\n", s.touchbar);   /* t860 */
     fprintf(f, "touchmode=%d\n", s.touchmode); fprintf(f, "touchdir=%d\n", s.touchdir); fprintf(f, "touchdir2=%d\n", s.touchdir2); fprintf(f, "tstick=%d\n", s.tstick); fprintf(f, "tmmode=%d\n", s.tmmode); fprintf(f, "taccel=%d\n", s.taccel); fprintf(f, "tsens=%d\n", s.tsens); fprintf(f, "trclick=%d\n", s.trclick);   /* t862a/b */
     fprintf(f, "fpsdisp=%d\n", s.fpsd ? 1 : 0);   /* 0 도 쓴다: 작품 구역은 전역 값을 먼저 복사하므로 줄이 없으면 전역 켬이 새어 든다 */
 }
-static void ini_put_masked(FILE * f, const Settings & s, unsigned m) {   /* #587: 작품 구역에는 바꾼 줄만 쓴다 (비트 = Ui::fbit_of 순서) */
+static void ini_put_masked(FILE * f, const Settings & s, unsigned long long m) {   /* #587: 작품 구역에는 바꾼 줄만 쓴다 (비트 = Ui::fbit_of 순서) */
     if (m & (1u << 0)) fprintf(f, "ratio=%d\n", s.ratio);
     if (m & (1u << 1)) fprintf(f, "shader=%d\n", ((s.shader == 2 || s.shader == 3) ? s.shader : 0));
     if (m & (1u << 2)) fprintf(f, "curve=%d\n", s.curve);
@@ -145,9 +151,10 @@ static void ini_put_masked(FILE * f, const Settings & s, unsigned m) {   /* #587
     if (m & (1u << 27)) fprintf(f, "hddhum=%d\n", s.hddhum);
     if (m & (1u << 28)) fprintf(f, "hvol=%d\n", s.hvol);
     if (m & (1u << 16)) fprintf(f, "fpsdisp=%d\n", s.fpsd ? 1 : 0);
-    if (m & (1u << 25)) fprintf(f, "cpuspd=%d\n", s.cpuspd);   /* 0 도 쓴다 (T252) */
+    if (m & (1u << 25)) fprintf(f, "cpuspd=%d\n", s.cpuspd); if (m & (1u << 31)) fprintf(f, "cpucore=%d\n", s.cpucore);   /* 0 도 쓴다 (T252) */
+    if (m & (1u << 30)) fprintf(f, "vofs=%d\n", s.vofs); if (m & (1ull << 32)) fprintf(f, "ovpos_mode=%d\n", s.ovpos_mode ? 1 : 0); if (m & (1ull << 33)) fprintf(f, "ovpos_edge=%d\n", s.ovpos_edge); if (m & (1ull << 34)) fprintf(f, "ovpos_align=%d\n", s.ovpos_align); if (m & (1ull << 35)) fprintf(f, "ovpos_free=%d\n", s.ovpos_free); if (m & (1ull << 36)) fprintf(f, "ovsize=%d\n", s.ovsize); if (m & (1ull << 37)) fprintf(f, "ovalpha=%d\n", s.ovalpha); if (m & (1ull << 38)) fprintf(f, "ovauto=%d\n", s.ovauto ? 1 : 0); if (m & (1ull << 39)) fprintf(f, "vpos=%d\n", s.vpos);   /* v076z: 0 도 쓴다 */   /* v076c #3841: 0 도 쓴다(전역이 0 이 아닐 때 이 작품만 0) */
 }
-static bool ini_set(Settings & s, const std::string & k, int v) {
+static bool ini_set(Settings & s, const std::string & k, int v) {   if (k == "cpucore") { s.cpucore = v ? 1 : 0; return true; }
     if (k == "bgfx") { s.bgfx = v < 0 ? 0 : v > 12 ? 12 : v; return true; }
     if (k == "bgspd") { s.bgspd = v < 0 ? 0 : v > 2 ? 2 : v; return true; }
     if (k == "bgbri") { s.bgbri = v < 0 ? 0 : v > 2 ? 2 : v; return true; }
@@ -197,6 +204,11 @@ static bool ini_set(Settings & s, const std::string & k, int v) {
     if (k == "tsens") { s.tsens = v < 0 ? 0 : v > 2 ? 2 : v; return true; }
     if (k == "trclick") { s.trclick = v ? 1 : 0; return true; }
     if (k == "vpos") { s.vpos = v < 0 ? 0 : v > 2 ? 2 : v; return true; }
+    if (k == "vofs") { s.vofs = v < -40 ? -40 : v > 40 ? 40 : v; return true; }   /* v076c #3841 */
+    if (k == "topctl") { s.topctl = v < 0 ? -1 : v > 0 ? 1 : 0; return true; }   /* v076c #3851 */
+    if (k == "appicon") { s.appicon = v ? 1 : 0; return true; }   /* v076c 3852 */
+    if (k == "padlayout") { s.padlayout = v ? 1 : 0; return true; }
+    if (k == "padmode") { s.padmode = v ? 1 : 0; return true; }   /* v076k */   /* v076e */
     else return false;
     return true;
 }

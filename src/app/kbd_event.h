@@ -40,6 +40,7 @@ static bool gh_kb_ibm(void) { return pc98_force_ibm_layout; }
 static bool gh_kb_caps(void) { return pc98_caps(); }
 static bool gh_kb_kana(void) { return pc98_kana(); }
 static void gh_kb_log(const char * s) { gh_log("KBOV %s", s); }
+static void gh_apply_settings(const ui::Settings & s, bool vol);   /* v076k: state_io.h 뒤쪽에 정의 */
 /* t52f (#132): 오버레이 버튼 동작. 빠른 저장·불러오기는 Alt+F5 / Alt+F9 와 같은 슬롯 1, 배속은 ScrollLock 과 같은 토글 */
 static void gh_ov_act(int a) {
     if (a == 5) { gh_osd(phr_("길게 누르세요"), 1500); gh_log("OVBTN load 짧게 누름 -> 동작 안 함 (「길게 누르세요」 표시)"); return; }
@@ -54,6 +55,18 @@ static void gh_ov_act(int a) {
     else if (a == 6) { ui::Ui & U_ = gApp.ui_; U_.g.touchbar = U_.g.touchbar ? 0 : 1; ui::settings_save(U_, gApp.cfgpath); kbov::g_dirty = true; gh_log("OVBTN tbar -> touchbar=%d (settings.ini 저장)", U_.g.touchbar); gh_osd(U_.g.touchbar ? phr_("터치 키 켜짐") : phr_("터치 키 꺼짐"), 1500); }   /* t860 #2068 */
     else if (a == 7) { gApp.tset_req = true; gApp.menu_req = true; ov::g_helpdev = 2; gh_log("OVBTN tbar 길게 -> 터치 설정 창 요청 (g_menu_req)"); }
     else if (a == 4) { gApp.boost_tog = !gApp.boost_tog; gh_boost_update(); gh_log("OVBTN boost toggle -> tog=%d on=%d", (int)gApp.boost_tog, (int)gApp.boost_on); }
+    else if (a == 8 || a == 9) { gApp.menu_goto = a == 8 ? 1 : 2; gApp.menu_req = true;   /* v076k 치트(8)·디스크(9) */
+#if defined(__ANDROID__)
+        ov::g_helpdev = 2;
+#endif
+        gh_log("OVBTN %s -> menu_goto=%d", a == 8 ? "cheat" : "disk", gApp.menu_goto); }
+    else if (a == 10 || a == 11) {   /* v076k 볼륨 ▲▼: BGM·효과음·음성을 함께 0..8 안에서 ±1 */
+        ui::Ui & U_ = gApp.ui_; const int d_ = a == 10 ? 1 : -1; const int gi_ = gApp.cur_game;
+        auto adj_ = [&](ui::Settings & s_) { s_.bgm = s_.bgm + d_ < 0 ? 0 : s_.bgm + d_ > 8 ? 8 : s_.bgm + d_; s_.se = s_.se + d_ < 0 ? 0 : s_.se + d_ > 8 ? 8 : s_.se + d_; s_.vo = s_.vo + d_ < 0 ? 0 : s_.vo + d_ > 8 ? 8 : s_.vo + d_; };
+        adj_(U_.g); if (gi_ >= 0 && U_.ovm[gi_]) adj_(U_.t[gi_]);
+        ui::settings_save(U_, gApp.cfgpath); const ui::Settings es_ = U_.effective(gi_); gh_apply_settings(es_, true);
+        char b_[16]; snprintf(b_, sizeof b_, " %d/8", es_.bgm); gh_osd(std::string(phr_("볼륨")) + b_, 1200); gh_log("OVBTN volume %s -> bgm=%d se=%d vo=%d", a == 10 ? "up" : "down", es_.bgm, es_.se, es_.vo); }
+    else if (a == 12) { ui::Ui & U_ = gApp.ui_; U_.g.padmode = U_.g.padmode ? 0 : 1; kbov::g_padmode = U_.g.padmode; kbov::g_dirty = true; ui::settings_save(U_, gApp.cfgpath); gh_log("OVBTN layout -> padmode=%d (settings.ini 저장)", U_.g.padmode); }   /* v076k 배치 전환 */
 }
 static bool gh_ov_boostlit(void) { return gApp.boost_on; }
 static bool gh_ov_tbarlit(void) { return gApp.ui_.g.touchbar != 0; }   /* t860 */
@@ -167,8 +180,12 @@ static void gh_vpad_fire(int b, bool d) {
 static bool g_vpad_inited = (vpad::g_fire = gh_vpad_fire, true);
 static bool gh_ov_padconn(void) { return !kh_pads.empty(); }   /* t848: 패드 연결 시 오버레이 숨김 */
 static bool g_ovpad_inited = (kbov::g_pad_fn = gh_ov_padconn, true);
+static bool g_hwkey_seen = false;   /* v076c #3851: 물리 키보드 키 이벤트가 한 번이라도 왔는가(화면 키보드는 SDL 키 이벤트를 만들지 않음) */
+static bool gh_hwin(void) { return !kh_pads.empty() || g_hwkey_seen; }
+static bool g_hwin_inited = (kbov::g_hwin_fn = gh_hwin, true);
 static bool gh_vpad_update(vpad::Geo & g, int & ww, int & wh, int & dw, int & dh) {   /* decides whether the pad is shown and active */
     bool ok = !(gApp.headless || !gApp.win || !gApp.use_gl || !gApp.boot_tick || gApp.menu_open || (gApp.loading && !gApp.noload));
+    if (ok && !kbov::topctl_on()) ok = false;   /* v076c #3851: 위 화면 조작 표시 */
     if (ok && vpad::g_mode == 0) ok = false;
     if (ok && vpad::g_mode == 2 && (!kh_pads.empty() || SDL_GetNumTouchDevices() <= 0)) ok = false;   /* auto: touch screen and no real pad */
     int rx = 0, ry = 0, rw = 0, rh = 0;
@@ -199,6 +216,7 @@ static void gh_tlay_paths(void) {   /* t862c: 배치 저장 파일(설정 폴더
 }
 static bool gh_tlay_update(tlay::Geo & g, int & ww, int & wh, int & dw, int & dh) {
     bool ok = !(gApp.headless || !gApp.win || !gApp.use_gl || !gApp.boot_tick || gApp.menu_open || (gApp.loading && !gApp.noload));
+    if (ok && !kbov::topctl_on()) ok = false;   /* v076c #3851: 위 화면 조작 표시 */
     if (ok && gApp.ui_.g.touchbar == 0) ok = false;
     if (ok && vpad::g_show) ok = false;   /* 기존 가상 패드(옆 띠)가 켜져 있으면 양보 */
     if (ok && SDL_GetNumTouchDevices() <= 0) ok = false;
@@ -328,6 +346,7 @@ static bool g_tlay_inited2 = (gh_tlay_initlab(), tlay::g_lab = g_tlay_labv, tlay
 static bool gh_ctl_visible(void) {
     kbov::sync_ky();   /* t860 */
     if (gApp.menu_open) return false;   /* 메뉴가 열려 있으면 안 그림(지시서 ①) */
+    if (!kbov::topctl_on()) return false;   /* v076c #3851 */
     int dw = 0, dh = 0; if (gApp.win) SDL_GL_GetDrawableSize(gApp.win, &dw, &dh);
     return ctlzone::want_kbm(gApp.mouse_game, gApp.boot_tick != 0, gApp.menu_open, true /* t862b: 옛 하단 바 폐기 — tlay 가 대체 */, dw, dh);
 }
@@ -336,6 +355,7 @@ static bool g_ctl_show_init = (ctlzone::g_show_fn = gh_ctl_visible, true);
 static bool gh_ctl_event(const SDL_Event & e) {
     if (!gh_ctl_own_init) { for (int i = 0; i < 8; i++) gh_ctl_own[i] = 0; gh_ctl_own_init = true; }
     if (gApp.menu_open) return false;   /* E-6 메뉴 우선 */
+    if (e.type == SDL_FINGERDOWN) kbov::g_topctl_flash = SDL_GetTicks() + 3000u;   /* v076c #3851: 숨김 중 화면을 만지면 잠깐 다시 보임 */
     kbov::sync_ky();   /* t860 */
     int dw = 0, dh = 0; if (gApp.win) SDL_GL_GetDrawableSize(gApp.win, &dw, &dh);
     if (!ctlzone::want_kbm(gApp.mouse_game, gApp.boot_tick != 0, gApp.menu_open, true /* t862b: 옛 하단 바 폐기 — tlay 가 대체 */, dw, dh)) {
@@ -412,6 +432,7 @@ static bool gh_tpad_finger(const SDL_Event & e) {   /* kx-touch+E: 게임 마우
     return true; }
 static bool gh_game_event(const SDL_Event & e) {
     if (gApp.menu_open) return false;   /* E-6 메뉴 우선: 메뉴 열림時は 게임 입력이 손대지 않음(호출 쪽 GFX_Events 도 menu_open時は 안 부름) */
+    if (e.type == SDL_FINGERDOWN) kbov::g_topctl_flash = SDL_GetTicks() + 3000u;   /* v076c #3851: 숨김 중 화면을 만지면 잠깐 다시 보임 */
     if (gApp.ui_.g.tmouse == 0 && gApp.mouse_game && gApp.boot_tick && !gApp.menu_open) {   /* kx-touch: 트랙패드 - 손가락은 직접 처리하고 SDL 의 터치→마우스 흉내는 삼킨다 */
         if (e.type == SDL_FINGERDOWN || e.type == SDL_FINGERUP || e.type == SDL_FINGERMOTION) {
             if (gh_ctl_event(e)) return true;   /* E: 키 줄·L/R 버튼이 먼저(E-5), 밖은 터치패드(E-2) */
@@ -435,6 +456,7 @@ static bool gh_game_event(const SDL_Event & e) {
         return false; }   /* 빌드 5a: 트리거(L2·R2)는 입력 층(kh_trigger)이 배정표대로 처리 */
     case SDL_KEYDOWN: case SDL_KEYUP: {
         bool d = e.type == SDL_KEYDOWN; SDL_Keycode k = e.key.keysym.sym;
+        if (d && !g_hwkey_seen && k >= 8 && k < 128) g_hwkey_seen = true;   /* v076c #3851 */
         if (kh_xb_event(e)) return true;
         if (e.key.repeat) return true;
         if (k == SDLK_F12) { if (d && gApp.boot_tick) gApp.menu_req = true; return true; }
