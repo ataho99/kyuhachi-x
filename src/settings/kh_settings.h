@@ -121,7 +121,7 @@ static void ini_put(FILE * f, const Settings & s) {
     fprintf(f, "touchmode=%d\n", s.touchmode); fprintf(f, "touchdir=%d\n", s.touchdir); fprintf(f, "touchdir2=%d\n", s.touchdir2); fprintf(f, "tstick=%d\n", s.tstick); fprintf(f, "tmmode=%d\n", s.tmmode); fprintf(f, "taccel=%d\n", s.taccel); fprintf(f, "tsens=%d\n", s.tsens); fprintf(f, "trclick=%d\n", s.trclick);   /* t862a/b */
     fprintf(f, "fpsdisp=%d\n", s.fpsd ? 1 : 0);   /* 0 도 쓴다: 작품 구역은 전역 값을 먼저 복사하므로 줄이 없으면 전역 켬이 새어 든다 */
 }
-static void ini_put_masked(FILE * f, const Settings & s, unsigned m) {   /* #587: 작품 구역에는 바꾼 줄만 쓴다 (비트 = Ui::fbit_of 순서) */
+static void ini_put_masked(FILE * f, const Settings & s, unsigned long long m) {   /* #587: 작품 구역에는 바꾼 줄만 쓴다 (비트 = Ui::fbit_of 순서) */
     if (m & (1u << 0)) fprintf(f, "ratio=%d\n", s.ratio);
     if (m & (1u << 1)) fprintf(f, "shader=%d\n", ((s.shader == 2 || s.shader == 3) ? s.shader : 0));
     if (m & (1u << 2)) fprintf(f, "curve=%d\n", s.curve);
@@ -152,7 +152,7 @@ static void ini_put_masked(FILE * f, const Settings & s, unsigned m) {   /* #587
     if (m & (1u << 28)) fprintf(f, "hvol=%d\n", s.hvol);
     if (m & (1u << 16)) fprintf(f, "fpsdisp=%d\n", s.fpsd ? 1 : 0);
     if (m & (1u << 25)) fprintf(f, "cpuspd=%d\n", s.cpuspd); if (m & (1u << 31)) fprintf(f, "cpucore=%d\n", s.cpucore);   /* 0 도 쓴다 (T252) */
-    if (m & (1u << 30)) fprintf(f, "vofs=%d\n", s.vofs);   /* v076c #3841: 0 도 쓴다(전역이 0 이 아닐 때 이 작품만 0) */
+    if (m & (1u << 30)) fprintf(f, "vofs=%d\n", s.vofs); if (m & (1ull << 32)) fprintf(f, "ovpos_mode=%d\n", s.ovpos_mode ? 1 : 0); if (m & (1ull << 33)) fprintf(f, "ovpos_edge=%d\n", s.ovpos_edge); if (m & (1ull << 34)) fprintf(f, "ovpos_align=%d\n", s.ovpos_align); if (m & (1ull << 35)) fprintf(f, "ovpos_free=%d\n", s.ovpos_free); if (m & (1ull << 36)) fprintf(f, "ovsize=%d\n", s.ovsize); if (m & (1ull << 37)) fprintf(f, "ovalpha=%d\n", s.ovalpha); if (m & (1ull << 38)) fprintf(f, "ovauto=%d\n", s.ovauto ? 1 : 0); if (m & (1ull << 39)) fprintf(f, "vpos=%d\n", s.vpos);   /* v076z: 0 도 쓴다 */   /* v076c #3841: 0 도 쓴다(전역이 0 이 아닐 때 이 작품만 0) */
 }
 static bool ini_set(Settings & s, const std::string & k, int v) {   if (k == "cpucore") { s.cpucore = v ? 1 : 0; return true; }
     if (k == "bgfx") { s.bgfx = v < 0 ? 0 : v > 12 ? 12 : v; return true; }

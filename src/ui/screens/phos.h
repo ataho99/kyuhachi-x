@@ -28,7 +28,7 @@ inline void Ui::d_phos(Canvas & c) {
     helpline(c, phr_("ph_help"));
 }
 inline Act Ui::k_phos(UKey k, Act & a) {
-    const int gi = cur; const bool own = scope == 1 && gi >= 0 && gi < MAXG; const unsigned PB = 1u << 22;
+    const int gi = cur; const bool own = scope == 1 && gi >= 0 && gi < MAXG; const unsigned long long PB = 1ull << 22;
     Settings pre; if (own) { sync_t(gi); pre = t[gi]; }
     Settings & s = eff();
     if (k == UK_LEFT || k == UK_RIGHT) {
@@ -42,6 +42,6 @@ inline Act Ui::k_phos(UKey k, Act & a) {
         }
         s.phos = 0; a.t = A_APPLY; dirty = true;
     } else if (k == UK_OK || k == UK_CANCEL) { phos_pg = false; sel = rowidx(S_SCREEN, 13); return a; }
-    if (own) { const unsigned d = diff_bits(pre, t[gi]); if (d) ov_set(gi, ovm[gi] | d); sync_t(gi); }
+    if (own) { const unsigned long long d = diff_bits(pre, t[gi]); if (d) ov_set(gi, ovm[gi] | d); sync_t(gi); }
     return a;
 }
