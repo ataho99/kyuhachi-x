@@ -399,7 +399,7 @@ def check_desc(lang, cell, key, text, maxl, prefix=''):
 for lang in LANGS:
     # ---- 행 이름·꼬리표 (conf.h)
     nm = get_array(conf, r'const\s+std::string\s+nm')
-    rb = get_array(conf, r'static\s+const\s+unsigned\s+rb')
+    rb = get_array(conf, r'static\s+const\s+unsigned(?:\s+long\s+long)?\s+rb')
     skip = {0, 37, 51, 61} | set(range(38, 48))
     extra = {54: [' (키보드 모드)', ' (키보드+마우스 모드)']}
     # 54 행 이름 = 방향 입력 + 접미(키보드 모드 / 키보드+마우스 모드) — 접미를 이름 뒤에 붙여 잰다
@@ -471,7 +471,7 @@ for lang in LANGS:
 
     # ---- 화면 페이지 (screen.h)
     nm2 = get_array(scrh, r'const\s+std::string\s+nm')
-    rb2 = get_array(scrh, r'static\s+const\s+unsigned\s+rb')
+    rb2 = get_array(scrh, r'static\s+const\s+unsigned(?:\s+long\s+long)?\s+rb')
     if nm2 and rb2:
         check_rows(lang, '화면', nm2, rb2, {0, 12, 15})
     else:

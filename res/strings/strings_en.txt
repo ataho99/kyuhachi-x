@@ -1412,8 +1412,8 @@ hanacd: 디스크와 cd 가 함께 있음 — cd 를 게스트 IDE CD 장치로 
 화면 위치 (16:10)=Position (16:10)
 화면 위치: 비율이 16:10 일 때 게임 화면을 화면 위·가운데·아래 중 어디에 붙일지 정합니다. 남는 검은 띠는 반대쪽으로 모이고, 오버레이 버튼은 4:3 기준 자리에 그대로 있습니다.=Screen position: when the ratio is 16:10, sets whether the game picture sits at the top, middle or bottom. The leftover black band moves to the other side; overlay buttons stay in their 4:3 place.
 오버레이 크기=Overlay size
-오버레이 평소 진하기=Overlay idle opacity
-패드 연결 시 숨김=Hide when pad connected
+오버레이 평소 진하기=Overlay opacity
+패드 연결 시 숨김=Hide with pad
 작게=Small
 보통=Normal
 크게=Large
@@ -1604,3 +1604,4 @@ indiv_pre=● Custom
 배치=Layout
 정지=Paused
 CPU 코어: 빠름은 동적 코어, 호환은 일반 코어. 바꾼 값은 앱을 다시 시작해야 적용됩니다.=CPU core: Fast uses the dynamic core, Compatible uses the normal core. Changes apply after restarting the app.
+FPS 표시: 속도(FPS)를 화면 구석에 보입니다. 이 작품만 따로 정할 수도 있습니다.=FPS display: shows the speed (FPS) in a screen corner. Can be set per game.
