@@ -210,6 +210,7 @@ struct AppState {
     std::string inw_sel_id;   /* 메뉴에서 고른 작품 id(폴백 재실행용) */
     bool menu_open = false;
     bool menu_req = false;
+    int menu_goto = 0;   /* v076k: 아래 조작판 치트(1)·디스크(2) → 메뉴를 그 화면으로 열기 */
     bool tset_req = false;   /* t862e: TK 길게 누름 → 일시정지 대신 터치 설정 창으로 메뉴 열기 */
     bool menu43 = false;   /* t52f (#132 2항): 큐하치 자체 화면(시작 메뉴)이 열려 있는 동안 화면비는 항상 4:3. 작품별 화면비는 게임이 시작될 때만 적용 */
     int resume_slot = 0;   /* 1..8 = 게임 시작 뒤 이 슬롯을 불러옴 */
@@ -249,6 +250,7 @@ struct AppState {
     double fps = 0;
     volatile int fit = FIT_43;
     volatile int vpos = 0;   /* t848: 16:10 일 때 게임 그림의 세로 위치 0 가운데 1 위 2 아래 (t850: 메뉴 중에도 같은 위치) */
+    volatile int vofs = 0;   /* v076c #3841: 16:10 일 때 세로 이동 도트(-40~40) */
     volatile int shader = SH_SHARP;
     volatile float curve = 0.0f;
 #if defined(__ANDROID__)
@@ -304,6 +306,7 @@ static AppState gApp;
 /* the menu no longer forces 4:3: the game picture behind it keeps its own ratio */
 static inline int gh_fit_eff() { return (int)gApp.fit; }
 /* 4:3 menu band inside the 16:10 frame (menu_sq.h) */
-static inline bool gh_menu_sq() { return gApp.menu_open && (int)gApp.fit == (int)FIT_1610; }
+static bool g_khd_nosq = false;   /* v076t: 아래 화면 메뉴가 열려 있으면 4:3 가운데 조립(양옆 53칸 여백)을 끔 */
+static inline bool gh_menu_sq() { return gApp.menu_open && (int)gApp.fit == (int)FIT_1610 && !g_khd_nosq; }
 static inline int gh_menu_ux(int vx) { return (int)std::floor(((double)vx + 0.5 - 53.333) * 1.2); }
 #define GH_QUITSET() (gh_log("QUIT-SET %s:%d", __FILE__, __LINE__), gApp.quit = true)   /* t139: quit 세우는 곳 사유 로그(항상) */

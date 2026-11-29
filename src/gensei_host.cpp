@@ -173,6 +173,7 @@ void MAPPER_AddHandler(MAPPER_Handler *, MapKeys, Bitu, char const * const event
 #include "app/linekey.h"   /* t841: 줄(키) 음량 */
 #include "app/state_io.h"   /* S9a */
 #include "app/kbd_event.h"   /* S9b */
+#include "app/kh_dualpanel.h"   /* v076b: 듀얼스크린 아래 화면 조작판 */
 #include "app/ui_env.h"   /* S9b */
 #include "app/menu_boot.h"   /* S9b */
 #include "app/diag_host.h"   /* 정리안: 설정 > 진단 (진동 시험·진단 로그) */

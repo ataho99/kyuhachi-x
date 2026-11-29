@@ -5,14 +5,14 @@ inline void Ui::d_set(Canvas & c) {
     titlebar(c, "");
     const bool wk = scope_lock && scope == 1;
     rbox(c, 16, 24, 288, 224, WH, wk ? T("이 작품 설정") : phr_("set_title"));
-    std::vector<std::string> m = { phr_("디스플레이"), phr_("사운드"), phr_("조작"), phr_("실행환경") };   /* #1478: 허브 6줄 (앞 4줄 = 설정 페이지, 뒤 2줄 = 조작 안내·정보) */
+    std::vector<std::string> m = { T("화면"), T("소리"), T("조작"), T("시스템") };   /* #1478: 허브 6줄 (앞 4줄 = 설정 페이지, 뒤 2줄 = 조작 안내·정보) */
     if (!wk) { m.push_back(T("조작 안내")); m.push_back(T("정보·라이선스")); }
     items(c, 40, 42, 256, m, sel, wk ? 28 : 28);
     info_box(c, 320, 24, 304, 224);
     static const char * md[] = { "set_d0", "set_d1", "set_d2" };
     static const char * md2[] = { T("조작 방법 안내를 봅니다."), T("버전·라이선스를 봅니다.") };
     const int si = sel >= 0 && sel < (int)m.size() ? sel : 0;
-    { std::vector<std::string> dl_ = { si == 3 ? std::string(phr_("실행환경: 부팅 시퀀스·언어·성능·글꼴·배속·진단")) : si >= 4 ? std::string(phr_(md2[si - 4])) : std::string(phr_(md[si])) }; if (wk) dl_.push_back(T("이 작품만 따로 정합니다. 바꾼 줄은 노랑 ● 입니다."));   /* t857 (#1858): 인포 칸 밖으로 넘치던 안내를 설명 칸 둘째 줄로 */
+    { std::vector<std::string> dl_ = { si == 3 ? std::string(T("시스템: 시작 화면·언어·CPU 속도·배속·앱 아이콘·글꼴·진단")) : si >= 4 ? std::string(phr_(md2[si - 4])) : std::string(phr_(md[si])) }; if (wk) dl_.push_back(T("이 작품만 따로 정합니다. 바꾼 줄은 노랑 ● 입니다."));   /* t857 (#1858): 인포 칸 밖으로 넘치던 안내를 설명 칸 둘째 줄로 */
       desc(c, 264, 64, dl_); }
     helpline(c, phr_("set_help"));
 }
