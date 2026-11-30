@@ -6,16 +6,16 @@ inline void Ui::d_pick(Canvas & c) {
     std::string bt = std::string(sortfav ? "★" : "") + sort_name(sortm) + (reorder ? phr_("  [순서 이동]") : "");   /* t851: 「작품 선택」 머리말은 위 제목줄에 이미 있어 뺀다 */
     rbox(c, 16, 24, 232, 272, WH, bt.c_str());
     { int x = 26, nun = 0; for (size_t q = 0; q < games.size(); q++) if (games[q].variant_of.empty() && games[q].lang.empty()) nun++; std::string nms[4];
-      const int LIM = 212;   /* 목록 상자 192 폭 안쪽 (x 26 ~ 198). t851: 탭 폭 = 글자폭+8, 간격 2 를 정확히 더해 넘치면 단계별로 줄인다 */
+      const int LIM = 222;   /* 목록 상자 192 폭 안쪽 (x 26 ~ 198). t851: 탭 폭 = 글자폭+8, 간격 2 를 정확히 더해 넘치면 단계별로 줄인다 */
       auto setn = [&](int mode) { for (int t = 0; t < 4; t++) { std::string b = tab_name(t); if (mode >= 1) { static const char * sk[4] = { "tab_s_kp", "tab_s_orig", "tab_s_un", "tab_s_all" }; const char * sn = phr_(sk[t]); if (strcmp(sn, sk[t]) != 0) b = sn; }
               std::string suf = (t == TAB_UN && nun > 0) ? "(" + std::to_string(nun) + ")" : std::string();
-              if (mode >= 2) { size_t i = 0; int n = 0; const int keep = mode >= 3 ? 1 : 2; while (i < b.size() && n < keep) { i++; while (i < b.size() && ((unsigned char)b[i] & 0xC0) == 0x80) i++; n++; } b = b.substr(0, i); }
-              if (mode >= 4) suf.clear();
+              if (mode >= 2) suf.clear();   /* v076zc #4039: 탭 이름 2글자 축약 금지 — 안 들어가면 (개수)를 빼고, 그래도 안 들어가면 탭 안쪽 여백만 줄인다(글씨는 그대로) */
               nms[t] = b + suf; } };
-      auto tot = [&]() { int s = 0; for (int t = 0; t < 4; t++) s += tw(nms[t]) + 8 + 2; return s - 2; };
-      for (int mode = 0; mode <= 4; mode++) { setn(mode); if (tot() <= LIM) break; }
+      int pd_ = 8;
+      auto tot = [&]() { int s = 0; for (int t = 0; t < 4; t++) s += tw(nms[t]) + pd_ + 2; return s - 2; };
+      for (int mode = 0; mode <= 3; mode++) { pd_ = mode >= 3 ? 4 : 8; setn(mode); if (tot() <= LIM) break; }
       if (g_ovf_on) ovf_box(16, 42, 232, 24);
-      for (int t = 0; t < 4; t++) { const std::string & nm = nms[t]; int w = tw(nm) + 8; if (t == tab) { c.rect(x - 2, 42, w, 21, WH); text(c, x + 2, 45, nm, K, WH); } else text(c, x + 2, 45, nm, CY, K); x += w + 2; } ovf_nobox(); }
+      for (int t = 0; t < 4; t++) { const std::string & nm = nms[t]; int w = tw(nm) + pd_; if (t == tab) { c.rect(x - 2, 42, w, 21, WH); text(c, x + 2, 45, nm, K, WH); } else text(c, x + 2, 45, nm, CY, K); x += w + 2; } ovf_nobox(); }
     int nv = (int)vis.size(), n = nv + 2;   /* #1478: nv = 작품 추가 · nv+1 = 이 작품 ▶ */
     if (pick != pick_seen) { pick_seen = pick; pick_since = ts_ms; }
     const int VIS = 9, PT = 24, LX = 32, LWD = 214, AVAIL = 194, Y0 = 70; int top = pick - 4; if (top > n - VIS) top = n - VIS; if (top < 0) top = 0;

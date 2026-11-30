@@ -460,6 +460,11 @@ static bool gh_game_event(const SDL_Event & e) {
         if (kh_xb_event(e)) return true;
         if (e.key.repeat) return true;
         if (k == SDLK_F12) { if (d && gApp.boot_tick) gApp.menu_req = true; return true; }
+        if (k == SDLK_AC_BACK) { if (d && gApp.boot_tick) { gApp.menu_req = true;
+#if defined(__ANDROID__)
+            ov::g_helpdev = 2;
+#endif
+            gh_log("BACK 물리 뒤로가기 -> 게임 중 메뉴 열기"); } return true; }   /* v076zc #4028: 게임 중 뒤로가기 = 메뉴 열기(닫기는 메뉴 쪽 UK_CANCEL 이 AC_BACK 을 이미 받음). 앱은 안 꺼짐 */
         if (k == SDLK_PRINTSCREEN) { if (d && gApp.boot_tick) gApp.scr_req = true; return true; }
         if (k == SDLK_F11) { if ((e.key.keysym.mod & KMOD_ALT) || (SDL_GetModState() & KMOD_ALT)) { if (d) { gApp.boost_tog = !gApp.boost_tog; gh_boost_update(); } return true; }   /* t52d (#129): Alt+F11 = 배속 토글(ScrollLock 없는 키보드용) */
             gApp.boost_hold = d; gh_boost_update(); return true; }
