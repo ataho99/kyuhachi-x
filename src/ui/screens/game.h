@@ -3,6 +3,36 @@
 inline void Ui::d_game(Canvas & c) {
     /* the host lays the game picture underneath (draw does not clear it) */
     const int exr = stage_next_label.empty() ? 0 : 22;
+    if (c.xf() && g_ui_panel_fn && g_ui_panel_fn()) {   /* v076zc #4029·#4033: 아래 화면 전용 일시정지 = 2열 큰 버튼. 칸을 누르면 바로 실행(기존 탭 처리기가 선택+결정), 이어하기 위·끝내기 아래 전폭, 남는 높이는 줄마다 균등 배분, 안내줄·정보창 없음 */
+        std::vector<std::string> a = { phr_("pg_resume"), phr_("pg_save"), phr_("pg_load"), phr_("pg_swap"), phr_("pg_set"), T("전역으로 저장"), phr_("pg_kb"), phr_("pg_cheat"), phr_("pg_main"), phr_("pg_quit") };
+        const bool nx_ = !stage_next_label.empty(); if (nx_) a.push_back(fit(stage_next_label, 280));
+        const bool sn_ = save_note_until > ts_ms && !save_note.empty();
+        const int RX = c.ox, RY = c.oy, RW = (int)(640.0f * c.k), RH = (int)(400.0f * c.k), mg = 8, gp = 10;
+        const int R = 1 + 4 + (nx_ ? 1 : 0) + 1; const int rh = (RH - 2 * mg - (R - 1) * gp) / R; const int c2 = (RW - 2 * mg - gp) / 2, c1 = RW - 2 * mg;
+        auto px_ = [&](int X, int Y, uint32_t col) { c.pfill(X, Y, X + 1, Y + 1, col); };
+        auto ob_ = [&](int X0, int Y0, int w, int h, uint32_t col) {   /* 외곽선 ④: 오른쪽·아래 3px + 오른쪽 아래 반지름 12 */
+            const int lw = 3, rd = 12; c.pfill(X0, Y0 + h - lw, X0 + w - rd, Y0 + h, col); c.pfill(X0 + w - lw, Y0, X0 + w, Y0 + h - rd, col);
+            const int cx = X0 + w - rd, cy = Y0 + h - rd, ro2 = rd * rd, ri = rd - lw, ri2 = ri * ri;
+            for (int j = 0; j < rd; j++) for (int i = 0; i < rd; i++) { const int d2 = i * i + j * j; if (d2 < ro2 && d2 >= ri2) px_(cx + i, cy + j, col); } };
+        auto put_ = [&](const std::string & s, int n, int cxr, int cyr, int maxw, uint32_t fg, uint32_t bg) {   /* 글씨 배율 n(도트 n 배)로 칸 가운데에. 칸에 안 들어가면 n 을 줄인다 */
+            int tw_ = tw(s); while (n > 1 && tw_ * n > maxw) n--;
+            const int X = cxr - tw_ * n / 2, Y = cyr - 8 * n; const int old = c.n; c.n = n;
+            text(c, (int)floorf((float)(X - c.ox) / c.k + 0.5f), (int)floorf((float)(Y - c.oy) / c.k + 0.5f), s, fg, bg); c.n = old; };
+        int r_ = 0; int ci_ = 0;
+        auto cell_ = [&](int idx, int col, int ncol) {
+            const int cw = ncol == 1 ? c1 : c2; const int X0 = RX + mg + (ncol == 1 ? 0 : col * (c2 + gp)), Y0 = RY + mg + r_ * (rh + gp);
+            const bool on = idx == sel; if (on) c.pfill(X0, Y0, X0 + cw, Y0 + rh, WH);
+            ob_(X0, Y0, cw, rh, on ? K : WH);
+            const std::string main_ = (idx == 5 && sn_) ? save_note : a[idx];
+            if (idx == 5 && !sn_) { put_(a[idx], 3, X0 + cw / 2, Y0 + rh / 2 - 14, cw - 24, on ? K : CY, on ? WH : K); put_(T("모든 작품의 기본값이 됩니다"), 2, X0 + cw / 2, Y0 + rh / 2 + 30, cw - 24, on ? K : CY, on ? WH : K); }
+            else put_(main_, 3, X0 + cw / 2, Y0 + rh / 2, cw - 24, on ? K : CY, on ? WH : K);
+            Hit ht = { (int)floorf((float)(X0 - RX) / c.k), (int)floorf((float)(Y0 - RY) / c.k), (int)ceilf((float)cw / c.k), (int)ceilf((float)rh / c.k), idx, sel }; hits.push_back(ht); (void)ci_; };
+        cell_(0, 0, 1); r_++;
+        for (int i = 1; i <= 8; i += 2) { cell_(i, 0, 2); cell_(i + 1, 1, 2); r_++; }
+        if (nx_) { cell_(10, 0, 1); r_++; }
+        cell_(9, 0, 1);
+        return;
+    }
     if (!c.bgfill) c.rect(40, 8, 560, 366, K); rbox(c, 48, 12, 544, 358, WH, phr_("pg_title"));   /* v076t: 상자를 화면 폭에 가깝게 */   /* t822: 줄 하나 늘어 상자 22px 키움 */
     std::vector<std::string> a = { phr_("pg_resume"), phr_("pg_save"), phr_("pg_load"), phr_("pg_swap"),
         phr_("pg_set"), T("전역으로 저장"), phr_("pg_kb"), phr_("pg_cheat"), phr_("pg_main"), phr_("pg_quit") };
