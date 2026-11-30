@@ -29,7 +29,7 @@ struct Lay {
     bool big = false; int nbig = 0; Rect bigk[24]; int bigi[24] = {};   /* v076za B1: 큰 키 격자 */
     int ssc = 1;   /* v076zc: 윗줄 버튼 공통 글자 배율(모든 버튼 같은 크기) */
 };
-static const char * strip_name(int i) { return i == 8 ? "\xEB\xB0\xB0\xEC\xB9\x98" : k_strip[i]; }   /* v076zc #4027-3: 배치 버튼 라벨 = 「배치」 하나(모드 이름 없음) */
+static const char * strip_name(int i) { return i == 8 ? "\xEB\xB0\xB0\xEC\xB9\x98" : i == 0 ? "ts_menu" : i == 4 ? "ts_disk" : k_strip[i]; }   /* v076ze #4059: ja 윗줄 4글자 라벨(メニュー·ディスク)이 배율을 깎던 것 — 윗줄 전용 짧은 이름 */   /* v076zc #4027-3: 배치 버튼 라벨 = 「배치」 하나(모드 이름 없음) */
 /* 비율 배치 규칙: 윗줄 7버튼 / 키보드(25.5u x 6줄, 폭 가득) / 아래에 트랙패드 + L·R. 아래 자리가 90dp 보다 작으면 [키보드|패드] 탭으로 접는다 */
 static void calc_layout(Lay & L, int W, int H, float d) {
     L.W = W; L.H = H; L.d = d > 0.5f ? d : 2.625f; L.big = false; L.nbig = 0;   /* v076zc #4027 A: 이전 계산의 큰 키가 패드 모드에 남던 버그(Lay 를 다시 쓰므로 매번 비움) */
@@ -95,13 +95,16 @@ static void calc_layout(Lay & L, int W, int H, float d) {
 }
 static Rect keyrect(const Lay & L, int i) {
     const kbt::Key & k = kbt::g_keys[i]; Rect r; int x10 = k.x4 * 10, w10 = k.w4 * 10;
-    if (kbov::g_padmode == 3) {   /* v076zd #4048-2: 키보드만 = 빈 구멍 없이 채움(v5 오른쪽·INS/DEL·RLUP/RLDN·HOME/HELP 옆·위쪽 화살표 옆) — 덩어리 사이는 1/4 칸 하나 */
-        if (k.row == 0 && k.x4 >= 74) { const int q = (k.x4 - 74) / 4; x10 = 730 + 58 * q; w10 = 58; }
-        else if (k.x4 == 67 && k.row >= 1 && k.row <= 3) { x10 = 670; w10 = 90; }
-        else if (k.x4 == 73 && k.row >= 1 && k.row <= 3) { x10 = 760; w10 = 90; }
+    if (kbov::g_padmode == 3 || kbov::g_padmode == 0) {   /* v076ze #4059·#4061: 구멍 없이 채움 + 열 맞춤. 윗줄 v1~v5 는 f10 바로 뒤(72)부터 오른쪽 끝(102)까지, INS~RLDN~HOME 은 67~86, 텐키 위 「-」「/」 는 4칸 폭, 아랫줄 ▲ 와 ◀▼▶ 도 67~86 */
+        if (k.row == 0 && k.x4 >= 74) { const int q = (k.x4 - 74) / 4; x10 = 720 + 60 * q; w10 = 60; }
+        else if (k.x4 == 67 && k.row >= 1 && k.row <= 3) { x10 = 670; w10 = 95; }
+        else if (k.x4 == 73 && k.row >= 1 && k.row <= 3) { x10 = 765; w10 = 95; }
         else if (k.row == 1 && k.x4 == 86) { x10 = 860; w10 = 80; }
         else if (k.row == 1 && k.x4 == 90) { x10 = 940; w10 = 80; }
-        else if (k.row == 4 && k.x4 == 73) { x10 = 670; w10 = 180; }
+        else if (k.row == 4 && k.x4 == 73) { x10 = 670; w10 = 190; }
+        else if (k.row == 5 && k.x4 == 67) { x10 = 670; w10 = 63; }
+        else if (k.row == 5 && k.x4 == 73) { x10 = 733; w10 = 64; }
+        else if (k.row == 5 && k.x4 == 79) { x10 = 797; w10 = 63; }
     }
     const int G = kbt::KB_GRID_W4 * 10;
     int x0 = L.kb.x + (int)((long long)x10 * L.kb.w / G), x1 = L.kb.x + (int)((long long)(x10 + w10) * L.kb.w / G);
@@ -204,7 +207,7 @@ static void label(ov::Canvas & c, const Rect & r, const char * s, uint32_t fg, u
     std::vector<uint32_t> tmp((size_t)(tw + 2) * 18, bg); ov::Canvas t; t.p = tmp.data(); t.w = tw + 2; t.h = 18; t.shim = false; t.bgfill = false;
     ov::text(t, 1, 1, s, fg, bg);
     const int ow = (tw + 2) * sc, oh = 18 * sc; const int ox = r.x + (r.w - ow) / 2, oy = r.y + (r.h - oh) / 2;
-    c.clip(r.x + 2, r.y + 2, r.w - 4, r.h - 4);
+    c.clip(r.x + 1, r.y + 2, r.w - 2, r.h - 4);
     for (int j = 0; j < oh; j++) for (int i = 0; i < ow; i++) { uint32_t v = tmp[(size_t)(j / sc) * (tw + 2) + (i / sc)]; if (v != bg) c.set(ox + i, oy + j, v); }
     c.unclip();
 }
@@ -256,7 +259,7 @@ static void draw_panel(std::vector<uint32_t> & buf, const Lay & L) {
     if ((!L.collapsed || g_tab == 0) && (kbov::g_padmode == 0 || kbov::g_padmode == 3)) {
         int ksc = 5;   /* v076zd #4047-3: 키보드 글씨는 전부 한 크기 — 가장 불리한 칸(가장 긴 3글자·가장 작은 칸)에 맞춤 */
         for (int i = 0; i < kbt::g_nkeys && i < 160; i++) { const char * lb = short_key(kbt::g_keys[i].label); if (dir_of(lb) >= 0) continue; const Rect r = keyrect(L, i); const int tw = ov::tw(lb); if (tw <= 0) continue;
-            int s1 = (int)fminf((float)(r.h - 8) * 0.55f / 16.0f, (float)(r.w - 8) / (float)tw); if (s1 < 1) s1 = 1; if (s1 < ksc) ksc = s1; }
+            int s1 = (int)fminf((float)(r.h - 8) * 0.55f / 16.0f, (float)(r.w - 2) / (float)(tw > 8 ? tw - 1 : tw)); if (s1 < 1) s1 = 1; if (s1 < ksc) ksc = s1; }
         for (int i = 0; i < kbt::g_nkeys && i < 160; i++) { Rect r = keyrect(L, i); bool dn = kbov::g_pressed[i] || kbov::g_latch[i]; button(c, r, kbt::g_keys[i].label, dn, false, ksc); }
     }
     if (!L.collapsed || g_tab == 1) {
@@ -308,14 +311,14 @@ static void hook(void) {
         F.VertexAttribPointer(0, 2, GL_FLOAT, 0, 16, (const void *)0); F.VertexAttribPointer(1, 2, GL_FLOAT, 0, 16, (const void *)8);
         glDrawArrays(GL_TRIANGLE_STRIP, 0, 4);
     }
-    E.SwapBuffers(dpy, g_surf); g_last_post = now;
+    E.SwapBuffers(dpy, g_surf); g_last_post = now; { static bool lm_ = false; if (g_menu_on && !lm_) gh_log("MENULAT swap menu"); lm_ = g_menu_on; }
     E.MakeCurrent(dpy, sd, sr, ctx);   /* 위 화면 면으로 복귀 */
     glBindTexture(GL_TEXTURE_2D, gApp.tex_gl);
 }
 } // namespace kd
 static void khd_gl_hook(void) { kd::hook(); }
 static bool khd_panel_on(void) { return kd::g_nw != 0; }
-static void khd_menu_frame(const uint32_t * px) { std::lock_guard<std::mutex> lk(kd::g_mx); if (kd::g_menu_px.size() != (size_t)640 * 400) kd::g_menu_px.assign((size_t)640 * 400, 0u); if (!kd::g_menu_on) { ov::g_helpdev = 2; g_khd_nosq = true; ov::g_khd_nobk = true; }
+static void khd_menu_frame(const uint32_t * px) { std::lock_guard<std::mutex> lk(kd::g_mx); if (kd::g_menu_px.size() != (size_t)640 * 400) kd::g_menu_px.assign((size_t)640 * 400, 0u); if (!kd::g_menu_on) { ov::g_helpdev = 2; g_khd_nosq = true; ov::g_khd_nobk = true; gh_log("MENULAT first menu frame"); }
     if (!kd::g_menu_on || memcmp(kd::g_menu_px.data(), px, (size_t)640 * 400 * 4) != 0) { memcpy(kd::g_menu_px.data(), px, (size_t)640 * 400 * 4); kd::g_menu_on = true; kd::g_dirty = true; } }   /* v076m */
 static void khd_menu_crop(int x, int y, int w, int h) { std::lock_guard<std::mutex> lk(kd::g_mx); if (kd::g_cx != x || kd::g_cy != y || kd::g_cw != w || kd::g_ch != h) { kd::g_cx = x; kd::g_cy = y; kd::g_cw = w; kd::g_ch = h; kd::g_dirty = true; } }   /* v076n */
 static void khd_menu_render_xf(ui::Ui & U, const std::string & bw, const std::string & osd) {   /* v076w: 메뉴 스레드. 아래 화면 크기로 변환해 다시 그려 넘긴다(위 화면·640x400 경로는 그대로) */
@@ -324,7 +327,7 @@ static void khd_menu_render_xf(ui::Ui & U, const std::string & bw, const std::st
     std::lock_guard<std::mutex> lk(kd::g_mx);
     if (kd::g_xpx.size() != pb.size() || memcmp(kd::g_xpx.data(), pb.data(), pb.size() * 4) != 0) { kd::g_xpx = pb; kd::g_dirty = true; }
     const int aw_ = X.ax * 2 + X.aw > 120 ? X.ax * 2 + X.aw : 120, ah_ = X.ay * 2 + X.ah > 120 ? X.ay * 2 + X.ah : 120;   /* v076zc #4029-2: ← 터치 영역 ≥120x120px (그림은 그대로) */
-    kd::g_xw = pw; kd::g_xh = ph; kd::g_xk = X.k; kd::g_xox = X.ox; kd::g_xoy = X.oy; kd::g_xarrow = kd::Rect{ 0, 0, aw_, ah_ }; kd::g_xarrow_on = X.arrow; kd::g_xok = true;
+    kd::g_xw = pw; kd::g_xh = ph; kd::g_xk = X.k; kd::g_xox = X.ox; kd::g_xoy = X.oy; kd::g_xarrow = kd::Rect{ 0, 0, aw_, ah_ }; kd::g_xarrow_on = X.arrow; if (!kd::g_xok) gh_log("MENULAT xf ready"); kd::g_xok = true;
 }
 static void khd_menu_end(void) { std::lock_guard<std::mutex> lk(kd::g_mx); if (kd::g_menu_on) { ov::g_khd_nobk = false; g_khd_nosq = false; kd::g_menu_on = false; kd::g_xok = false; kd::g_nav_dn = -1; kd::g_dirty = true; } }
 
