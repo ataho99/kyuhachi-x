@@ -326,6 +326,7 @@ static void fncells(Canvas & c, const char * const * it, int n) {
 /* ---- 맨 아랫줄(A안): 노란 글자 한 줄. t49a (#812): 마지막 입력 장치(패드/키보드)에 맞춰 기호↔키 이름을 이 한 곳에서 번역하고, 구분자를 줄이며, 폭을 넘으면 두 줄로 나눈다 */
 static bool g_khd_nobk = false;   /* v076r: 아래 화면 메뉴가 뒤로 버튼 줄을 따로 가질 때 이미지 안 화살표를 그리지 않음 */
 static int g_helpdev = 0;                       /* 0 = 패드 기호, 1 = 키보드 키 이름 (마지막 입력 장치; 마우스는 바꾸지 않음) */
+static bool g_pause_full = false;                /* v076zd #4033 6b: 아래 화면 일시정지 격자가 패널 전체 높이를 쓸 때 true(터치 y 를 400 으로 눌러 환산) */
 static bool g_help_osk = false;                 /* 한글 화면 키보드 화면(글자 키가 입력이라 별도 문구) */
 static bool g_help_two = false;                 /* v0.6.8: 한 번만 - 도움말 칸을 한 줄이어도 두 줄 자리(높이 32, 시작 y=c.h-32)에 그린다(작품 선택: 작품마다 줄 수가 달라 어긋나 보이던 것) */
 static bool g_help_fix2 = false;                /* t855 (#1728 틀 고정): 메인·작품 선택은 키 도움말을 항상 두 줄 자리(높이 32)에 그리고 오른쪽 안내(help_right)는 그리지 않는다 - 내용 길이로 칸이 움직이지 않게 */

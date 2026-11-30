@@ -517,7 +517,10 @@ struct Ui {
         line(phr_("제작"), mk_line(*gm));
         line(phr_("패치"), gm->patch.empty() ? std::string("-") : gm->patch);
         line(phr_("디스크"), gm->disknote.empty() ? std::string("-") : gm->disknote);
-        line(phr_("장치"), gm->devices.empty() ? std::string(phr_("특별한 장치 불필요")) : gm->devices);
+        { std::string dv; if (gm->devices.empty()) dv = phr_("특별한 장치 불필요"); else { size_t p = 0; const std::string & s0 = gm->devices;   /* v076zd #4047-28: 장치 값도 문구 사전으로(쉼표 단위) */
+            while (p <= s0.size()) { size_t q = s0.find(',', p); if (q == std::string::npos) q = s0.size(); std::string t = s0.substr(p, q - p); size_t a = t.find_first_not_of(' '), b = t.find_last_not_of(' ');
+                t = a == std::string::npos ? std::string() : t.substr(a, b - a + 1); if (!t.empty()) { if (!dv.empty()) dv += ", "; dv += phr_(t.c_str()); } p = q + 1; } }
+          line(phr_("장치"), dv); }
         { static const struct { const char * k; const char * n; } T[] = { { "ratio", phr_("비율") }, { "shader", phr_("셰이더") }, { "curve", phr_("곡면") }, { "scan", phr_("주사선") }, { "mask", phr_("마스크") }, { "bleed", phr_("RGB번짐") }, { "glow", phr_("빛번짐") }, { "bgm", "BGM" }, { "se", phr_("효과음") }, { "vo", phr_("snd_voice") }, { "pad", phr_("패드") }, { "boost", phr_("배속") }, { "boostmode", phr_("배속방식") } };
           std::string o; for (auto & t : T) if (gm->ov.count(t.k)) { if (!o.empty()) o += ", "; o += t.n; }
           if (cur >= 0 && cur < MAXG && ovm[cur]) { if (!o.empty()) o += " + "; o += phr_("내 설정"); }

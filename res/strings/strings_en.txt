@@ -1638,3 +1638,5 @@ FPS 표시: 속도(FPS)를 화면 구석에 보입니다. 이 작품만 따로 �
 전역 기본값으로 저장했습니다=Saved as the global default
 배치=Layout
 모든 작품의 기본값이 됩니다=Becomes the default for all games
+ts_save=Save
+ts_load=Load

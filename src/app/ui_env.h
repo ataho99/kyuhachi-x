@@ -832,7 +832,11 @@ static ui::UKey gh_ev2uk(const SDL_Event & e, bool * anykey) {
         if (jb >= 0) { gApp.ui_.pad_jump(jb); return ui::UK_NONE; } }
     using namespace ui;
     if (anykey) *anykey = (e.type == SDL_KEYDOWN && !e.key.repeat) || e.type == SDL_CONTROLLERBUTTONDOWN || e.type == SDL_MOUSEBUTTONDOWN;
-    { int nd = -1; if (e.type == SDL_KEYDOWN && !e.key.repeat) nd = (e.key.windowID == 7777) ? -1 : 1; else if (e.type == SDL_CONTROLLERBUTTONDOWN) nd = 0; else if (e.type == SDL_CONTROLLERAXISMOTION && (e.caxis.value > 16000 || e.caxis.value < -16000)) nd = 0;   /* t49a (#812): 마지막 입력 장치(마우스 제외) */
+    { int nd = -1; if (e.type == SDL_KEYDOWN && !e.key.repeat) nd = (e.key.windowID == 7777) ? -1 : 1; if (nd == 1) { /* v076zd #4047-27: 안드로이드에 패드가 붙어 있으면 안내줄은 항상 패드 이름(adb·블루투스 키 입력으로 바뀌지 않음) */
+#ifdef __ANDROID__
+          if (SDL_NumJoysticks() > 0) nd = -1;
+#endif
+      } else if (e.type == SDL_CONTROLLERBUTTONDOWN) nd = 0; else if (e.type == SDL_CONTROLLERAXISMOTION && (e.caxis.value > 16000 || e.caxis.value < -16000)) nd = 0;   /* t49a (#812): 마지막 입력 장치(마우스 제외) */
       if (nd >= 0 && ov::g_helpdev != nd) { ov::g_helpdev = nd; if (gApp.helplog) gh_log("HELPDEV 입력 장치 -> %s (clock=game)", nd ? "키보드" : "패드"); } }
     if (e.type == SDL_KEYDOWN) {
         if (e.key.keysym.mod & KMOD_ALT) return UK_NONE;
