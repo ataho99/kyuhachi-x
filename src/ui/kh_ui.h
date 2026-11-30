@@ -173,7 +173,7 @@ struct Ui {
     std::vector<int> vis, rent;   /* vis: 목록에 보이는 작품(index) 순서 · rent[작품]: 행이 가리키는 실행 방법(ents index, -1 = 자동) */
     std::string sel_entry;        /* 고른 실행 방법 이름 - 실행 요청(Act.entry)에 실려 간다. 빈칸 = 폴더 기본 */
     bool reorder = false; long long now_s = 0; Env env;
-    std::vector<UiFont> fonts, mfonts; std::string font_kr, font_jp, font_ui = "galmuri14b"; int mfont_ver = 0; ov::BmpFont mbmp; std::string mbmp_name; int lang = 0; bool lang_chg = false, lang_seen = false;   /* t52g (#133): UI 언어 0 한국어 1 English 2 にほんご (전역 전용 · settings.ini [global] lang=) · 바뀌면 목록을 다시 만든다 */   /* 글꼴 폴더 목록 · 전역 선택(빈칸 = 기본) */   /* t859: menufont 없을 때 기본 mg12 → galmuri14b (슨상 결정 2026-11-20) */
+    std::vector<UiFont> fonts, mfonts; std::string font_kr, font_jp, font_ui = "builtin"; int mfont_ver = 0; bool mfont_chosen = false; ov::BmpFont mbmp; std::string mbmp_name; int lang = 0; bool lang_chg = false, lang_seen = false;   /* t52g (#133): UI 언어 0 한국어 1 English 2 にほんご (전역 전용 · settings.ini [global] lang=) · 바뀌면 목록을 다시 만든다 */   /* 글꼴 폴더 목록 · 전역 선택(빈칸 = 기본) */   /* t859: menufont 없을 때 기본 mg12 → galmuri14b (슨상 결정 2026-11-20) */
     static const char * tab_name(int t) { const char * n[] = { phr_("한글판"), phr_("원판"), phr_("미분류"), phr_("전체") }; return n[t < 0 || t > 3 ? 3 : t]; }
     static const char * sort_name(int m) { static const char * n[] = { phr_("제목"), phr_("원제"), phr_("연도"), phr_("제작사"), phr_("최근 실행"), phr_("자주 실행"), phr_("사용자 지정") }; return n[m < 0 || m >= SM_N ? 0 : m]; }
     static const char * sort_id(int m) { static const char * n[] = { "title", "orig", "year", "company", "recent", "play", "custom" }; return n[m < 0 || m >= SM_N ? 0 : m]; }
@@ -675,7 +675,7 @@ struct Ui {
     void d_fontmk(Canvas & c); void k_fontmk(UKey k, Act & a); void mk_open(int from_mode); void mk_close(); void mk_rebake(); void mk_save();   /* t865: screens/fontmk.h */
     fontbake::State mk; fontbake::Baker mk_b; ov::BmpFont mk_pv, mk_pv2; fontbake::Info mk_info2; std::string mk_del; void mk_delete(const std::string & o, Act & a); std::vector<uint8_t> mk_base_g, mk_base_m;
     static std::string fnt_nice_(const std::string & n) { if (n == "kr_mg15") return phr_("M갈무리 15"); if (n == "kr_maruminya") return phr_("마루미냐(한글)"); if (n == "jp_maruminya") return phr_("마루미냐(일본어)"); if (n.compare(0, 2, "u_") == 0) return std::string(phr_("내 글꼴")) + ": " + fontbake::label(n); return n; }   /* #1729 ③: 내부 파일 이름 대신 사용자용 이름 */
-    std::string fnt_default_name() const { if (fnt_mode == 3) return "galmuri14"; if (fnt_mode == 1) return font_jp.empty() ? "kyuhachi_font" : font_jp; return font_kr.empty() ? "kr_mg15" : font_kr; }   /* t52g: 임시 이름 pc98player_font → kyuhachi_font */
+    std::string fnt_default_name() const { if (fnt_mode == 3) return "builtin"; if (fnt_mode == 1) return font_jp.empty() ? "kyuhachi_font" : font_jp; return font_kr.empty() ? "kyuhachi_font" : font_kr; }   /* t52g: 임시 이름 pc98player_font → kyuhachi_font */
     void jp_refresh() { const ov::BmpFont * bf = font_jp.empty() ? NULL : fnt_font(font_jp); ov::jp_set(lang == 2, bf); }   /* t858 (#1857): 일본어 글꼴을 따로 고르지 않았으면 BMP 를 쓰지 않는다 - kyuhachi_font.bmp 는 한글이 한자 칸에 들어 있어 言語 가 밋몄로 찍혔다. 비면 동봉 Shinonome FONTX2 가 쓰인다 · t52h (#134): 일본어 글꼴 BMP · 언어를 글자 그리기에 알림 */
     /* t855 (#1711): 메뉴 글꼴 = M갈무리(MonadABXY, OFL) 계열. 이름 = <계열 mg|dg|gg><크기 10|12|15>[b = 진짜 Bold 판]. quiple 갈무리(galmuri14 …)는 뒤쪽 선택지 */
     static bool mf_split(const std::string & n, std::string & fam, int & sz, bool & bd) {
@@ -1095,7 +1095,7 @@ static void settings_write(const Ui & u, FILE * f) {
     fprintf(f, "; " KH_FULLNAME " 설정 -- [global] 전역, [작품id] 작품별 덮어쓰기(작품별 > 전역)\n[global]\n"); ini_put(f, u.g); fprintf(f, "all_global=%d\n", u.all_global ? 1 : 0);
     fprintf(f, "lastgame=%d\nwmult=%d\nwinw=%d\nwinh=%d\ngamefolder=%s\nlang=%d\n", u.cur, u.wmult, u.winw, u.winh, u.gamefolder.c_str(), u.lang);
     fprintf(f, "lastgame_id=%s\nlastentry=%s\nsort=%s\nsortfav=%d\ntab=%s\nfont_kr=%s\nfont_jp=%s\nmenufont=%s\n", (u.cur >= 0 && u.cur < (int)u.games.size()) ? u.games[u.cur].id.c_str() : "", u.sel_entry.c_str(), Ui::sort_id(u.sortm), u.sortfav ? 1 : 0, Ui::tab_id(u.tab), u.font_kr.c_str(), u.font_jp.c_str(), u.font_ui.c_str());
-    fprintf(f, "menufont_v=2\n");   /* t859: 메뉴 글꼴 기본 galmuri14b 이주 표시 */
+    fprintf(f, "menufont_v=3\n"); if (u.mfont_chosen) fprintf(f, "menufont_chosen=1\n");   /* t859: 메뉴 글꼴 기본 galmuri14b 이주 표시 */
     for (auto & kv : u.gpad) if (!kv.second.empty()) fprintf(f, "%s=%s\n", kv.first.c_str(), kv.second.c_str());   /* t48e (#646): 전역 패드 배정 btn_* (표준 버튼 이름) */
     fprintf(f, "[last]\n"); for (size_t i = 0; i < u.games.size(); i++) if (u.games[i].last_run > 0) fprintf(f, "%s=%lld\n", u.games[i].id.c_str(), u.games[i].last_run);
     fprintf(f, "[fav]\n"); for (size_t i = 0; i < u.games.size(); i++) if (u.games[i].fav) fprintf(f, "%s=1\n", u.games[i].id.c_str());
@@ -1155,6 +1155,7 @@ static void settings_load(Ui & u, const std::string & path) {
         if (cur == &u.g && s.compare(0, 8, "font_ui=") == 0) { continue; }   /* t855: 옛 키(갈무리14 기본) 무시 - 새 기본 M갈무리12 */
         if (cur == &u.g && s.compare(0, 9, "menufont=") == 0) { u.font_ui = s.substr(9); continue; }
         if (cur == &u.g && s.compare(0, 11, "menufont_v=") == 0) { u.mfont_ver = atoi(s.c_str() + 11); continue; }   /* t859 */
+        if (cur == &u.g && s.compare(0, 16, "menufont_chosen=") == 0) { u.mfont_chosen = atoi(s.c_str() + 16) != 0; continue; }   /* 12-01: 사용자가 직접 고른 메뉴 글꼴 표시 - 이주 제외 */
         if (cur == &u.g && s.compare(0, 4, "btn_") == 0) { size_t e3 = s.find('='); if (e3 != std::string::npos && e3 > 4) { std::string kk = s.substr(0, e3); for (auto & ch : kk) ch = (char)tolower((unsigned char)ch); u.gpad[kk] = s.substr(e3 + 1); } continue; }   /* t48e (#646) */
         if (s.compare(0, 9, "lastgame=") == 0) { if (has_id) continue; int v = atoi(s.c_str() + 9); if (v >= 0 && v < (int)u.games.size()) { u.cur = v; u.pick = v; } continue; }
         size_t e = s.find('='); if (e == std::string::npos || !cur) continue;
@@ -1164,7 +1165,7 @@ static void settings_load(Ui & u, const std::string & path) {
     fclose(f);
     for (int i1 = 0; i1 < (int)Ui::MAXG; i1++) if (u.has_t[i1]) { if (seen[i1] & (1u << 8)) seen[i1] |= (1u << 29);   /* t831: 옛 개별 se 는 vo 도 함께(t[i1].vo 는 ini_set 이 se 에서 복사해 둠) */
         unsigned long long m = indiv[i1] ? seen[i1] : fullold[i1] ? (Ui::fbits_all() | (1ull << 29)) : 0ull; u.ov_set(i1, m); }   /* #587: 읽을 때 해석 - 다음 저장 때 새 모양 */
-    if (u.mfont_ver < 2 && u.font_ui == "mg12") u.font_ui = "galmuri14b"; u.mfont_ver = 2;   /* t859: 옛 기본(mg12) 1회 이주 - 저장 때 menufont_v=2 가 붙는다 */
+    if (u.mfont_ver < 3 && (u.font_ui == "mg12" || u.font_ui == "galmuri14b") && !u.mfont_chosen) u.font_ui = "builtin"; u.mfont_ver = 3;   /* t859: 옛 기본(mg12) 1회 이주 - 저장 때 menufont_v=2 가 붙는다 */
     if (u.all_global) { for (int i1 = 0; i1 < (int)Ui::MAXG; i1++) u.ov_set(i1, 0u); u.all_global = false; }   /* 옛 「전역 일괄 적용」 = 모든 작품의 개별 값 없음 */
     u.fit_tab_to_cur(); u.rebuild_vis(u.cur);   /* t39: 탭·정렬을 적용한 목록 만들기 */   if (cur) fx_finish(*cur);   u.menu_font_apply();
 }
