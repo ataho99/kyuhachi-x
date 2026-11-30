@@ -111,7 +111,7 @@ inline void Ui::d_main_info(Canvas & c) {
       text(c, X, y, phr_("저장"), CY, K); text(c, X + L2, y, fit(st, W - L2), WH, K); y += 20; }
     { const int gi = cur; int ei = row_ent(gi); std::string ev; uint32_t col = WH;
       if (ei < 0) ev = phr_("자동 판정"); else { std::vector<int> v = tvents(gi); int idx = 0; for (size_t q = 0; q < v.size(); q++) if (v[q] == ei) idx = (int)q; const UiEnt & e = g.ents[ei];
-        ev = std::string(phr_(e.label.c_str())) + " (" + std::to_string(idx + 1) + "/" + std::to_string((int)v.size()) + ")"; if (ent_warn(gi, ei)) col = OR; }
+        ev = std::string(phr_(e.label.c_str())); if (v.size() > 1) ev += " (" + std::to_string(idx + 1) + "/" + std::to_string((int)v.size()) + ")";   /* v076ze #4062: 하나뿐이면 (1/1) 생략 — ja 잘림 해소 */ if (ent_warn(gi, ei)) col = OR; }
       text(c, X, y, phr_("실행"), CY, K); text(c, X + L2, y, fit(ev, W - L2), col, K); }
 }
 
@@ -130,7 +130,7 @@ inline void Ui::info_pane(Canvas & c, const UiGame * gm, int gi) {
     struct Cell { std::string lab, v; uint32_t col; };
     std::string ev; uint32_t evc = WH; bool multi = false;
     { int ei = row_ent(gi); if (ei < 0) ev = phr_("자동 판정"); else { std::vector<int> v = tvents(gi); int idx = 0; for (size_t q = 0; q < v.size(); q++) if (v[q] == ei) idx = (int)q; const UiEnt & e = g.ents[ei];
-        ev = std::string(phr_(e.label.c_str())) + " (" + std::to_string(idx + 1) + "/" + std::to_string((int)v.size()) + ")"; if (ent_warn(gi, ei)) evc = OR; multi = v.size() > 1; } }
+        ev = std::string(phr_(e.label.c_str())); if (v.size() > 1) ev += " (" + std::to_string(idx + 1) + "/" + std::to_string((int)v.size()) + ")";   /* v076ze #4062: 하나뿐이면 (1/1) 생략 — ja 잘림 해소 */ if (ent_warn(gi, ei)) evc = OR; multi = v.size() > 1; } }
     int ns = 0; for (int q = 0; q < 5; q++) if (g.slot[q].used) ns++;
     std::string jl = blk ? phr_("사유") : !dn_cur().empty() ? phr_("안내") : phr_("판정"); std::string jv = blk ? bk : !dn_cur().empty() ? jw(dn_cur()) : g.jshort.empty() ? std::string() : jw(g.jshort); const uint32_t jc = (blk || !dn_cur().empty()) ? OR : WH;
     Cell c1[4] = { { phr_("발매사"), g.company, WH }, { phr_("장르"), g.genre, WH }, { jl, jv, jc }, { phr_("플레이"), play_str(g.play_s), WH } };
