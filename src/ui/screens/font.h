@@ -76,7 +76,7 @@ inline void Ui::k_font(UKey k, Act & a) {
                     else if (!o.empty()) nn = o;
                 }
                 else if (k == UK_CANCEL) { scr = fnt_ret; sel = fnt_prev_sel; break; }
-                if (nn != font_ui && (nn == "builtin" || mf_have(nn))) { font_ui = nn; menu_font_apply(); dirty = true; save_now = true; a.t = A_APPLY; }
+                if (nn != font_ui && (nn == "builtin" || mf_have(nn))) { font_ui = nn; mfont_chosen = true; menu_font_apply(); dirty = true; save_now = true; a.t = A_APPLY; }
                 break;
             }
             if (k == UK_OK && sel < (int)fnt_opts.size()) {

@@ -367,6 +367,14 @@ static bool gh_path_gone(const std::string & u8, bool isdir) {
     return isdir ? !aw::dir_exists(u8) : !plat::exists(u8);
 #endif
 }
+/* v076za A-2: 경로가 놓인 저장소 루트(안드 /storage/<볼륨> 은 두 단계, 그 밖의 / 경로는 첫 단계, 윈도는 드라이브)가 지금 붙어 있는지. 안 붙은(SD 뺌) 상태는 「원본 없음」으로 숨기지 않는다 */
+static bool gh_root_mounted(const std::string & p) {
+    std::string r;
+    if (p.size() > 1 && p[1] == ':') r = p.substr(0, 3);
+    else if (!p.empty() && p[0] == '/') { size_t q = p.find('/', 1); if (q != std::string::npos && p.compare(0, 9, "/storage/") == 0) q = p.find('/', 9); r = (q == std::string::npos) ? p : p.substr(0, q); }
+    else return false;
+    return !gh_path_gone(r, true);
+}
 static bool gh_tidy_hidden(const std::string & dir) {   /* kx-clean: 목록 정리에서 뺀 작품(user.ini [game] tidy_hidden=1) - 목록에서만 숨긴다 */
     prof::Ini u; return prof::ini_load(dir + "/user.ini", u) && u.count("game") && u["game"].count("tidy_hidden") && u["game"]["tidy_hidden"] == "1";
 }
@@ -376,7 +384,7 @@ static void gh_ui_init_games(void) {
     gApp.ui_.games.clear(); gApp.vlabel.clear(); gh_ui_env_setup();
     gh_font_rebuild();   /* E3R: 합집합 ①fontdir ②내부 ③SD ④등록 ⑤앱 (t39 단일 폴더 대체) */
     struct E { int order; ui::UiGame g; };
-    std::vector<E> es;
+    std::vector<E> es; int hidden_gone_ = 0;   /* v076za A-2 */
     std::vector<std::string> files, subs; gh_list_dir(gApp.exedir + "\\games", files, &subs);
     std::sort(subs.begin(), subs.end());
     auto lbl = [](const GProfile & p, int i) -> std::string {
@@ -458,7 +466,7 @@ static void gh_ui_init_games(void) {
                   bool fgone_ = false;   /* t798: 폴더는 남았는데 이미지 파일만 지운 작품 - files= 의 이름(전체·|·, 로 쪼갠 것) 중 하나도 폴더에 없으면 「원본 없음」 */
                   if (!fls.empty() && !idr.empty() && !gh_path_gone(idr, true)) { std::vector<std::string> cand; cand.push_back(fls); for (char sp_ : { '|', ',' }) { size_t b_ = 0; for (;;) { size_t e_ = fls.find(sp_, b_); std::string t_ = fls.substr(b_, e_ == std::string::npos ? std::string::npos : e_ - b_); while (!t_.empty() && t_[0] == ' ') t_.erase(0, 1); while (!t_.empty() && t_.back() == ' ') t_.pop_back(); if (!t_.empty()) cand.push_back(t_); if (e_ == std::string::npos) break; b_ = e_ + 1; } }
                       bool any_ = false; for (auto & cf_ : cand) if (!gh_path_gone(idr + "/" + cf_, false)) { any_ = true; break; } fgone_ = !any_; }
-                  if (gh_path_gone(sd, false) || gh_path_gone(idr, true) || fgone_) { e.g.nosrc = true; e.g.block = phr_("원본 없음 - 작품 추가 > 목록 정리에서 다시 찾기 / 목록에서 빼기"); } }   /* #144-2: 원본이 없는 작품은 실행하지 않는다 */
+                  if (gh_path_gone(sd, false) || gh_path_gone(idr, true) || fgone_) { e.g.nosrc = true; e.g.block = phr_("원본 없음 - 작품 추가 > 목록 정리에서 다시 찾기 / 목록에서 빼기"); { const std::string rp_ = !idr.empty() ? idr : sd; if (gh_root_mounted(rp_)) e.g.gone_hide = true; } } }   /* #144-2: 원본이 없는 작품은 실행하지 않는다 */
               gh_log("LISTBLK id=%s src=%s auto=%d curated=%d mouse=%s entry_req='%s' block='%s' boot=%s/%s", d.c_str(), p.src.c_str(), autoreg ? 1 : 0, curated ? 1 : 0, kvs("mouse").c_str(), prof::g_entry_req.c_str(), e.g.block.c_str(), kvs("__val.boot").c_str(), kvs("__src.boot").c_str()); }
           auto flb = [&](const std::string & f) -> std::string {
               if (p.disk[0] && f == p.disk[0] && !kvs("label_a").empty()) return kvs("label_a"); if (p.disk[1] && f == p.disk[1] && !kvs("label_b").empty()) return kvs("label_b");
@@ -477,11 +485,13 @@ static void gh_ui_init_games(void) {
         if (ls.size() > 0) e.g.disk[0] = ls[0]; if (ls.size() > 1) e.g.disk[1] = ls[1];
         e.g.boot_note = p.install_required ? std::string(phr_("하드 설치 전용 (설치 단계 필요)")) : std::string(phr_("부팅  ")) + p.bootletter + phr_(" 드라이브");
         if (p.install_required && ls.empty()) e.g.disk[0] = phr_("부팅 가능한 디스크 없음");
+        if (e.g.gone_hide) { hidden_gone_++; continue; }   /* v076za A-2: 저장소는 붙어 있는데 원본이 없는 작품은 목록에서 숨기고 끝에 개수 줄 */
         es.push_back(e);
     }
     std::stable_sort(es.begin(), es.end(), [](const E & a, const E & b) { return a.order < b.order; });
     for (auto & e : es) gApp.ui_.games.push_back(e.g);
     ulist::load_all(gApp.ui_.games, &gApp.vlabel);
+    if (hidden_gone_ > 0) { ui::UiGame hg; hg.id = ""; hg.title = std::string(phr_("원본 없는 작품 숨김:")) + " " + std::to_string(hidden_gone_); hg.disk[0] = phr_("선택하면 목록 정리에서 다시 찾기 / 빼기"); hg.nosrc = true; gApp.ui_.games.push_back(hg); gh_log("LIST 원본 없는 작품 %d개 숨김(저장소는 붙어 있음) + 개수 줄", hidden_gone_); }   /* v076za A-2 */
     {   /* 빌드 3 (#547): 분류 집계 로그 + 업그레이드 뒤 첫 실행 한 번 안내(파일 이동 없음) */
         int nko = 0, njp = 0, nun = 0; for (auto & g_ : gApp.ui_.games) { if (!g_.variant_of.empty() || g_.id.empty()) continue; if (g_.lang == "ko") nko++; else if (g_.lang == "jp") njp++; else nun++; }
         gh_log("CLASS ko=%d jp=%d un=%d", nko, njp, nun);

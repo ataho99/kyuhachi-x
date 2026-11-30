@@ -208,7 +208,7 @@ static bool ini_set(Settings & s, const std::string & k, int v) {   if (k == "cp
     if (k == "topctl") { s.topctl = v < 0 ? -1 : v > 0 ? 1 : 0; return true; }   /* v076c #3851 */
     if (k == "appicon") { s.appicon = v ? 1 : 0; return true; }   /* v076c 3852 */
     if (k == "padlayout") { s.padlayout = v ? 1 : 0; return true; }
-    if (k == "padmode") { s.padmode = v ? 1 : 0; return true; }   /* v076k */   /* v076e */
+    if (k == "padmode") { s.padmode = (v == 1 || v == 2) ? (int)v : 0; return true; }   /* v076k */   /* v076e */
     else return false;
     return true;
 }

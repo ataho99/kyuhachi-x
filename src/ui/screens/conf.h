@@ -135,7 +135,7 @@ inline void Ui::d_conf(Canvas & c) {
     if (scope == 0) { const char * fp[] = { "OFF", "ON" }; choices(c, 344, ry(15), fp, 2, g.fpsd ? 1 : 0, WH, row(15)); }   /* #639 */
     if (scope == 0) {
     text(c, 344, ry(51), fit(mfont_label(font_ui), 250), row(51) ? K : WH, row(51) ? WH : K);
-    text(c, 344, ry(11), fit(font_kr.empty() ? (std::string(phr_("기본")) + " (" + phr_("M갈무리 15") + ")") : fnt_nice_(font_kr), 250), row(11) ? K : WH, row(11) ? WH : K);
+    text(c, 344, ry(11), fit(font_kr.empty() ? (std::string(phr_("기본")) + " (" + phr_("kyuhachi_font") + ")") : fnt_nice_(font_kr), 250), row(11) ? K : WH, row(11) ? WH : K);
     text(c, 344, ry(12), fit(font_jp.empty() ? (std::string(phr_("기본")) + " (" + phr_("kyuhachi_font") + ")") : fnt_nice_(font_jp), 250), row(12) ? K : WH, row(12) ? WH : K);
     { const char * lg[] = { "한국어", "English", "にほんご" }; choices(c, 344, ry(13), lg, 3, lang, WH, row(13)); }   /* t52g (#133): 언어 */
 #if defined(__ANDROID__)

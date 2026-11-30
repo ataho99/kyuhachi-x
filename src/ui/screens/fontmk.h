@@ -134,7 +134,7 @@ inline void Ui::k_fontmk(UKey k, Act & a) {
     }
     if (k == UK_OK) {
         if (mk.purpose != 1) font_kr = mk.saved;
-        if (mk.purpose != 0) { const std::string & mn = mk.purpose == 2 ? mk.saved2 : mk.saved; if (mf_have(mn)) { font_ui = mn; menu_font_apply(); } }
+        if (mk.purpose != 0) { const std::string & mn = mk.purpose == 2 ? mk.saved2 : mk.saved; if (mf_have(mn)) { font_ui = mn; mfont_chosen = true; menu_font_apply(); } }
         dirty = true; save_now = true; a.t = A_APPLY; mk_close();
     } else if (k == UK_CANCEL) mk_close();
 }

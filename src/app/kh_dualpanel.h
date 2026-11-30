@@ -26,6 +26,7 @@ static const bool k_wired[NSTRIP] = { true, true, true, true, true, true, true, 
 struct Lay {
     int W = 0, H = 0; float d = 2.625f; int m = 0, g = 0; bool collapsed = false;
     Rect strip[NSTRIP], kb, pad, bL, bR, tabK, tabP; int rh = 0;
+    bool big = false; int nbig = 0; Rect bigk[24]; int bigi[24] = {};   /* v076za B1: 큰 키 격자 */
 };
 /* 비율 배치 규칙: 윗줄 7버튼 / 키보드(25.5u x 6줄, 폭 가득) / 아래에 트랙패드 + L·R. 아래 자리가 90dp 보다 작으면 [키보드|패드] 탭으로 접는다 */
 static void calc_layout(Lay & L, int W, int H, float d) {
@@ -49,11 +50,30 @@ static void calc_layout(Lay & L, int W, int H, float d) {
     int rx = L.m + pw + L.g, rw = W - L.m - rx, hh = (ph_h - L.g) / 2; if (hh < 0) hh = 0;
     L.bL = { rx, ph_y, rw, hh }; L.bR = { rx, ph_y + hh + L.g, rw, hh };
     if (kbov::g_padlayout) { const int fw = W - 2 * L.m; L.pad = Rect{}; L.bL = { L.m, ph_y, fw, hh }; L.bR = { L.m, ph_y + hh + L.g, fw, hh }; }   /* v076e: 트랙패드 없음 → 트랙패드 자리 비우고 L·R 폭 전체 */
-    if (kbov::g_padmode) {   /* v076k 배치2: 키보드 없음 — 트랙패드가 위, L·R 이 그 아래 */
+    if (kbov::g_padmode == 1) {   /* v076k 배치2: 키보드 없음 — 트랙패드가 위, L·R 이 그 아래 */
         L.collapsed = false; L.tabK = {}; L.tabP = {}; L.kb = Rect{};
         const int fw = W - 2 * L.m; const int avail = H - L.m - top; int bh = (int)fmaxf(0.28f * (float)avail, 48.0f * L.d); if (bh > avail / 2) bh = avail / 2; if (bh < 0) bh = 0;
         const int pht = avail - bh - L.g; L.pad = { L.m, top, fw, pht > 0 ? pht : 0 };
         const int hw = (fw - L.g) / 2; L.bL = { L.m, top + (pht > 0 ? pht : 0) + L.g, hw, bh }; L.bR = { L.m + hw + L.g, L.bL.y, fw - hw - L.g, bh };
+    }
+    if (kbov::g_padmode == 2) {   /* v076za 배치3 큰 키: 위 = 큰 키 격자(키 최소 48dp·열 최대 10·간격 g), 아래 = 트랙패드·L·R 그대로 */
+        static const char * const bl[] = { "ESC", "RET", "SPACE", "SHIFT", "CTRL", "Z", "X", "C", "V", "A", "S", "D", "1", "2", "3", "4", "LT", "DN", "UP", "RT" };
+        L.collapsed = false; L.tabK = {}; L.tabP = {}; L.kb = Rect{}; L.big = true; L.nbig = 0;
+        const int fw = W - 2 * L.m; const int kmin = (int)(48.0f * L.d);
+        int cols = (fw + L.g) / (kmin + L.g); if (cols > 10) cols = 10; if (cols < 1) cols = 1;
+        const int kw = (fw - (cols - 1) * L.g) / cols;
+        int ids[24]; int n = 0; for (size_t j = 0; j < sizeof(bl) / sizeof(bl[0]) && n < 24; j++) { const int ix = kbov::find_label(bl[j]); if (ix >= 0) ids[n++] = ix; }
+        int rows = (n + cols - 1) / cols; const int availTop = H - L.m - top - padMin - L.g;
+        int maxr = (availTop + L.g) / (kmin + L.g); if (maxr < 1) maxr = 1;
+        if (rows > maxr) { rows = maxr; if (rows * cols < n) n = rows * cols; }
+        int kh = kw; const int hfit = (availTop - (rows - 1) * L.g) / (rows > 0 ? rows : 1); if (kh > hfit) kh = hfit; if (kh < 8) kh = 8;
+        for (int j = 0; j < n; j++) { const int r = j / cols, cc = j % cols; L.bigk[j] = { L.m + cc * (kw + L.g), top + r * (kh + L.g), kw, kh }; L.bigi[j] = ids[j]; }
+        L.nbig = n; const int gb = top + rows * kh + (rows - 1) * L.g; const int py = gb + L.g; const int phh = H - L.m - py;
+        int pw2 = (int)(0.679f * fw); if (pw2 > fw - 2 * (int)(24 * L.d)) pw2 = fw - 2 * (int)(24 * L.d);
+        L.pad = { L.m, py, pw2, phh > 0 ? phh : 0 };
+        const int rx2 = L.m + pw2 + L.g, rw2 = W - L.m - rx2, hh2 = ((phh > 0 ? phh : 0) - L.g) / 2; const int hq = hh2 < 0 ? 0 : hh2;
+        L.bL = { rx2, py, rw2, hq }; L.bR = { rx2, py + hq + L.g, rw2, hq };
+        if (kbov::g_padlayout) { L.pad = Rect{}; L.bL = { L.m, py, fw, hq }; L.bR = { L.m, py + hq + L.g, fw, hq }; }
     }
 }
 static Rect keyrect(const Lay & L, int i) {
@@ -177,7 +197,8 @@ static void draw_panel(std::vector<uint32_t> & buf, const Lay & L) {
     buf.assign((size_t)L.W * L.H, C_BG); ov::Canvas c; c.p = buf.data(); c.w = L.W; c.h = L.H; c.shim = false; c.bgfill = false; fx_bg(buf, L);
     for (int i = 0; i < NSTRIP; i++) button(c, L.strip[i], phr_(k_strip[i]), g_strip_dn == i, !k_wired[i]);
     if (L.collapsed) { button(c, L.tabK, phr_("\xED\x82\xA4\xEB\xB3\xB4\xEB\x93\x9C"), g_tab == 0, false); button(c, L.tabP, phr_("\xED\x8C\xA8\xEB\x93\x9C"), g_tab == 1, false); }
-    if ((!L.collapsed || g_tab == 0) && !kbov::g_padmode) {
+    if (L.big) for (int j = 0; j < L.nbig; j++) { const int ki = L.bigi[j]; bool dn = kbov::g_pressed[ki] || kbov::g_latch[ki]; button(c, L.bigk[j], kbt::g_keys[ki].label, dn, false); }   /* v076za B1 */
+    if ((!L.collapsed || g_tab == 0) && kbov::g_padmode == 0) {
         for (int i = 0; i < kbt::g_nkeys && i < 160; i++) { Rect r = keyrect(L, i); bool dn = kbov::g_pressed[i] || kbov::g_latch[i]; button(c, r, kbt::g_keys[i].label, dn, false); }
     }
     if (!L.collapsed || g_tab == 1) {
@@ -288,7 +309,8 @@ static void on_touch(const Touch & t) {
         if (gApp.menu_open) { if (!g_menu_on) return; Rect img_, nv_[8]; menu_geo(L, img_, nv_); if (nv_[0].has(ix, iy)) { o.type = 8; o.idx = 0; g_own[si] = o; g_nav_dn = 0; g_dirty = true; return; } o.type = 7; o.idx = 0; g_own[si] = o; menu_touch(SDL_FINGERDOWN, t.pid, ix, iy, img_); return; }   /* v076p: 메뉴 직접 터치 */
         for (int i = 0; i < NSTRIP && !o.type; i++) if (L.strip[i].has(ix, iy)) { o.type = 2; o.idx = i; }
         if (!o.type && L.collapsed) { if (L.tabK.has(ix, iy)) { o.type = 3; o.idx = 0; } else if (L.tabP.has(ix, iy)) { o.type = 3; o.idx = 1; } }
-        if (!o.type && (!L.collapsed || g_tab == 0) && !kbov::g_padmode) for (int i = 0; i < kbt::g_nkeys && i < 160; i++) if (keyrect(L, i).has(ix, iy)) { o.type = 1; o.idx = i; break; }
+        if (!o.type && L.big) for (int j = 0; j < L.nbig; j++) if (L.bigk[j].has(ix, iy)) { o.type = 1; o.idx = L.bigi[j]; break; }   /* v076za B1: 큰 키 */
+        if (!o.type && (!L.collapsed || g_tab == 0) && kbov::g_padmode == 0) for (int i = 0; i < kbt::g_nkeys && i < 160; i++) if (keyrect(L, i).has(ix, iy)) { o.type = 1; o.idx = i; break; }
         if (!o.type && (!L.collapsed || g_tab == 1)) {
             if (L.pad.has(ix, iy)) o.type = 4; else if (L.bL.has(ix, iy)) o.type = 5; else if (L.bR.has(ix, iy)) o.type = 6;
         }
