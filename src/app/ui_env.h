@@ -367,13 +367,28 @@ static bool gh_path_gone(const std::string & u8, bool isdir) {
     return isdir ? !aw::dir_exists(u8) : !plat::exists(u8);
 #endif
 }
-/* v076za A-2: 경로가 놓인 저장소 루트(안드 /storage/<볼륨> 은 두 단계, 그 밖의 / 경로는 첫 단계, 윈도는 드라이브)가 지금 붙어 있는지. 안 붙은(SD 뺌) 상태는 「원본 없음」으로 숨기지 않는다 */
+#if !defined(_WIN32)
+#include <dirent.h>
+#endif
+/* v076zb A-2: 경로가 놓인 저장소 볼륨(안드 /storage/<볼륨>, emulated 는 /storage/emulated/0, 그 밖의 / 경로는 첫 단계, 윈도는 드라이브)이 지금 붙어 있는지.
+ * 폴더가 있는 것만으로는 부족 — 안드는 실제로 열어 안에 뭔가 보이는지까지 본다(SD 를 뺀 뒤 빈 폴더가 남는 기기 대비). 안 붙은 상태는 「원본 없음」으로 숨기지 않는다 */
 static bool gh_root_mounted(const std::string & p) {
     std::string r;
     if (p.size() > 1 && p[1] == ':') r = p.substr(0, 3);
-    else if (!p.empty() && p[0] == '/') { size_t q = p.find('/', 1); if (q != std::string::npos && p.compare(0, 9, "/storage/") == 0) q = p.find('/', 9); r = (q == std::string::npos) ? p : p.substr(0, q); }
+    else if (!p.empty() && p[0] == '/') {
+        size_t q = p.find('/', 1);
+        if (q != std::string::npos && p.compare(0, 9, "/storage/") == 0) { q = p.find('/', 9); if (q != std::string::npos && p.compare(0, q, "/storage/emulated") == 0) q = p.find('/', q + 1); }
+        r = (q == std::string::npos) ? p : p.substr(0, q);
+    }
     else return false;
-    return !gh_path_gone(r, true);
+    if (gh_path_gone(r, true)) return false;
+#if !defined(_WIN32)
+    DIR * dd_ = opendir(r.c_str()); if (!dd_) return false;
+    bool any_ = false; while (struct dirent * de_ = readdir(dd_)) { if (strcmp(de_->d_name, ".") != 0 && strcmp(de_->d_name, "..") != 0) { any_ = true; break; } }
+    closedir(dd_); return any_;
+#else
+    return true;
+#endif
 }
 static bool gh_tidy_hidden(const std::string & dir) {   /* kx-clean: 목록 정리에서 뺀 작품(user.ini [game] tidy_hidden=1) - 목록에서만 숨긴다 */
     prof::Ini u; return prof::ini_load(dir + "/user.ini", u) && u.count("game") && u["game"].count("tidy_hidden") && u["game"]["tidy_hidden"] == "1";
@@ -491,7 +506,7 @@ static void gh_ui_init_games(void) {
     std::stable_sort(es.begin(), es.end(), [](const E & a, const E & b) { return a.order < b.order; });
     for (auto & e : es) gApp.ui_.games.push_back(e.g);
     ulist::load_all(gApp.ui_.games, &gApp.vlabel);
-    if (hidden_gone_ > 0) { ui::UiGame hg; hg.id = ""; hg.title = std::string(phr_("원본 없는 작품 숨김:")) + " " + std::to_string(hidden_gone_); hg.disk[0] = phr_("선택하면 목록 정리에서 다시 찾기 / 빼기"); hg.nosrc = true; gApp.ui_.games.push_back(hg); gh_log("LIST 원본 없는 작품 %d개 숨김(저장소는 붙어 있음) + 개수 줄", hidden_gone_); }   /* v076za A-2 */
+    if (hidden_gone_ > 0) { ui::UiGame hg; hg.id = ""; { std::string t_ = phr_("숨겨짐 {N}개"); const size_t p_ = t_.find("{N}"); if (p_ != std::string::npos) t_.replace(p_, 3, std::to_string(hidden_gone_)); hg.title = t_; } hg.disk[0] = phr_("원본 없음"); hg.nosrc = true; gApp.ui_.games.push_back(hg); gh_log("LIST 원본 없는 작품 %d개 숨김(저장소는 붙어 있음) + 개수 줄", hidden_gone_); }   /* v076za A-2 */
     {   /* 빌드 3 (#547): 분류 집계 로그 + 업그레이드 뒤 첫 실행 한 번 안내(파일 이동 없음) */
         int nko = 0, njp = 0, nun = 0; for (auto & g_ : gApp.ui_.games) { if (!g_.variant_of.empty() || g_.id.empty()) continue; if (g_.lang == "ko") nko++; else if (g_.lang == "jp") njp++; else nun++; }
         gh_log("CLASS ko=%d jp=%d un=%d", nko, njp, nun);
