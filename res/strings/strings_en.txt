@@ -1607,3 +1607,8 @@ CPU 코어: 빠름은 동적 코어, 호환은 일반 코어. 바꾼 값은 앱�
 FPS 표시: 속도(FPS)를 화면 구석에 보입니다. 이 작품만 따로 정할 수도 있습니다.=FPS display: shows the speed (FPS) in a screen corner. Can be set per game.
 원본 없는 작품 숨김:=Hidden - source missing:
 선택하면 목록 정리에서 다시 찾기 / 빼기=Select to relocate / remove in Tidy list
+배치·키+패드=Layout: Keys+Pad
+배치·큰 키=Layout: Big keys
+배치·패드=Layout: Pad
+배치·키보드=Layout: Keys
+숨겨짐 {N}개=Hidden: {N}

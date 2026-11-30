@@ -58,22 +58,28 @@ static void calc_layout(Lay & L, int W, int H, float d) {
     }
     if (kbov::g_padmode == 2) {   /* v076za 배치3 큰 키: 위 = 큰 키 격자(키 최소 48dp·열 최대 10·간격 g), 아래 = 트랙패드·L·R 그대로 */
         static const char * const bl[] = { "ESC", "RET", "SPACE", "SHIFT", "CTRL", "Z", "X", "C", "V", "A", "S", "D", "1", "2", "3", "4", "LT", "DN", "UP", "RT" };
+        const bool wasc = L.collapsed;   /* v076zb: 키보드 모드가 접힘(탭)이 아닐 때만 키보드 6줄 높이에 맞춘다 */
         L.collapsed = false; L.tabK = {}; L.tabP = {}; L.kb = Rect{}; L.big = true; L.nbig = 0;
         const int fw = W - 2 * L.m; const int kmin = (int)(48.0f * L.d);
         int cols = (fw + L.g) / (kmin + L.g); if (cols > 10) cols = 10; if (cols < 1) cols = 1;
         const int kw = (fw - (cols - 1) * L.g) / cols;
         int ids[24]; int n = 0; for (size_t j = 0; j < sizeof(bl) / sizeof(bl[0]) && n < 24; j++) { const int ix = kbov::find_label(bl[j]); if (ix >= 0) ids[n++] = ix; }
-        int rows = (n + cols - 1) / cols; const int availTop = H - L.m - top - padMin - L.g;
+        int rows = (n + cols - 1) / cols; const int availTop = wasc ? H - L.m - top - padMin - L.g : 6 * L.rh;
         int maxr = (availTop + L.g) / (kmin + L.g); if (maxr < 1) maxr = 1;
         if (rows > maxr) { rows = maxr; if (rows * cols < n) n = rows * cols; }
-        int kh = kw; const int hfit = (availTop - (rows - 1) * L.g) / (rows > 0 ? rows : 1); if (kh > hfit) kh = hfit; if (kh < 8) kh = 8;
+        int kh = wasc ? kw : 100000; const int hfit = (availTop - (rows - 1) * L.g) / (rows > 0 ? rows : 1); if (kh > hfit) kh = hfit; if (kh < 8) kh = 8;
         for (int j = 0; j < n; j++) { const int r = j / cols, cc = j % cols; L.bigk[j] = { L.m + cc * (kw + L.g), top + r * (kh + L.g), kw, kh }; L.bigi[j] = ids[j]; }
-        L.nbig = n; const int gb = top + rows * kh + (rows - 1) * L.g; const int py = gb + L.g; const int phh = H - L.m - py;
+        L.nbig = n; const int gb = wasc ? top + rows * kh + (rows - 1) * L.g : top + 6 * L.rh; const int py = gb + L.g; const int phh = H - L.m - py;
         int pw2 = (int)(0.679f * fw); if (pw2 > fw - 2 * (int)(24 * L.d)) pw2 = fw - 2 * (int)(24 * L.d);
         L.pad = { L.m, py, pw2, phh > 0 ? phh : 0 };
         const int rx2 = L.m + pw2 + L.g, rw2 = W - L.m - rx2, hh2 = ((phh > 0 ? phh : 0) - L.g) / 2; const int hq = hh2 < 0 ? 0 : hh2;
         L.bL = { rx2, py, rw2, hq }; L.bR = { rx2, py + hq + L.g, rw2, hq };
         if (kbov::g_padlayout) { L.pad = Rect{}; L.bL = { L.m, py, fw, hq }; L.bR = { L.m, py + hq + L.g, fw, hq }; }
+    }
+    if (kbov::g_padmode == 3) {   /* v076zb 배치 4번째 = 키보드만: 트랙패드·L·R 없이 키보드가 아래 전체 */
+        L.collapsed = false; L.tabK = {}; L.tabP = {}; L.big = false; L.nbig = 0;
+        const int avail3 = H - L.m - top; int r3 = (int)fminf((float)avail3 / 6.0f, 1.7f * u); if (r3 < 8) r3 = 8;
+        L.rh = r3; L.kb = { L.m, top, W - 2 * L.m, 6 * r3 }; L.pad = Rect{}; L.bL = Rect{}; L.bR = Rect{};
     }
 }
 static Rect keyrect(const Lay & L, int i) {
@@ -195,17 +201,18 @@ static void draw_panel(std::vector<uint32_t> & buf, const Lay & L) {
     if (g_menu_on) { draw_menu_panel(buf, L); return; }   /* v076m: 메뉴가 열려 있으면 아래 화면 = 메뉴 */
     g_inact = !gApp.boot_tick;
     buf.assign((size_t)L.W * L.H, C_BG); ov::Canvas c; c.p = buf.data(); c.w = L.W; c.h = L.H; c.shim = false; c.bgfill = false; fx_bg(buf, L);
-    for (int i = 0; i < NSTRIP; i++) button(c, L.strip[i], phr_(k_strip[i]), g_strip_dn == i, !k_wired[i]);
+    const char * nm8 = phr_(kbov::g_padmode == 2 ? "배치·큰 키" : kbov::g_padmode == 1 ? "배치·패드" : kbov::g_padmode == 3 ? "배치·키보드" : "배치·키+패드");   /* v076zb: 배치 버튼에 지금 상태 이름 */
+    for (int i = 0; i < NSTRIP; i++) button(c, L.strip[i], i == 8 ? nm8 : phr_(k_strip[i]), g_strip_dn == i, !k_wired[i]);
     if (L.collapsed) { button(c, L.tabK, phr_("\xED\x82\xA4\xEB\xB3\xB4\xEB\x93\x9C"), g_tab == 0, false); button(c, L.tabP, phr_("\xED\x8C\xA8\xEB\x93\x9C"), g_tab == 1, false); }
     if (L.big) for (int j = 0; j < L.nbig; j++) { const int ki = L.bigi[j]; bool dn = kbov::g_pressed[ki] || kbov::g_latch[ki]; button(c, L.bigk[j], kbt::g_keys[ki].label, dn, false); }   /* v076za B1 */
-    if ((!L.collapsed || g_tab == 0) && kbov::g_padmode == 0) {
+    if ((!L.collapsed || g_tab == 0) && (kbov::g_padmode == 0 || kbov::g_padmode == 3)) {
         for (int i = 0; i < kbt::g_nkeys && i < 160; i++) { Rect r = keyrect(L, i); bool dn = kbov::g_pressed[i] || kbov::g_latch[i]; button(c, r, kbt::g_keys[i].label, dn, false); }
     }
     if (!L.collapsed || g_tab == 1) {
         if (L.pad.w > 0) {   /* v076e: 트랙패드 없음이면 그리지 않음 */
         if (g_pad_dn) c.rect(L.pad.x, L.pad.y, L.pad.w, L.pad.h, 0x103030); frame(c, L.pad, g_inact ? C_DIM : C_BD);
         label(c, Rect{ L.pad.x + L.pad.w / 4, L.pad.y + L.pad.h / 3, L.pad.w / 2, L.pad.h / 3 }, phr_("\xED\x8A\xB8\xEB\x9E\x99\xED\x8C\xA8\xEB\x93\x9C"), C_DIM, g_pad_dn ? 0x103030 : C_BG); }
-        button(c, L.bL, "L", g_l_dn, false); button(c, L.bR, "R", g_r_dn, false);
+        if (L.bL.w > 0 && L.bR.w > 0) { button(c, L.bL, "L", g_l_dn, false); button(c, L.bR, "R", g_r_dn, false); }
     }
     for (auto & p : buf) p |= 0xFF000000u;
 }
@@ -310,7 +317,7 @@ static void on_touch(const Touch & t) {
         for (int i = 0; i < NSTRIP && !o.type; i++) if (L.strip[i].has(ix, iy)) { o.type = 2; o.idx = i; }
         if (!o.type && L.collapsed) { if (L.tabK.has(ix, iy)) { o.type = 3; o.idx = 0; } else if (L.tabP.has(ix, iy)) { o.type = 3; o.idx = 1; } }
         if (!o.type && L.big) for (int j = 0; j < L.nbig; j++) if (L.bigk[j].has(ix, iy)) { o.type = 1; o.idx = L.bigi[j]; break; }   /* v076za B1: 큰 키 */
-        if (!o.type && (!L.collapsed || g_tab == 0) && kbov::g_padmode == 0) for (int i = 0; i < kbt::g_nkeys && i < 160; i++) if (keyrect(L, i).has(ix, iy)) { o.type = 1; o.idx = i; break; }
+        if (!o.type && (!L.collapsed || g_tab == 0) && (kbov::g_padmode == 0 || kbov::g_padmode == 3)) for (int i = 0; i < kbt::g_nkeys && i < 160; i++) if (keyrect(L, i).has(ix, iy)) { o.type = 1; o.idx = i; break; }
         if (!o.type && (!L.collapsed || g_tab == 1)) {
             if (L.pad.has(ix, iy)) o.type = 4; else if (L.bL.has(ix, iy)) o.type = 5; else if (L.bR.has(ix, iy)) o.type = 6;
         }
