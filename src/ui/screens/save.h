@@ -3,7 +3,7 @@
 inline void Ui::d_save(Canvas & c) {
     if (pb_on(c, in_game)) {   /* v076zg: 아래 화면 공통 큰 칸 틀 — 슬롯 5칸(비어 있음은 칸 안 둘째 줄) */
         const UiGame * gp_ = game(); std::vector<PBRow> r;
-        for (int i = 0; i < 5; i++) { const SlotInfo * s_ = gp_ ? &gp_->slot[i] : NULL; const bool u = s_ && s_->used; PBRow w; w.a = phr_("슬롯 ") + slot_lbl(i); w.b = (sv_arm == i && save_mode) ? std::string(phr_("sv_over")) : (u ? s_->stamp : std::string(phr_("(비어 있음)"))); w.dim = !u; w.hit = i; r.push_back(w); }
+        for (int i = 0; i < 5; i++) { const SlotInfo * s_ = gp_ ? &gp_->slot[i] : NULL; const bool u = s_ && s_->used; PBRow w; w.a = phr_("슬롯 ") + slot_lbl(i); w.b = (sv_arm == i && save_mode) ? std::string(phr_("sv_over")) : (u ? s_->stamp : std::string(phr_("(비어 있음)"))); w.dim = false;   /* v076zh: 이름은 항상 밝게, 빈 칸은 둘째 줄 문구로만 구별 */ w.hit = i; r.push_back(w); }
         std::vector<std::string> hd; hd.push_back(save_mode ? phr_("sv_title_save") : phr_("세이브 관리"));
         pb_draw(*this, c, r, slotsel, hd, std::vector<std::string>()); return;
     }
