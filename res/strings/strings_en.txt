@@ -1646,3 +1646,6 @@ ts_disk=Disk
 pb_nodisk=No disk to swap
 pb_drive=drive
 시작 화면·언어·CPU 속도·배속·앱 아이콘·글꼴·진단=Start screen, language, CPU speed, fast-forward, app icon, font, diagnostics
+boot_fmt=Boot drive %s
+pt_save=Save
+pt_load=Load

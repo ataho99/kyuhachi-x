@@ -57,12 +57,12 @@ inline void Ui::d_screen(Canvas & c) {   /* t48c (#624·#625): 필터 1줄 + 효
     char exb_[96]; snprintf(exb_, sizeof exb_, "%s %d%s", T("예외"), exn_, T("작품: 이 줄 값을 따로 씀"));
     /* #1478 B1·B2: 미리보기 상자 제거 → 주황 안내 상자를 두 줄로 접어 고정 표시(흐르는 한 줄 대신). 아래에 한 줄 상태·저장함 */
     { const std::string dtx = rs == 18 ? dkey(T("배속 표시: 배속 중임을 화면에 알려 줍니다. (배속 방식·배율은 시스템에서 정합니다.)")) : rs == 19 ? dkey(T("FPS 표시: 속도(FPS)를 화면 구석에 보입니다. 이 작품만 따로 정할 수도 있습니다.")) : rs == 20 ? dkey(T("뒤로가기 위치: 화면 한 귀퉁이에 뒤로가기 표시를 둘 곳을 정합니다.")) : rs == 17 ? dkey(T("세로 이동: 16:10 에서 게임 화면을 위(-)·아래(+)로 PC-98 도트 단위로 옮깁니다(±40). ○ = 0 으로 되돌림. 넘치는 부분은 잘리고 빈 곳은 검정입니다. 이 작품만 따로 정할 수도 있습니다.")) : rs == 16 ? dkey(T("화면 위치: 비율이 16:10 일 때 게임 화면을 화면 위·가운데·아래 중 어디에 붙일지 정합니다. 남는 검은 띠는 반대쪽으로 모이고, 오버레이 버튼은 4:3 기준 자리에 그대로 있습니다.")) : rs < 8 ? dkey(phr_(dd[rs])) : rs == 15 ? dkey(phr_("set_d4")) : rs == 14 ? dkey(phr_("desc_bg")) : rs == 13 ? dkey(phr_("desc_phos")) : rs == 12 ? dkey(phr_("desc_preset")) : rs == 11 ? dkey(phr_("desc_indiv_reset")) : rs == 9 ? dkey(phr_("desc_fullscr")) : wd;
-      std::vector<std::string> dl = wrap_words(dtx, 560); if (dl.size() > 3) dl.resize(3);
+      std::vector<std::string> dl = wrap_words(ind ? std::string(phr_("indiv_pre")) + "  ·  " + dtx : dtx, 560); if (dl.size() > 3) dl.resize(3);   /* v076zi #4078-3⑤: 설정 하위와 같은 「● 개별  ·  설명」 꼴 */
       const int dh = dl.size() > 2 ? 72 : 52; desc(c, 252, dh, dl);
       const int ny = 252 + dh + 8;
       if (save_note_pend) { save_note = std::string(T("저장함: ")) + row_name_now + (g_row_val.empty() ? std::string() : " = " + g_row_val) + (scope == 1 ? T(" (이 작품)") : T(" (전역)")); save_note_pend = 0; }
       if (!save_note.empty() && ts_ms < save_note_until) { c.rect(16, ny - 2, 608, 20, K); text(c, 24, ny, fit(save_note, 592), YL, K); }   /* t822: 잔상 지움 */
-      else text(c, 24, ny, fit(exn_ > 0 ? std::string(exb_) : rs == 0 && scope == 0 ? dkey(phr_("scr_allglobal_off")) : (ind ? std::string(phr_("indiv_has")) : std::string(T("값을 바꾸면 이 화면에도 바로 적용됩니다."))), 592), exn_ > 0 ? OR : WH, K); }
+      else text(c, 24, ny, fit(exn_ > 0 ? std::string(exb_) : rs == 0 && scope == 0 ? dkey(phr_("scr_allglobal_off")) : std::string(T("값을 바꾸면 이 화면에도 바로 적용됩니다.")), 592), exn_ > 0 ? OR : WH, K); }
     const bool ibk = own && (rs < 15 || (rs >= 16 && rs <= 19)) && (ovm[cur] & indiv_bit(S_SCREEN, rs));
     helpline(c, ibk ? phr_("indiv_help") : phr_("↑↓:선택, ←→:값, ○:결정, ×:취소(되돌림), △:출하 시 설정"));
 }

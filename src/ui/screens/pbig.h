@@ -4,7 +4,7 @@
  *  - pb_ob: 외곽선 ④ (오른쪽·아래 3px + 오른쪽 아래 둥근 모서리) 하나로 통일.
  *  - pb_draw: 큰 칸 목록(1열·여러 열) + 값 칸(◀ 값 ▶). 제목줄·Information·설명 상자·안내줄 없음, 위 130px 는 ← 자리(머리말 작은 글씨만).
  *  - Ui::d_cap_panel: 설정(S_CONF·S_SCREEN) 은 기존 그리기를 안 보이는 화면에 한 번 돌려 줄 이름·값을 받아 같은 틀로 다시 그린다. */
-struct PBRow { std::string a, b; bool dim = false, tri = false; uint32_t col = 0; int hit = 0; };
+struct PBRow { std::string a, b; bool dim = false, tri = false, br = false; uint32_t col = 0; int hit = 0; };   /* br: 둘째 줄 글씨도 밝게(저장 시각) */
 
 static int pb_text(Canvas & c, int X, int Y, const std::string & s, int n, uint32_t fg, uint32_t bg) {   /* 왼쪽 위 = 실제 픽셀 (X,Y), 도트 n 배 */
     const int ow = c.w, oh = c.h, on = c.n, oxx = c.ox, oyy = c.oy, c0 = c.clx0, c1 = c.cly0, c2 = c.clx1, c3 = c.cly1; const float k = c.k; c.unclip();
@@ -29,7 +29,7 @@ static std::string pb_fitn(const std::string & s, int & n, int maxw) {   /* 칸 
 static void pb_draw(Ui & U, Canvas & c, const std::vector<PBRow> & rows, int sel, const std::vector<std::string> & head, const std::vector<std::string> & foot, int ncol = 1, bool touch = true) {
     g_pause_full = true;
     const int PHr = c.PH() > 200 ? c.PH() : 400, RX = c.ox, RW = (int)(640.0f * c.k), mg = 8, gp = 10, RY = 130, cw0 = RW - 2 * mg;
-    for (size_t i = 0; i < head.size() && i < 2; i++) { int n = 2; const std::string s = pb_fitn(head[i], n, RW - 150 - mg); pb_text(c, RX + 130, 22 + (int)i * 44, s, n, i == 0 ? CY : YL, NOBG); }
+    for (size_t i = 0; i < head.size() && i < 2; i++) { int n = 3; const std::string s = pb_fitn(head[i], n, RW - 150 - mg); pb_text(c, RX + 130, 22 + (int)i * 56, s, n, i == 0 ? CY : YL, NOBG); }
     std::vector<std::string> fl; int footH = 0;
     if (!foot.empty()) { for (size_t i = 0; i < foot.size(); i++) { const std::vector<std::string> w = Ui::wrap_words(foot[i], (cw0 - 24) / 2); for (size_t j = 0; j < w.size(); j++) fl.push_back(w[j]); } if (fl.size() > 6) fl.resize(6); footH = (int)fl.size() * 36 + 20; }
     const int R = (int)rows.size(); if (R <= 0) return;
@@ -65,7 +65,7 @@ static void pb_draw(Ui & U, Canvas & c, const std::vector<PBRow> & rows, int sel
         } else if (!w.b.empty()) {   /* 이름 + 작은 둘째 줄 */
             int nm = rh >= 120 ? 3 : (rh >= 84 ? 2 : 1), ns = nm == 3 ? 2 : 1; const std::string a = pb_fitn(w.a, nm, maxw), b = pb_fitn(w.b, ns, maxw);
             const int th = 16 * nm + 8 + 16 * ns, ty0 = cy - th / 2;
-            pb_text(c, cx - tw(a) * nm / 2, ty0, a, nm, fg, bg); pb_text(c, cx - tw(b) * ns / 2, ty0 + 16 * nm + 8, b, ns, on ? K : GY, bg);
+            pb_text(c, cx - tw(a) * nm / 2, ty0, a, nm, fg, bg); pb_text(c, cx - tw(b) * ns / 2, ty0 + 16 * nm + 8, b, ns, on ? K : (w.br ? WH : GY), bg);
         } else {
             int nm = rh >= 120 ? 3 : (rh >= 84 ? 2 : 1); const std::string a = pb_fitn(w.a, nm, maxw);
             pb_text(c, cx - tw(a) * nm / 2, cy - 8 * nm, a, nm, fg, bg);
@@ -83,7 +83,7 @@ inline void Ui::d_cap_panel(Canvas & c, bool isconf) {   /* 설정 목록·값�
     std::vector<PBRow> r;
     for (size_t q = 0; q < cap.names.size(); q++) {
         PBRow w; w.a = cap.names[q]; w.hit = (int)q; const int y = cap.ys[q]; const std::map<int, std::string> * mm[2] = { &cap.val, &cap.tv };
-        for (int m = 0; m < 2 && !w.tri; m++) for (std::map<int, std::string>::const_iterator it = mm[m]->begin(); it != mm[m]->end(); ++it) if (std::abs(it->first - y) <= 3) { w.b = it->second; w.tri = true; break; }
+        for (int m = 0; m < 2 && !w.tri; m++) for (std::map<int, std::string>::const_iterator it = mm[m]->begin(); it != mm[m]->end(); ++it) if (std::abs(it->first - y) <= 3) { w.b = it->second; if (w.b.size() > 4 && w.b.compare(0, 2, "< ") == 0 && w.b.compare(w.b.size() - 2, 2, " >") == 0) w.b = w.b.substr(2, w.b.size() - 4);   /* v076zi #4096-3: 칸 틀이 이미 ◀ ▶ 를 그린다 — 「< 값 >」 겹괄호 제거 */ w.tri = true; break; }
         r.push_back(w);
     }
     std::vector<std::string> head; if (!cap.title.empty()) head.push_back(cap.title);

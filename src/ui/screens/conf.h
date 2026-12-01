@@ -5,7 +5,7 @@ inline void Ui::d_conf(Canvas & c) {
     const std::string pgt = conf_grp == 1 ? std::string(T("소리")) : conf_grp == 2 ? std::string(phr_("조작")) : conf_grp == 3 ? std::string(T("시스템")) : conf_grp == 4 ? std::string(phr_("컨트롤러")) : conf_grp == 5 ? std::string(T("터치")) : conf_grp == 6 ? std::string(T("화면 위 버튼")) : conf_grp == 7 ? std::string(T("성능")) : conf_grp == 8 ? std::string(phr_("글꼴 설정")) : conf_grp == 9 ? std::string(T("배속")) : conf_grp == 10 ? std::string(phr_("표시")) : conf_grp == 11 ? std::string(phr_("마우스")) : std::string(phr_("소리/패드/배속 설정"));   /* #1478: 페이지 이름 */
     if (!tmini) titlebar(c, pgt.c_str());
     Settings & s = eff();
-    if (!tmini) rbox(c, 16, 24, 288, 296, WH, conf_grp >= 2 ? pgt.c_str() : phr_("동작 환경 설정"));
+    if (!tmini) rbox(c, 16, 24, 288, 296, WH, conf_grp >= 1 ? pgt.c_str() : phr_("동작 환경 설정"));
     const std::vector<int> ri = rowids(S_CONF);
     const bool own = scope == 1 && cur >= 0 && cur < MAXG; const bool ind = own && ovm[cur] != 0u;
     static const unsigned long long rb[70] = { 0u, 1u << 7, 1u << 8, 0u, (1u << 9) | (31u << 17), 1u << 10, 1u << 11, 1u << 14, 1u << 12, 1u << 13, 1u << 15, 0u, 0u, 0u, 0u, 0u, 1u << 23, 1u << 24, 1u << 25, 1u << 26, 1u << 27, 1u << 28, 1ull << 32, 1ull << 33, 1ull << 34, 1ull << 35, 0u, 0u, 1u << 31, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 1u << 29, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 1ull << 36, 1ull << 37, 1ull << 38, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 1u << 17, 1u << 18, 1u << 21, 1u << 19, 1u << 20, 0u, 0u, 0u }; /* t831: 36 = 음성·PCM(vo) */ /* t869: 49~61 = 0 · 62 sk_l 63 sk_r 64 sk_sp 65 dz_l 66 dz_r */ /*E1R: 23-25 reserved, 26 mclick global */ /* E3R: 27 fontdir */ /* t733: 28 cpucore */
