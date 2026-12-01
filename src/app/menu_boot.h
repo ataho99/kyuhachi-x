@@ -395,25 +395,33 @@ static void khd_pump(void); static bool khd_panel_on(void); static void khd_menu
 static void gh_menu_run(void) {
 
     if (gApp.headless || !gApp.use_gl) return;
+    const uint64_t mt0c_ = SDL_GetPerformanceCounter(); auto now_ = [&]() -> double { return (double)(SDL_GetPerformanceCounter() - mt0c_) * 1000.0 / (double)SDL_GetPerformanceFrequency(); }; double mprev_ = 0.0;   /* v076zl: 진단 계측(로그만) */
     tlay::release_all(); tlay::g_show = 0; tlay::g_edit = 0; tlay::g_pick = 0;   /* t862c2: 메뉴가 열려 있는 동안 터치 키를 숨긴다 */
+    gh_log("MENU-T a tlay %.2f", now_());
     static unsigned mo_open_n = 0; const unsigned mo_pre0 = SDL_GetTicks();   /* t831 D: 메뉴 열기 앞단 계측(첫 열기 vs 이후) */
     kc::presave = gh_autosave;   /* kx-cheat: auto slot is saved before a cheat write */
     kbov::release_all(); gApp.ui_.kb_vis = kbov::g_vis ? 1 : 0; gApp.ui_.kb_btn = kbov::g_btn_on ? 1 : 0; gApp.ui_.kb_sh = gApp.kbshader ? 1 : 0; gApp.menu_open = true; gh_boost_update();
+    gh_log("MENU-T b kbov+boost %.2f", now_());
     static uint32_t snap[640 * 400], buf[640 * 400], dimb[640 * 400]; ov::Canvas sc = { snap, 640, 400 }, c = { buf, 640, 400 };
     sc.rect(0, 0, 640, 400, ov::K); if (!gApp.fb.empty()) ov::blit_scaled(sc, gApp.fb.data(), gApp.fbw, gApp.fbh, 0, 0, 640, 400); msq::dim_of(dimb, snap);
+    gh_log("MENU-T c snapshot+dim %.2f", now_());
     ui::Ui & U = gApp.ui_; U.in_game = true; U.cur = gApp.cur_game; U.scr = ui::S_GAME; U.sel = 0; kh_lk_fill(U.ln_name, U.ln_pct);
     if (gApp.tset_req) { gApp.tset_req = false; U.tmini = true; U.conf_grp = 2; U.scope = 0; U.scope_lock = 1; U.enter_conf_cfg(); U.go(ui::S_CONF, 0); U.sel = 0; } else U.tmini = false;   /* t862e: TK 길게 누름 → 터치 설정 작은 창 */
     if (gApp.menu_goto) { const int mg_ = gApp.menu_goto; gApp.menu_goto = 0; if (mg_ == 1) U.open_cheat(); else if (mg_ == 2) { U.swapdrv = 0; U.go(ui::S_SWAP, 0); } }   /* v076k */
+    gh_log("MENU-T d ui-setup %.2f", now_());
     gh_refresh_game_slots(gApp.cur_game); U.slotsel = U.games[gApp.cur_game].lastslot >= 0 ? U.games[gApp.cur_game].lastslot : 0;
     bool done = false; bool sendk = false; int sendarg = 0; g_rep_k = ui::UK_NONE;
+    gh_log("MENU-T e slots %.2f", now_());
     gh_diag_enter(1);
+    gh_log("MENU-T f diag_enter %.2f", now_());
     gh_log(T("MENU-OPEN pre #%u setup=%ums (슬롯·스냅샷·그리기 전)"), ++mo_open_n, SDL_GetTicks() - mo_pre0);
     const unsigned mo_t0 = SDL_GetTicks(); unsigned mo_fr = 0;   /* t797: 메뉴 열기 계측 */
     while (!done && !gApp.quit) {
-        const unsigned mo_f0 = SDL_GetTicks();
+        const unsigned mo_f0 = SDL_GetTicks(); const double f0_ = now_();
         gh_inj_poll_menu();   /* t49a: 하니스 inject 를 일시정지 메뉴에서도 */
         khd_pump();   /* v076m: 아래 화면 터치(조작 버튼)도 메뉴 루프에서 처리 */
         gh_pad_rep();   /* v0.6.8: 패드 누르고 있기 반복 */
+        const double f1_ = now_();
         SDL_Event e;
         while (SDL_PollEvent(&e)) {
             if (gh_evpre(e, 1)) continue;
@@ -452,11 +460,15 @@ static void gh_menu_run(void) {
             default: break; }
             if (done) break;
         }
+        const double f2_ = now_();
         gh_wm_poll();
+        const double f3_ = now_();
         const bool snapscr = (U.scr == ui::S_CONF && U.tmini) || U.scr == ui::S_GAME || U.scr == ui::S_KEYS || U.scr == ui::S_QUIT || U.scr == ui::S_SWAP || U.scr == ui::S_SWAPI;
         gh_stem_step(); U.fs_now = gh_fs_now(); U.ts_ms = (int)SDL_GetTicks();
         { static uint32_t zb_[640 * 400]; static bool zi_ = false; if (!zi_) { ov::Canvas zc_ = { zb_, 640, 400 }; zc_.rect(0, 0, 640, 400, ov::K); zi_ = true; } const bool kp_ = khd_panel_on(); if (gh_menu_sq()) msq::compose(U, buf, kp_ ? zb_ : dimb, kp_ ? false : snapscr); else { if (kp_) memcpy(buf, zb_, sizeof buf); else if (snapscr) memcpy(buf, snap, sizeof buf); U.draw(c); } } { std::string bw = gh_builtin_warn(); if (!bw.empty()) ov::osd_draw(c, bw, false, 336); } if (gApp.osd_until && SDL_GetTicks() < gApp.osd_until) ov::osd_draw(c, gApp.osd, true);
+        const double f4_ = now_();
         if (khd_panel_on()) { static uint32_t tb_[640 * 400]; memcpy(tb_, snap, sizeof tb_);   /* v076q: 듀얼스크린 정지 시 위 화면 dim 안 함 */ ov::Canvas tc_ = { tb_, 640, 400 }; ov::osd_draw(tc_, std::string(phr_("정지")), false, 176); gh_publish(tb_, 640, 400); khd_menu_crop(0, 0, 640, 400);   /* v076q: 화면마다 크기가 달라지지 않게 항상 전체 640x400 */ khd_menu_frame(buf); khd_menu_render_xf(U, gh_builtin_warn(), (gApp.osd_until && SDL_GetTicks() < gApp.osd_until) ? gApp.osd : std::string()); } else gh_publish(buf, 640, 400);   /* v076w */   /* v076m: 아래 화면이 있으면 메뉴는 아래, 위는 정지 표시 */
+        if (mo_fr < 30u) { const double f5_ = now_(); gh_log("MENU-T f%u at=%.1f gap=%.1f pump=%.2f ev=%.2f wm=%.2f draw=%.2f pub=%.2f tot=%.2f", mo_fr, f0_, f0_ - mprev_, f1_ - f0_, f2_ - f1_, f3_ - f2_, f4_ - f3_, f5_ - f4_, f5_ - f0_); mprev_ = f5_; }
         if (mo_fr < 12u) { gh_log("MENU-OPEN frame %u +%ums work=%ums scr=%d", mo_fr, SDL_GetTicks() - mo_t0, SDL_GetTicks() - mo_f0, (int)U.scr); } mo_fr++; if (mo_fr > 12u) SDL_Delay(16);   /* v076zi: 처음 12프레임은 쉬지 않고 바로 그린다(zh 는 3프레임) */
     }
     if (U.dirty) { ui::settings_save(U, gApp.cfgpath); U.dirty = false; }
