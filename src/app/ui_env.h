@@ -498,7 +498,7 @@ static void gh_ui_init_games(void) {
           { std::string mo = kvs("more"); if (!mo.empty()) { e.g.more = mo; size_t k; while ((k = mo.find(" | ")) != std::string::npos) mo.replace(k, 3, " / "); e.g.disknote += phr_("  함께 있는 이미지: ") + mo; } } }
         std::vector<std::string> ls; for (int i = 0; i < 4; i++) { std::string l = lbl(p, i); if (!l.empty()) ls.push_back(l); }
         if (ls.size() > 0) e.g.disk[0] = ls[0]; if (ls.size() > 1) e.g.disk[1] = ls[1];
-        e.g.boot_note = p.install_required ? std::string(phr_("하드 설치 전용 (설치 단계 필요)")) : std::string(phr_("부팅  ")) + p.bootletter + phr_(" 드라이브");
+        e.g.boot_note = p.install_required ? std::string(phr_("하드 설치 전용 (설치 단계 필요)")) : [&]() { std::string f_ = phr_("boot_fmt"); const size_t q_ = f_.find("%s"); if (q_ != std::string::npos) f_.replace(q_, 2, std::string(1, p.bootletter)); return f_; }();   /* v076zi #4097: 조각 합성(끝 공백 키)이 en/ja 에서 한국어로 남던 것 → 포맷 키 한 개 */
         if (p.install_required && ls.empty()) e.g.disk[0] = phr_("부팅 가능한 디스크 없음");
         if (e.g.gone_hide) { hidden_gone_++; continue; }   /* v076za A-2: 저장소는 붙어 있는데 원본이 없는 작품은 목록에서 숨기고 끝에 개수 줄 */
         es.push_back(e);

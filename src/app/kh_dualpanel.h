@@ -18,10 +18,10 @@ namespace kd {
 typedef void * Ptr;
 struct Rect { int x = 0, y = 0, w = 0, h = 0; bool has(int px, int py) const { return px >= x && px < x + w && py >= y && py < y + h; } };
 struct Touch { int act; int pid; float x, y; int vw, vh; };
-enum { NSTRIP = 9 };
-static const char * const k_strip[NSTRIP] = { "\xEB\xA9\x94\xEB\x89\xB4", "ts_save", "ts_load", "\xEC\x86\x8D\xEB\x8F\x84", "\xEB\x94\x94\xEC\x8A\xA4\xED\x81\xAC", "\xEB\xB3\xBC\xEB\xA5\xA8\xE2\x96\xB2", "\xEB\xB3\xBC\xEB\xA5\xA8\xE2\x96\xBC", "\xEC\xB9\x98\xED\x8A\xB8", "\xEB\xB0\xB0\xEC\xB9\x98" };
+enum { NSTRIP = 6 };
+static const char * const k_strip[NSTRIP] = { "\xEB\xA9\x94\xEB\x89\xB4", "ts_save", "ts_load", "\xEC\x86\x8D\xEB\x8F\x84", "\xEB\x94\x94\xEC\x8A\xA4\xED\x81\xAC", "\xEB\xB0\xB0\xEC\xB9\x98" };
 /* 메뉴 저장 불러오기 속도 디스크 볼륨▲ 볼륨▼ 치트 배치 -- v076k: 전부 연결(디스크·치트 = 메뉴를 그 화면으로 열기, 볼륨 = BGM·효과음·음성 함께 ±1, 배치 = 키보드 있음/없음) */
-static const bool k_wired[NSTRIP] = { true, true, true, true, true, true, true, true, true };
+static const bool k_wired[NSTRIP] = { true, true, true, true, true, true };
 
 struct Lay {
     int W = 0, H = 0; float d = 2.625f; int m = 0, g = 0; bool collapsed = false;
@@ -29,7 +29,7 @@ struct Lay {
     bool big = false; int nbig = 0; Rect bigk[24]; int bigi[24] = {};   /* v076za B1: 큰 키 격자 */
     int ssc = 1;   /* v076zc: 윗줄 버튼 공통 글자 배율(모든 버튼 같은 크기) */
 };
-static const char * strip_name(int i) { return i == 8 ? "\xEB\xB0\xB0\xEC\xB9\x98" : i == 0 ? "ts_menu" : i == 4 ? "ts_disk" : k_strip[i]; }   /* v076ze #4059: ja 윗줄 4글자 라벨(メニュー·ディスク)이 배율을 깎던 것 — 윗줄 전용 짧은 이름 */   /* v076zc #4027-3: 배치 버튼 라벨 = 「배치」 하나(모드 이름 없음) */
+static const char * strip_name(int i) { return i == 5 ? "\xEB\xB0\xB0\xEC\xB9\x98" : i == 0 ? "ts_menu" : i == 4 ? "ts_disk" : k_strip[i]; }   /* v076ze #4059: ja 윗줄 4글자 라벨(メニュー·ディスク)이 배율을 깎던 것 — 윗줄 전용 짧은 이름 */   /* v076zc #4027-3: 배치 버튼 라벨 = 「배치」 하나(모드 이름 없음) */
 /* 비율 배치 규칙: 윗줄 7버튼 / 키보드(25.5u x 6줄, 폭 가득) / 아래에 트랙패드 + L·R. 아래 자리가 90dp 보다 작으면 [키보드|패드] 탭으로 접는다 */
 static void calc_layout(Lay & L, int W, int H, float d) {
     L.W = W; L.H = H; L.d = d > 0.5f ? d : 2.625f; L.big = false; L.nbig = 0;   /* v076zc #4027 A: 이전 계산의 큰 키가 패드 모드에 남던 버그(Lay 를 다시 쓰므로 매번 비움) */
@@ -346,10 +346,7 @@ static void strip_act(int i, bool down, unsigned dt) {
     if (down) return;
     if (i == 0) gh_ov_act(1); else if (i == 1) gh_ov_act(2); else if (i == 2) gh_ov_act(dt >= 500u ? 3 : 5); else if (i == 3) gh_ov_act(4);
     else if (i == 4) gh_ov_act(9);    /* v076k 디스크 = 메뉴를 디스크 교체 화면으로 */
-    else if (i == 5) gh_ov_act(10);   /* 볼륨 ▲ */
-    else if (i == 6) gh_ov_act(11);   /* 볼륨 ▼ */
-    else if (i == 7) gh_ov_act(8);    /* 치트 = 메뉴를 치트 화면으로 */
-    else if (i == 8) gh_ov_act(12);   /* 배치 전환 */
+    else if (i == 5) gh_ov_act(12);   /* 배치 전환 (v076zi: 윗줄 6칸 = 메뉴·세이브·로드·속도·디스크·배치) */
 }
 static void menu_touch(int ty, int pid, int px, int py, const Rect & img) {   /* v076p: 아래 화면 터치 → 메뉴 가상 좌표(640x400)로 바꿔 위 화면 메뉴 터치와 같은 처리기에 넘김 */
     if (img.w <= 0 || img.h <= 0) return;
