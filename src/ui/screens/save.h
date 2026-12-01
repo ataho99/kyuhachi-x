@@ -1,6 +1,12 @@
 #pragma once
 /* screens/save.h -- S8b: S_SAVE screen. Code moved unchanged from kh_ui.h / screen_table.h (members of struct Ui, defined out of line). */
 inline void Ui::d_save(Canvas & c) {
+    if (pb_on(c, in_game)) {   /* v076zg: 아래 화면 공통 큰 칸 틀 — 슬롯 5칸(비어 있음은 칸 안 둘째 줄) */
+        const UiGame * gp_ = game(); std::vector<PBRow> r;
+        for (int i = 0; i < 5; i++) { const SlotInfo * s_ = gp_ ? &gp_->slot[i] : NULL; const bool u = s_ && s_->used; PBRow w; w.a = phr_("슬롯 ") + slot_lbl(i); w.b = (sv_arm == i && save_mode) ? std::string(phr_("sv_over")) : (u ? s_->stamp : std::string(phr_("(비어 있음)"))); w.dim = !u; w.hit = i; r.push_back(w); }
+        std::vector<std::string> hd; hd.push_back(save_mode ? phr_("sv_title_save") : phr_("세이브 관리"));
+        pb_draw(*this, c, r, slotsel, hd, std::vector<std::string>()); return;
+    }
     titlebar(c, (in_game && save_mode) ? phr_("sv_title_save") : phr_("세이브 관리"));
     const UiGame * gm = game();
     rbox(c, 16, 24, 288, 296, WH, gm ? ttl_suf(*gm, phr_("슬롯"), 256).c_str() : phr_("슬롯"));

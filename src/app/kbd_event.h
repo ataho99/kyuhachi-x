@@ -66,7 +66,7 @@ static void gh_ov_act(int a) {
         adj_(U_.g); if (gi_ >= 0 && U_.ovm[gi_]) adj_(U_.t[gi_]);
         ui::settings_save(U_, gApp.cfgpath); const ui::Settings es_ = U_.effective(gi_); gh_apply_settings(es_, true);
         char b_[16]; snprintf(b_, sizeof b_, " %d/8", es_.bgm); gh_osd(std::string(phr_("볼륨")) + b_, 1200); gh_log("OVBTN volume %s -> bgm=%d se=%d vo=%d", a == 10 ? "up" : "down", es_.bgm, es_.se, es_.vo); }
-    else if (a == 12) { ui::Ui & U_ = gApp.ui_; U_.g.padmode = U_.g.padmode == 0 ? 2 : (U_.g.padmode == 2 ? 1 : (U_.g.padmode == 1 ? 3 : 0));   /* v076zb: 0 키보드+패드 → 2 큰 키+패드 → 1 패드만 → 3 키보드만 → 0 */ kbov::g_padmode = U_.g.padmode; kbov::g_dirty = true; ui::settings_save(U_, gApp.cfgpath); gh_log("OVBTN layout -> padmode=%d (settings.ini 저장)", U_.g.padmode); }   /* v076k 배치 전환 */
+    else if (a == 12) { ui::Ui & U_ = gApp.ui_; U_.g.padmode = U_.g.padmode == 0 ? 2 : (U_.g.padmode == 2 ? 1 : 0);   /* v076zb: 0 키보드+패드 → 2 큰 키+패드 → 1 패드만 → 3 키보드만 → 0 */ kbov::g_padmode = U_.g.padmode; kbov::g_dirty = true; ui::settings_save(U_, gApp.cfgpath); gh_log("OVBTN layout -> padmode=%d (settings.ini 저장)", U_.g.padmode); }   /* v076k 배치 전환 */
 }
 static bool gh_ov_boostlit(void) { return gApp.boost_on; }
 static bool gh_ov_tbarlit(void) { return gApp.ui_.g.touchbar != 0; }   /* t860 */
@@ -456,7 +456,6 @@ static bool gh_game_event(const SDL_Event & e) {
         return false; }   /* 빌드 5a: 트리거(L2·R2)는 입력 층(kh_trigger)이 배정표대로 처리 */
     case SDL_KEYDOWN: case SDL_KEYUP: {
         bool d = e.type == SDL_KEYDOWN; SDL_Keycode k = e.key.keysym.sym;
-        if (d && (k == SDLK_AC_BACK || k == SDLK_F12 || k == SDLK_ESCAPE)) gh_log("MENULAT key sym=%d", (int)k);   /* v076ze #4057: 메뉴 열림 지연 측정 시작점 */
         if (d && !g_hwkey_seen && k >= 8 && k < 128) g_hwkey_seen = true;   /* v076c #3851 */
         if (kh_xb_event(e)) return true;
         if (e.key.repeat) return true;

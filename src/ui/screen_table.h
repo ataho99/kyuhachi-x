@@ -1,5 +1,6 @@
 #pragma once
 /* screen_table.h -- S8a: Ui::draw and Ui::key dispatch. The switch bodies are the original ones; home-flow screens call screens/*.h. */
+#include "ui/screens/pbig.h"   /* v076zg: 아래 화면 공통 틀 */
 #include "ui/screens/tags.h"   /* t822: 출하값·예외 N작품 도우미 */
 #include "ui/screens/infopane.h"
 #include "ui/screens/main.h"
@@ -79,7 +80,7 @@ inline ov::PanelXf Ui::draw_panel_xf(std::vector<uint32_t> & out, int pw, int ph
     return X;
 }
 inline void Ui::draw_body(Canvas & c) {
-    hits.clear(); ov::g_chit.clear();
+    g_pause_full = false; hits.clear(); ov::g_chit.clear();   /* v076zg: 틀 쓰는 화면이 다시 켠다 */
     jp_refresh();   /* t52h (#134) */
     c.bgfill = false;
     const bool pn_ = g_ui_panel_fn && g_ui_panel_fn();   /* v076o: 아래 화면에 메뉴가 있으면 배경 효과 상시 */

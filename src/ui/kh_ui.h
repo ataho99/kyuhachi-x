@@ -31,7 +31,6 @@ static bool kha_fontdir_pick(void);   /* E3R: 폴더 고르기 → fontdir 저�
 static void kha_fontdir_set(const std::string & d);   /* E3R: fontdir 저장 → 다시 찾기 */
 static void kha_font_rescan(void);   /* E3R: 글꼴 목록 다시 찾기 */
 #endif
-static void gh_log(const char * fmt, ...);   /* v076zf #4071: 진단 로그 전방선언(전역, 정의는 app/opts_log.h) */
 namespace ui {
 using namespace ov;
 
@@ -310,6 +309,7 @@ struct Ui {
     static int extra_row(int id) { const int * o = extra_main(); for (int i = 0; i < 6; i++) if (o[i] == id) return i; return 0; }
     std::vector<int> extra_ids() const { std::vector<int> v; if (extra_sub) { v.push_back(8); v.push_back(5); } else v.assign(extra_main(), extra_main() + 6); return v; }
     const std::string & font_now();
+    void d_cap_panel(Canvas & c, bool isconf);   /* v076zg */
     void d_set(Canvas & c); void k_set(UKey k, Act & a); void d_diag(Canvas & c); void k_diag(UKey k, Act & a); void d_lines(Canvas & c); void k_lines(UKey k, Act & a); std::vector<std::string> ln_name; std::vector<int> ln_pct;   /* t844: 줄 음량 */ void d_gkb(Canvas & c); void k_gkb(UKey k, Act & a);
     std::string sh_code, sh_ename, sh_msg; share::Decoded sh_dec; std::vector<std::string> sh_missing, sh_files; int sh_found = 0, sh_total = 0;
     void shr_open_make(int g, int menu_i); void shr_open_import(); void shr_preview(const std::string & code);
@@ -435,6 +435,7 @@ struct Ui {
 
     /* ---- 그리기 공통 */
     void titlebar(Canvas & c, const char * name) {
+        if (g_pbcap && g_pbcap->on && name && name[0]) g_pbcap->title = name;
         (void)name; text(c, 40, 0, KH_DISPNAME, WH, K); /*E1R*/   /* 맨 윗줄은 제품명만 (화면 이름은 창 제목에) */
         std::string b = build; int w = tw(b); text(c, 640 - w - 24, 0, b, WH, K);
     }
@@ -449,6 +450,7 @@ struct Ui {
         int e = ts_ms - since; if (e < 0) e = 0; int tc = e % cyc; if (tc < hold0) return 0; if (tc < hold0 + span) return (tc - hold0) / 25; return maxoff;
     }
     void items(Canvas & c, int x, int y, int w, const std::vector<std::string> & a, int sel, int pitch, const std::vector<bool> * dim = NULL, int base = 0) {
+        if (g_pbcap && g_pbcap->on && !g_pbcap->got && x < 100 && y >= 40) { g_pbcap->got = true; g_pbcap->isel = sel; for (size_t i_ = 0; i_ < a.size(); i_++) { g_pbcap->names.push_back(a[i_]); g_pbcap->ys.push_back(y + (int)i_ * pitch); } }   /* v076zg: 이름 받기 */
         for (size_t i = 0; i < a.size(); i++) {
             int yy = y + (int)i * pitch; bool d = dim && (*dim)[i]; int bh = gh_bar_h(pitch), by = yy - (bh - 16) / 2; { Hit ht = { x - 6, by, w, bh, (int)i + base, sel }; hits.push_back(ht); }
             if ((int)i + base == sel) c.rect(x - 6, by, w, bh, d ? GY : WH);

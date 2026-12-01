@@ -8,6 +8,7 @@
 #include <math.h>
 #include <string>
 #include <vector>
+#include <map>
 #if !defined(_WIN32)
 #include <iconv.h>
 #endif
@@ -204,8 +205,12 @@ static bool menu_cell(Canvas & c, int cx, int y, int col, int row, int w, uint32
     }
     return true;
 }
+/* v076zg: 설정 화면(S_CONF·S_SCREEN) 기존 그리기를 안 보이는 캔버스에 한 번 돌려 줄 이름·값을 받는 장치 */
+struct PBCap { bool on = false, got = false; std::vector<std::string> names; std::vector<int> ys; int isel = -1; std::map<int, std::string> val, tv; std::string title; };
+static PBCap * g_pbcap = NULL;
 /* 텍스트 그리기. 반각 8px, 전각 16px. 폭 반환. bg=NOBG 면 투명. */
 static int text(Canvas & c, int x, int y, const char * s, uint32_t fg, uint32_t bg = NOBG) {
+    if (g_pbcap && g_pbcap->on && x >= 338 && x <= 352 && s[0]) g_pbcap->tv[y] = s;
     int cx = x; const char * s0_ = s; c.gorg = x; if (g_pos_on && fg == CY && x >= 256 && y < 300) { char b_[64]; snprintf(b_, sizeof b_, "L %d %d", x, y); g_pos.push_back(b_); }
     for (;;) {
         uint32_t cp = u8next(s); if (!cp) break;
@@ -264,6 +269,7 @@ static void fillbox(Canvas & c, int x, int y, int w, int h, uint32_t bg, uint32_
 /* ---- 막대: 왼쪽 라벨 · 트랙(눈금) · 마커 · 오른쪽 라벨. v = 0..1 */
 static std::string g_row_val;   /* 정리안 A안: 지금 고른 줄의 값 글자(「저장함: 이름=값」 한 줄용) - choices/barv 가 고른 줄을 그릴 때 적어 둔다 */
 static void barv(Canvas & c, int x, int y, int w, double v, const char * l, const char * r, uint32_t fg, bool sel) {
+    if (g_pbcap && g_pbcap->on) g_pbcap->val[y] = r;
     if (sel) { char vb_[24]; snprintf(vb_, sizeof vb_, "%d%%", (int)(v * 100.0 + 0.5)); g_row_val = vb_; }
     int lw = tw(l) + 8, rw = tw(r) + 8, tx = x + lw, tl = w - lw - rw;
     text(c, x, y, l, fg, K);
@@ -280,6 +286,7 @@ static std::vector<ChHit> g_chit;
 static int g_tap_half = 0; static long long g_tap_ms = 0;   /* kx-touch: 값 줄 탭 - 오른쪽 절반 +1 / 왼쪽 절반 -1 (○ 로 들어온 탭 한 번만, 0.4초 안에서만 유효) */
 static long long tap_now_ms() { return (long long)std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now().time_since_epoch()).count(); }
 static int choices(Canvas & c, int x, int y, const char * const * arr, int n, int cur, uint32_t fg, bool rowsel) {
+    if (g_pbcap && g_pbcap->on && cur >= 0 && cur < n) g_pbcap->val[y] = arr[cur];
     if (rowsel && cur >= 0 && cur < n) g_row_val = arr[cur];
     int tot_ = 0, sw_ = 0; for (int i = 0; i < n; i++) { tot_ += tw(arr[i]) + 16; sw_ += tw(arr[i]); } const bool tight_ = (x + tot_ - 8 > c.w - 8); const int pad_ = tight_ ? 4 : 8, gap_ = tight_ ? 2 : 8, hp_ = pad_ / 2; int cx = x;   /* t855: 큰 글꼴·영어에서 선택지가 화면 밖으로 나가면 여백을 줄인다 */
     const int room_ = (c.w - 8) - x - n * pad_ - (n - 1) * gap_ + hp_;   /* 그래도 모자라면(15 굵게 영어) 글자 폭에 비례해 …로 줄인다 */

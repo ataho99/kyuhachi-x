@@ -4,15 +4,9 @@ inline void Ui::d_quit(Canvas & c) {
     if (in_game && c.xf() && g_ui_panel_fn && g_ui_panel_fn()) {
         g_pause_full = true; const int PHr = c.PH() > 200 ? c.PH() : 400; const int RX = c.ox, RW = (int)(640.0f * c.k), mg = 8, gp = 10;
         const int c2 = (RW - 2 * mg - gp) / 2; const int bh = PHr * 14 / 100, by0 = PHr * 48 / 100;
-        auto put_ = [&](const std::string & s, int n, int cxr, int cyr, int maxw, uint32_t fg, uint32_t bg) {
-            int tw_ = tw(s); const int n0_ = n; while (n > 1 && tw_ * n > maxw) n--;
-            const int X = cxr - tw_ * n / 2, Y = cyr - 8 * n; const int old = c.n; c.n = n;
-            const int tx_ = (int)floorf((float)(X - c.ox) / c.k + 0.5f), ty_ = (int)floorf((float)(Y - c.oy) / c.k + 0.5f);
-            const int ret_ = text(c, tx_, ty_, s, fg, bg); c.n = old;
-            static int qc_ = 0; if (qc_ < 40) { qc_++; const unsigned char * u_ = (const unsigned char *)s.c_str();
-                gh_log("QDIAG confirm str=[%02X %02X %02X %02X] len=%d tw=%d n=%d(n0=%d) maxw=%d cx=%d cy=%d X=%d Y=%d tx=%d ty=%d ret=%d fg=%06X bg=%08X | c.w=%d c.h=%d ox=%d oy=%d k=%.4f cn=%d pw=%d shim=%d clx1=%d PH=%d xf=%d", u_[0], s.size() > 1 ? u_[1] : 0, s.size() > 2 ? u_[2] : 0, s.size() > 3 ? u_[3] : 0, (int)s.size(), tw_, n, n0_, maxw, cxr, cyr, X, Y, tx_, ty_, ret_, (unsigned)fg, (unsigned)bg, c.w, c.h, c.ox, c.oy, c.k, c.n, (int)c.pw, (int)c.shim, (int)c.clx1, c.PH(), (int)c.xf()); } };
-        auto ob_ = [&](int X0, int Y0, int w, int h, uint32_t col) {
-            const int lw = 3, rd = 12; c.pfill(X0, Y0 + h - lw, X0 + w - rd, Y0 + h, col); c.pfill(X0 + w - lw, Y0, X0 + w, Y0 + h - rd, col); c.pfill(X0, Y0, X0 + w - rd, Y0 + lw, col); c.pfill(X0, Y0, X0 + lw, Y0 + h, col); };
+        auto put_ = [&](const std::string & s, int n, int cxr, int cyr, int maxw, uint32_t fg, uint32_t bg) {   /* v076zg: 실제 픽셀 좌표 글씨 */
+            std::string t = pb_fitn(s, n, maxw); pb_text(c, cxr - tw(t) * n / 2, cyr - 8 * n, t, n, fg, bg); };
+        auto ob_ = [&](int X0, int Y0, int w, int h, uint32_t col) { pb_ob(c, X0, Y0, w, h, col); };   /* 외곽선 ④ */
         put_(phr_("게임을 끝낼까요?"), 3, RX + RW / 2, PHr * 37 / 100, RW - 2 * mg, WH, NOBG);
         hits.clear(); ov::g_chit.clear();
         for (int b = 0; b < 2; b++) {
