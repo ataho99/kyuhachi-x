@@ -1,6 +1,5 @@
 #pragma once
 /* screens/quit.h -- S8a: S_QUIT screen. v076ze #4052·#4062: 아래 화면 전용 확인창(#4029 시안) = 「게임을 끝낼까요?」 + 취소/끝내기(빨강) 2버튼, 안내줄 없음. 위 화면 조작판이 없을 땐 기존 3선택. */
-static void gh_log(const char * fmt, ...);   /* v076zf #4071 진단 */
 inline void Ui::d_quit(Canvas & c) {
     if (in_game && c.xf() && g_ui_panel_fn && g_ui_panel_fn()) {
         g_pause_full = true; const int PHr = c.PH() > 200 ? c.PH() : 400; const int RX = c.ox, RW = (int)(640.0f * c.k), mg = 8, gp = 10;

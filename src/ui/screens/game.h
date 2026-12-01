@@ -1,6 +1,5 @@
 #pragma once
 /* screens/game.h -- pause menu (build 5b-1: 8 lines; settings hub, keyboard submenu, 8-slot save / load screen). */
-static void gh_log(const char * fmt, ...);   /* v076zf #4071: 진단 로그(정의는 app/opts_log.h, 같은 번역단위) */
 inline void Ui::d_game(Canvas & c) {
     /* the host lays the game picture underneath (draw does not clear it) */
     const int exr = stage_next_label.empty() ? 0 : 22;
