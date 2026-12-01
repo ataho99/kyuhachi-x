@@ -279,7 +279,9 @@ static Lay g_lay; static bool g_err_once = false;
 namespace kd {
 static void hook(void) {
 
-    std::unique_lock<std::mutex> lk(g_mx, std::try_to_lock); if (!lk.owns_lock()) return;
+    const uint64_t hk0_ = SDL_GetPerformanceCounter(); auto kms_ = [](uint64_t a_) { return (double)(SDL_GetPerformanceCounter() - a_) * 1000.0 / (double)SDL_GetPerformanceFrequency(); }; double dm_ = 0, tm_ = 0;   /* v076zm 진단 */
+    std::unique_lock<std::mutex> lk(g_mx, std::try_to_lock); if (!lk.owns_lock()) { static int nb_ = 0; if (gApp.menu_open && nb_ < 300) { nb_++; gh_log("KD hook skip (g_mx busy)"); } return; }
+    struct HG_ { uint64_t t0; ~HG_() { const double ms = (double)(SDL_GetPerformanceCounter() - t0) * 1000.0 / (double)SDL_GetPerformanceFrequency(); static int n = 0; if (ms > 4.0 && n < 600) { n++; gh_log("KD hook hold %.1fms", ms); } } } hg_ = { hk0_ };
     if (!g_nw || !E.ok) return;
     void * dpy = E.GetCurrentDisplay(), * ctx = E.GetCurrentContext(), * sd = E.GetCurrentSurface(0x3059 /*EGL_DRAW*/), * sr = E.GetCurrentSurface(0x305A /*EGL_READ*/);
     if (!dpy || !ctx || !sd || !sr) return;   /* 현재 면을 못 얻으면 건드리지 않는다 */
@@ -299,11 +301,11 @@ static void hook(void) {
     if (!g_dirty && now - g_last_post < 1000u) return;
     if (!E.MakeCurrent(dpy, g_surf, g_surf, ctx)) { if (!g_err_once) { g_err_once = true; gh_log("KD eglMakeCurrent(아래) fail err=0x%x", E.GetError()); } return; }
     E.SwapInterval(dpy, 0);
-    if (g_dirty || g_buf.size() != (size_t)g_sw * g_sh) { calc_layout(g_lay, g_sw, g_sh, g_dens); draw_panel(g_buf, g_lay); g_dirty = false; if (g_tex) { g_tw = 0; } }
+    if (g_dirty || g_buf.size() != (size_t)g_sw * g_sh) { { const uint64_t d0_ = SDL_GetPerformanceCounter(); calc_layout(g_lay, g_sw, g_sh, g_dens); draw_panel(g_buf, g_lay); dm_ = kms_(d0_); } g_dirty = false; if (g_tex) { g_tw = 0; } }
     if (g_tex == 0) { glGenTextures(1, &g_tex); glBindTexture(GL_TEXTURE_2D, g_tex); glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE); glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE); g_tw = g_th = 0; }
     glBindTexture(GL_TEXTURE_2D, g_tex);
     glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_NEAREST); glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_NEAREST);
-    glTexImage2D(GL_TEXTURE_2D, 0, GH_INTFMT, g_sw, g_sh, 0, GH_PIXFMT, GL_UNSIGNED_BYTE, gh_up(g_buf, (size_t)g_sw * g_sh, g_up)); g_tw = g_sw; g_th = g_sh;
+    { const uint64_t t0_ = SDL_GetPerformanceCounter(); glTexImage2D(GL_TEXTURE_2D, 0, GH_INTFMT, g_sw, g_sh, 0, GH_PIXFMT, GL_UNSIGNED_BYTE, gh_up(g_buf, (size_t)g_sw * g_sh, g_up)); tm_ = kms_(t0_); } g_tw = g_sw; g_th = g_sh;
     glViewport(0, 0, g_sw, g_sh); glDisable(GL_BLEND);
     if (gApp.prog_ov.ok) {
         F.UseProgram(gApp.prog_ov.p); if (gApp.prog_ov.uTex >= 0) F.Uniform1i(gApp.prog_ov.uTex, 0);
@@ -311,7 +313,7 @@ static void hook(void) {
         F.VertexAttribPointer(0, 2, GL_FLOAT, 0, 16, (const void *)0); F.VertexAttribPointer(1, 2, GL_FLOAT, 0, 16, (const void *)8);
         glDrawArrays(GL_TRIANGLE_STRIP, 0, 4);
     }
-    E.SwapBuffers(dpy, g_surf); g_last_post = now; { static bool lm_ = false; if (g_menu_on && !lm_) gh_log("MENULAT swap menu"); lm_ = g_menu_on; }
+    { const uint64_t s0_ = SDL_GetPerformanceCounter(); E.SwapBuffers(dpy, g_surf); const double sm_ = kms_(s0_); static int ln_ = 0; if ((gApp.menu_open || sm_ > 4.0) && ln_ < 3000) { ln_++; gh_log("KD lower-swap draw=%.1f tex=%.1f swap=%.1f since_hook=%.1f", dm_, tm_, sm_, kms_(hk0_)); } } g_last_post = now; { static bool lm_ = false; if (g_menu_on && !lm_) gh_log("MENULAT swap menu"); lm_ = g_menu_on; }
     E.MakeCurrent(dpy, sd, sr, ctx);   /* 위 화면 면으로 복귀 */
     glBindTexture(GL_TEXTURE_2D, gApp.tex_gl);
 }
@@ -411,7 +413,7 @@ static void nav_repeat(void) {   /* v076m: ← ↑ ↓ → 누르고 있으면 �
 static void khd_pump(void) {
     std::vector<kd::Touch> q; { std::lock_guard<std::mutex> lk(kd::g_mx); q.swap(kd::g_q); } kd::nav_repeat();
     static int logn = 0;
-    for (auto & t : q) { if (logn < 60) { logn++; gh_log("KD touch act=%d pid=%d x=%d y=%d view=%dx%d", t.act, t.pid, (int)t.x, (int)t.y, t.vw, t.vh); } kd::on_touch(t); }
+    for (auto & t : q) { if (logn < 400) { logn++; gh_log("KD touch act=%d pid=%d x=%d y=%d view=%dx%d", t.act, t.pid, (int)t.x, (int)t.y, t.vw, t.vh); } kd::on_touch(t); }
     /* 눌림 표시(키 반전)용 레이아웃을 gl 스레드와 공유: 마지막 계산본 */
 }
 #else
