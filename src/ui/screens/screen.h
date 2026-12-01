@@ -1,6 +1,7 @@
 #pragma once
 /* screens/screen.h -- S8b: S_SCREEN screen. Code moved unchanged from kh_ui.h / screen_table.h (members of struct Ui, defined out of line). */
 inline void Ui::d_screen(Canvas & c) {   /* t48c (#624·#625): 필터 1줄 + 효과 4줄 + 곡면. #587: 범위 둘(전역/이 작품) · 이 작품에서는 전역 전용 줄을 숨기고 맨 아래 「개별 설정 초기화」 · 개별 값 줄 앞 ● */
+    if (pb_on(c, in_game) && !g_pbcap) { d_cap_panel(c, false); return; }   /* v076zg */
     if (phos_pg) { d_phos(c); return; }
     if (bgfx_pg) { d_bgfx(c); return; }   /* t662 (#635) */
     titlebar(c, T("화면"));

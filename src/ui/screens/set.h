@@ -2,6 +2,13 @@
 /* screens/set.h -- build 5b-1: settings hub (screen / sound / control / system) and the in-game keyboard submenu. */
 /* 메뉴 정리안 1안: 설정 = 전역 기본값 허브 (화면·소리·조작·시스템·셰이더 + 진단·조작 안내·정보). 「이 작품 설정」(범위 고정)에서는 앞 4줄만 */
 inline void Ui::d_set(Canvas & c) {
+    if (pb_on(c, in_game)) {   /* v076zg: 아래 화면 공통 큰 칸 틀 — 설명은 칸 안 작은 둘째 줄 */
+        const bool wk_ = scope_lock && scope == 1; std::vector<PBRow> r;
+        static const char * md_[] = { "set_d0", "set_d1", "set_d2" };
+        std::vector<std::string> m_ = { T("화면"), T("소리"), T("조작"), T("시스템") }; if (!wk_) { m_.push_back(T("조작 안내")); m_.push_back(T("정보·라이선스")); }
+        for (size_t i = 0; i < m_.size(); i++) { PBRow w; w.a = m_[i]; w.b = i == 3 ? std::string(T("시스템: 시작 화면·언어·CPU 속도·배속·앱 아이콘·글꼴·진단")) : i == 4 ? std::string(T("조작 방법 안내를 봅니다.")) : i == 5 ? std::string(T("버전·라이선스를 봅니다.")) : std::string(phr_(md_[i])); w.hit = (int)i; r.push_back(w); }
+        std::vector<std::string> hd; hd.push_back(wk_ ? T("이 작품 설정") : phr_("set_title")); pb_draw(*this, c, r, sel, hd, std::vector<std::string>()); return;
+    }
     titlebar(c, "");
     const bool wk = scope_lock && scope == 1;
     rbox(c, 16, 24, 288, 224, WH, wk ? T("이 작품 설정") : phr_("set_title"));
@@ -33,6 +40,13 @@ inline void Ui::k_set(UKey k, Act & a) {
     }
 }
 inline void Ui::d_gkb(Canvas & c) {
+    if (pb_on(c, in_game)) {   /* v076zg */
+        std::vector<PBRow> r; const std::string sp_ = "";
+        auto add_ = [&](const std::string & a, const std::string & b, int h) { PBRow w; w.a = a; w.b = b; w.hit = h; r.push_back(w); };
+        add_(phr_("gkb_keys"), "", 0); add_(phr_("gkb_kbd"), kb_vis ? phr_("gkb_on") : phr_("gkb_off"), 1); add_(phr_("gkb_btn"), kb_btn ? phr_("gkb_show") : phr_("gkb_hide"), 2);
+        add_(phr_("gkb_sh"), kb_sh ? phr_("gkb_apply") : phr_("gkb_no"), 3); add_(phr_("gkb_shot"), "", 4); (void)sp_;
+        std::vector<std::string> hd; hd.push_back(phr_("pg_kb")); pb_draw(*this, c, r, sel, hd, std::vector<std::string>()); return;
+    }
     titlebar(c, "");
     rbox(c, 16, 24, 368, 224, WH, phr_("pg_kb"));
     const std::string sp = "  ";

@@ -8,6 +8,38 @@ inline void Ui::ch_lines_of(const std::string & io) { ch_lines.clear(); std::str
     if (io[i] == '\n') { ch_lines.push_back(t); t.clear(); } else t += io[i]; } if (!t.empty()) ch_lines.push_back(t); }
 inline void Ui::open_cheat() { std::string io; ch_lvl = 0; ch_msg.clear(); ch_n = ch_op(12, 0, 0, io); go(S_CHEAT, 0); }
 inline void Ui::d_cheat(Canvas & c) {
+    if (pb_on(c, in_game)) {   /* v076zg: 아래 화면 공통 큰 칸 틀 (설명은 아래에 줄바꿈 — 3번째 줄 잘림 해소) */
+        std::string io; std::vector<PBRow> r; std::vector<std::string> hd, ft; int nc = 1; bool tc = true;
+        auto add_ = [&](const std::string & a, int h) { PBRow w; w.a = a; w.hit = h; r.push_back(w); };
+        hd.push_back(phr_("ch_title"));
+        if (ch_lvl == 0) {
+            hd.push_back(ch_n < 0 ? std::string(phr_("ch_nosearch")) : std::string(phr_("ch_count")) + " " + std::to_string(ch_n) + (ch_n >= 50000 ? std::string(" ") + phr_("ch_trunc") : std::string()));
+            const int nf = ch_op(11, 0, 0, io);
+            add_(std::string(phr_("ch_value")) + " " + (ch_val.empty() ? std::string("-") : ch_val), 0); add_(ch_n < 0 ? std::string(phr_("ch_find")) : std::string(phr_("ch_refind")), 1);
+            add_(phr_("ch_list"), 2); add_(phr_("ch_reset"), 3); add_(phr_("ch_saved"), 4); add_(std::string(phr_("ch_unfreeze")) + " (" + std::to_string(nf) + ")", 5);
+            ft.push_back(phr_("ch_how1")); ft.push_back(phr_("ch_how2")); ft.push_back(phr_("ch_how3"));
+            if (!ch_msg.empty()) ft.push_back(ch_msg);
+            pb_draw(*this, c, r, ch_sel, hd, ft, 1, tc); return;
+        } else if (ch_lvl == 1) {
+            static const char * lb[12] = { "1", "2", "3", "4", "5", "6", "7", "8", "9", "<", "0", "OK" };
+            hd.push_back(std::string(phr_(ch_tgt == 0 ? "ch_pad_find" : "ch_pad_write"))); hd.push_back(ch_buf + "_");
+            for (int i = 0; i < 12; i++) add_(lb[i], i); nc = 3; tc = false;
+            pb_draw(*this, c, r, ch_pad, hd, ft, nc, tc); return;
+        } else if (ch_lvl == 2) {
+            hd.push_back(std::string(phr_("ch_count")) + " " + std::to_string(ch_n) + (ch_n > 8 ? std::string("  ") + phr_("ch_many") : std::string()));
+            if (ch_lines.empty()) { PBRow w; w.a = phr_("ch_none"); w.dim = true; w.hit = -1; r.push_back(w); } else for (size_t i = 0; i < ch_lines.size(); i++) add_(ch_lines[i], (int)i);
+            pb_draw(*this, c, r, ch_pick, hd, ft); return;
+        } else if (ch_lvl == 3) {
+            if (ch_lines.empty()) { PBRow w; w.a = phr_("ch_saved_empty"); w.dim = true; w.hit = -1; r.push_back(w); } else for (size_t i = 0; i < ch_lines.size(); i++) add_(ch_lines[i], (int)i);
+            if (!ch_msg.empty()) ft.push_back(ch_msg);
+            pb_draw(*this, c, r, ch_pick, hd, ft); return;
+        } else {
+            hd.push_back(std::string(phr_("ch_target")) + " " + (ch_pick < (int)ch_lines.size() ? ch_lines[ch_pick] : std::string()) + "   -> " + ch_wval);
+            add_(phr_("ch_act_write"), 0); add_(phr_("ch_act_freeze"), 1); add_(phr_("ch_act_savef"), 2); add_(phr_("ch_act_savew"), 3); add_(phr_("ch_act_val"), 4); add_(phr_("ch_act_back"), 5);
+            if (!ch_msg.empty()) ft.push_back(ch_msg);
+            pb_draw(*this, c, r, ch_sel, hd, ft, 1); return;
+        }
+    }
     c.rect(0, 0, c.w, c.h, K); titlebar(c, "");
     rbox(c, 48, 20, 544, 344, WH, phr_("ch_title"));
     std::string io;

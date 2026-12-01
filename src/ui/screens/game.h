@@ -9,19 +9,9 @@ inline void Ui::d_game(Canvas & c) {
         const bool sn_ = save_note_until > ts_ms && !save_note.empty();
         g_pause_full = true; const int PHr = c.PH() > 200 ? c.PH() : 400; const int RX = c.ox, RY = 130, RW = (int)(640.0f * c.k), RH = PHr - 130, mg = 8, gp = 10;   /* v076zd #4033 6b: 위 130px 는 ← 자리, 그 아래 패널 끝까지 줄 높이 균등 */
         const int R = 1 + 4 + (nx_ ? 1 : 0) + 1; const int rh = (RH - 2 * mg - (R - 1) * gp) / R; const int c2 = (RW - 2 * mg - gp) / 2, c1 = RW - 2 * mg;
-        auto px_ = [&](int X, int Y, uint32_t col) { c.pfill(X, Y, X + 1, Y + 1, col); };
-        auto ob_ = [&](int X0, int Y0, int w, int h, uint32_t col) {   /* 외곽선 ④: 오른쪽·아래 3px + 오른쪽 아래 반지름 12 */
-            const int lw = 3, rd = 12; c.pfill(X0, Y0 + h - lw, X0 + w - rd, Y0 + h, col); c.pfill(X0 + w - lw, Y0, X0 + w, Y0 + h - rd, col);
-            const int cx = X0 + w - rd, cy = Y0 + h - rd, ro2 = rd * rd, ri = rd - lw, ri2 = ri * ri;
-            for (int j = 0; j < rd; j++) for (int i = 0; i < rd; i++) { const int d2 = i * i + j * j; if (d2 < ro2 && d2 >= ri2) px_(cx + i, cy + j, col); } };
-        int dbgq_ = 0; static int dbgq_cnt_ = 0;
-        auto put_ = [&](const std::string & s, int n, int cxr, int cyr, int maxw, uint32_t fg, uint32_t bg) {   /* 글씨 배율 n(도트 n 배)로 칸 가운데에. 칸에 안 들어가면 n 을 줄인다 */
-            int tw_ = tw(s); const int n0_ = n; while (n > 1 && tw_ * n > maxw) n--;
-            const int X = cxr - tw_ * n / 2, Y = cyr - 8 * n; const int old = c.n; c.n = n;
-            const int tx_ = (int)floorf((float)(X - c.ox) / c.k + 0.5f), ty_ = (int)floorf((float)(Y - c.oy) / c.k + 0.5f);
-            const int ret_ = text(c, tx_, ty_, s, fg, bg); c.n = old;
-            if (dbgq_ && dbgq_cnt_ < 90) { dbgq_cnt_++; const unsigned char * u_ = (const unsigned char *)s.c_str();
-                gh_log("QDIAG pause idx=%d str=[%02X %02X %02X %02X] len=%d tw=%d n=%d(n0=%d) maxw=%d cx=%d cy=%d X=%d Y=%d tx=%d ty=%d ret=%d fg=%06X bg=%08X | c.w=%d c.h=%d ox=%d oy=%d k=%.4f cn=%d pw=%d shim=%d clx1=%d PH=%d xf=%d", dbgq_ - 1, u_[0], s.size() > 1 ? u_[1] : 0, s.size() > 2 ? u_[2] : 0, s.size() > 3 ? u_[3] : 0, (int)s.size(), tw_, n, n0_, maxw, cxr, cyr, X, Y, tx_, ty_, ret_, (unsigned)fg, (unsigned)bg, c.w, c.h, c.ox, c.oy, c.k, c.n, (int)c.pw, (int)c.shim, (int)c.clx1, c.PH(), (int)c.xf()); } };
+        auto ob_ = [&](int X0, int Y0, int w, int h, uint32_t col) { pb_ob(c, X0, Y0, w, h, col); };   /* v076zg: 외곽선 ④ 공통 */
+        auto put_ = [&](const std::string & s, int n, int cxr, int cyr, int maxw, uint32_t fg, uint32_t bg) {   /* 칸 가운데 글씨 — 실제 픽셀 좌표(pb_text) */
+            std::string t = pb_fitn(s, n, maxw); pb_text(c, cxr - tw(t) * n / 2, cyr - 8 * n, t, n, fg, bg); };
         int r_ = 0; int ci_ = 0;
         auto cell_ = [&](int idx, int col, int ncol) {
             const int cw = ncol == 1 ? c1 : c2; const int X0 = RX + mg + (ncol == 1 ? 0 : col * (c2 + gp)), Y0 = RY + mg + r_ * (rh + gp);
@@ -31,8 +21,7 @@ inline void Ui::d_game(Canvas & c) {
             ob_(X0, Y0, cw, rh, on ? (qt_ ? WH : K) : linec_);
             const std::string main_ = (idx == 5 && sn_) ? save_note : a[idx];
             if (idx == 5 && !sn_) { put_(a[idx], 3, X0 + cw / 2, Y0 + rh / 2 - 14, cw - 24, on ? K : CY, on ? WH : K); put_(T("모든 작품의 기본값이 됩니다"), 2, X0 + cw / 2, Y0 + rh / 2 + 30, cw - 24, on ? K : CY, on ? WH : K); }
-            else { dbgq_ = (idx == 0 || idx == 8 || idx == 9) ? idx + 1 : 0; if (dbgq_ && dbgq_cnt_ < 90) gh_log("QDIAG pause cell idx=%d X0=%d Y0=%d cw=%d rh=%d RW=%d RH=%d PHr=%d on=%d sel=%d helpdev=%d", idx, X0, Y0, cw, rh, RW, RH, PHr, (int)on, sel, (int)g_helpdev);
-                put_(main_, 3, X0 + cw / 2, Y0 + rh / 2, cw - 24, on ? (qt_ ? WH : K) : txtc_, on ? fillc_ : (qt_ ? NOBG : K)); dbgq_ = 0; }
+            else put_(main_, 3, X0 + cw / 2, Y0 + rh / 2, cw - 24, on ? (qt_ ? WH : K) : txtc_, on ? fillc_ : (qt_ ? NOBG : K));
             Hit ht = { (int)floorf((float)(X0 - RX) / c.k), (int)floorf((float)Y0 * 400.0f / (float)PHr), (int)ceilf((float)cw / c.k), (int)ceilf((float)rh * 400.0f / (float)PHr), idx, sel }; hits.push_back(ht); (void)ci_; };
         cell_(0, 0, 1); r_++;
         for (int i = 1; i <= 8; i += 2) { cell_(i, 0, 2); cell_(i + 1, 1, 2); r_++; }
