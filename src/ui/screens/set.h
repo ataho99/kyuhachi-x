@@ -6,7 +6,7 @@ inline void Ui::d_set(Canvas & c) {
         const bool wk_ = scope_lock && scope == 1; std::vector<PBRow> r;
         static const char * md_[] = { "set_d0", "set_d1", "set_d2" };
         std::vector<std::string> m_ = { T("화면"), T("소리"), T("조작"), T("시스템") }; if (!wk_) { m_.push_back(T("조작 안내")); m_.push_back(T("정보·라이선스")); }
-        for (size_t i = 0; i < m_.size(); i++) { PBRow w; w.a = m_[i]; w.b = i == 3 ? std::string(T("시스템: 시작 화면·언어·CPU 속도·배속·앱 아이콘·글꼴·진단")) : i == 4 ? std::string(T("조작 방법 안내를 봅니다.")) : i == 5 ? std::string(T("버전·라이선스를 봅니다.")) : std::string(phr_(md_[i])); w.hit = (int)i; r.push_back(w); }
+        for (size_t i = 0; i < m_.size(); i++) { PBRow w; w.a = m_[i]; w.b = i == 3 ? std::string(T("시작 화면·언어·CPU 속도·배속·앱 아이콘·글꼴·진단")) : i == 4 ? std::string(T("조작 방법 안내를 봅니다.")) : i == 5 ? std::string(T("버전·라이선스를 봅니다.")) : std::string(phr_(md_[i])); w.hit = (int)i; r.push_back(w); }
         std::vector<std::string> hd; hd.push_back(wk_ ? T("이 작품 설정") : phr_("set_title")); pb_draw(*this, c, r, sel, hd, std::vector<std::string>()); return;
     }
     titlebar(c, "");
