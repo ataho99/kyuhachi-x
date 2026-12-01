@@ -9,6 +9,7 @@
 #define KH_VER_DISP "v" KH_VER_BASE   /* E1R: tag-free menu display */
 #define KH_DISPNAME KH_PRODUCT " v" KH_VER_BASE " - " KH_SUBTITLE   /* E1R */
 #endif
+static void gh_log(const char * fmt, ...);   /* v076zf #4071: 진단 로그 전방선언(전역, 정의는 app/opts_log.h) */
 #include "ui/kh_draw.h"
 #include <stdlib.h>
 #include <algorithm>
