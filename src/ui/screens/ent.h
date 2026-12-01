@@ -24,7 +24,7 @@ inline void Ui::d_ent(Canvas & c) {
         text(c, 340, 168, dkey(phr_("{○}:언어 고르기")), CY, K);
     } else if (e && !e->pseudo) {
         int yy = 44; auto ln = [&](const char * lab, const std::string & val, uint32_t col2 = WH) { text(c, 340, yy, lab, CY, K); text(c, 340 + 76, yy, fit(val, 304 - 24 - 76 - 8), col2, K); yy += 20; };
-        ln(phr_("출처"), e->vgi >= 0 ? std::string(phr_("변형 폴더")) : e->tag);
+        ln(phr_("출처"), e->vgi >= 0 ? std::string(phr_("변형 폴더")) : tag_disp(e->tag));
         const char * dn[] = { "A", "B", "C", "D" }; const char * dk[] = { "disk_a", "disk_b", "disk_c", "disk_d" };
         for (int q = 0; q < 4; q++) { auto it = e->kv.find(dk[q]); if (it != e->kv.end() && it->second != "-" && !it->second.empty()) ln((std::string(phr_("디스크")) + dn[q]).c_str(), fit_tail(disk_label(it->second), 196)); }
         { auto it = e->kv.find("cd"); if (it != e->kv.end() && !it->second.empty() && it->second != "-") ln("CD", fit_tail(disk_label(it->second), 196)); }
