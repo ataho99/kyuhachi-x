@@ -1450,6 +1450,6 @@ ts_disk=디스크
 게임을 끝낼까요?=게임을 끝낼까요?
 pb_nodisk=바꿀 디스크 없음
 pb_drive=드라이브
-boot_fmt=부팅 %s 드라이브
+boot_fmt=부팅 {L} 드라이브
 pt_save=세이브
 pt_load=로드
