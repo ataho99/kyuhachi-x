@@ -31,6 +31,7 @@ static bool kha_fontdir_pick(void);   /* E3R: 폴더 고르기 → fontdir 저�
 static void kha_fontdir_set(const std::string & d);   /* E3R: fontdir 저장 → 다시 찾기 */
 static void kha_font_rescan(void);   /* E3R: 글꼴 목록 다시 찾기 */
 #endif
+static void gh_log(const char * fmt, ...);   /* v076zf #4071: 진단 로그 전방선언(전역, 정의는 app/opts_log.h) */
 namespace ui {
 using namespace ov;
 
