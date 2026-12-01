@@ -419,7 +419,7 @@ static void gh_menu_run(void) {
     while (!done && !gApp.quit) {
         const unsigned mo_f0 = SDL_GetTicks(); const double f0_ = now_();
         gh_inj_poll_menu();   /* t49a: 하니스 inject 를 일시정지 메뉴에서도 */
-        khd_pump();   /* v076m: 아래 화면 터치(조작 버튼)도 메뉴 루프에서 처리 */
+        const double fp0_ = now_(); khd_pump(); const double fp1_ = now_();   /* v076m */
         gh_pad_rep();   /* v0.6.8: 패드 누르고 있기 반복 */
         const double f1_ = now_();
         SDL_Event e;
@@ -467,12 +467,13 @@ static void gh_menu_run(void) {
         gh_stem_step(); U.fs_now = gh_fs_now(); U.ts_ms = (int)SDL_GetTicks();
         { static uint32_t zb_[640 * 400]; static bool zi_ = false; if (!zi_) { ov::Canvas zc_ = { zb_, 640, 400 }; zc_.rect(0, 0, 640, 400, ov::K); zi_ = true; } const bool kp_ = khd_panel_on(); if (gh_menu_sq()) msq::compose(U, buf, kp_ ? zb_ : dimb, kp_ ? false : snapscr); else { if (kp_) memcpy(buf, zb_, sizeof buf); else if (snapscr) memcpy(buf, snap, sizeof buf); U.draw(c); } } { std::string bw = gh_builtin_warn(); if (!bw.empty()) ov::osd_draw(c, bw, false, 336); } if (gApp.osd_until && SDL_GetTicks() < gApp.osd_until) ov::osd_draw(c, gApp.osd, true);
         const double f4_ = now_();
-        if (khd_panel_on()) { static uint32_t tb_[640 * 400]; memcpy(tb_, snap, sizeof tb_);   /* v076q: 듀얼스크린 정지 시 위 화면 dim 안 함 */ ov::Canvas tc_ = { tb_, 640, 400 }; ov::osd_draw(tc_, std::string(phr_("정지")), false, 176); gh_publish(tb_, 640, 400); khd_menu_crop(0, 0, 640, 400);   /* v076q: 화면마다 크기가 달라지지 않게 항상 전체 640x400 */ khd_menu_frame(buf); khd_menu_render_xf(U, gh_builtin_warn(), (gApp.osd_until && SDL_GetTicks() < gApp.osd_until) ? gApp.osd : std::string()); } else gh_publish(buf, 640, 400);   /* v076w */   /* v076m: 아래 화면이 있으면 메뉴는 아래, 위는 정지 표시 */
-        if (mo_fr < 30u) { const double f5_ = now_(); gh_log("MENU-T f%u at=%.1f gap=%.1f pump=%.2f ev=%.2f wm=%.2f draw=%.2f pub=%.2f tot=%.2f", mo_fr, f0_, f0_ - mprev_, f1_ - f0_, f2_ - f1_, f3_ - f2_, f4_ - f3_, f5_ - f4_, f5_ - f0_); mprev_ = f5_; }
+        double pp_ = 0, pc_ = 0, pf_ = 0, px_ = 0;
+        if (khd_panel_on()) { static uint32_t tb_[640 * 400]; memcpy(tb_, snap, sizeof tb_);   /* v076q: 듀얼스크린 정지 시 위 화면 dim 안 함 */ ov::Canvas tc_ = { tb_, 640, 400 }; ov::osd_draw(tc_, std::string(phr_("정지")), false, 176); { const double a_ = now_(); gh_publish(tb_, 640, 400); pp_ = now_() - a_; } { const double a_ = now_(); khd_menu_crop(0, 0, 640, 400); pc_ = now_() - a_; }   /* v076q: 화면마다 크기가 달라지지 않게 항상 전체 640x400 */ { const double a_ = now_(); khd_menu_frame(buf); pf_ = now_() - a_; } { const double a_ = now_(); khd_menu_render_xf(U, gh_builtin_warn(), (gApp.osd_until && SDL_GetTicks() < gApp.osd_until) ? gApp.osd : std::string()); px_ = now_() - a_; } } else { const double a_ = now_(); gh_publish(buf, 640, 400); pp_ = now_() - a_; }   /* v076w */   /* v076m: 아래 화면이 있으면 메뉴는 아래, 위는 정지 표시 */
+        if (mo_fr < 1500u) { const double f5_ = now_(); gh_log("MENU-T f%u at=%.1f gap=%.1f pump=%.2f ev=%.2f wm=%.2f draw=%.2f pub=%.2f kp=%.2f pp=%.2f pc=%.2f pf=%.2f px=%.2f tot=%.2f", mo_fr, f0_, f0_ - mprev_, f1_ - f0_, f2_ - f1_, f3_ - f2_, f4_ - f3_, f5_ - f4_, fp1_ - fp0_, pp_, pc_, pf_, px_, f5_ - f0_); mprev_ = f5_; }
         if (mo_fr < 12u) { gh_log("MENU-OPEN frame %u +%ums work=%ums scr=%d", mo_fr, SDL_GetTicks() - mo_t0, SDL_GetTicks() - mo_f0, (int)U.scr); } mo_fr++; if (mo_fr > 12u) SDL_Delay(16);   /* v076zi: 처음 12프레임은 쉬지 않고 바로 그린다(zh 는 3프레임) */
     }
     if (U.dirty) { ui::settings_save(U, gApp.cfgpath); U.dirty = false; }
-    khd_menu_end(); U.tmini = false; U.in_game = false; gApp.menu_open = false; gApp.bk_last = SDL_GetTicks();   /* t47a: 메뉴에 있던 시간은 자동 입력 시계에서 뺀다 */
+    { const double cl0_ = now_(); khd_menu_end(); gh_log("MENU-T close khd_menu_end %.2f at=%.1f", now_() - cl0_, now_()); } U.tmini = false; U.in_game = false; gApp.menu_open = false; gApp.bk_last = SDL_GetTicks();   /* t47a: 메뉴에 있던 시간은 자동 입력 시계에서 뺀다 */
     { int cg_ = gApp.cur_game; std::string o_; if (cg_ >= 0 && cg_ < (int)U.games.size()) for (auto & kv_ : U.games[cg_].ov) o_ += kv_.first + "=" + kv_.second + " "; gh_log("APPLYDIAG id=%s has_t=%d ov[%s] g.scan=%d glow=%d curve=%d", (cg_ >= 0 && cg_ < (int)U.games.size()) ? U.games[cg_].id.c_str() : "-", (int)(cg_ >= 0 && cg_ < (int)ui::Ui::MAXG && U.has_t[cg_]), o_.c_str(), U.g.scan, U.g.glow, U.g.curve); } gh_apply_settings(U.effective(gApp.cur_game), true); gh_boost_update(); kbov::wake();
     if (gApp.osd_until && !gApp.boost_on && SDL_GetTicks() < gApp.osd_until && gApp.osd.find("▶▶") == 0) gApp.osd_until = 0;
     if (sendk) gh_sendkey(sendarg);

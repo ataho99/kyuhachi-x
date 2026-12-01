@@ -454,7 +454,7 @@ static int SDLCALL gl_thread(void *) {
             gApp.shot_w = rwd; gApp.shot_h = rht;
             gApp.shot_req = 0;
         }
-        SDL_GL_SwapWindow(gApp.win); khd_gl_hook();
+        { static uint64_t pv_ = 0; static bool mo_ = false; static unsigned mc_ = 0; static int gn_ = 0; const double fq_ = (double)SDL_GetPerformanceFrequency(); const uint64_t s0_ = SDL_GetPerformanceCounter(); SDL_GL_SwapWindow(gApp.win); const uint64_t s1_ = SDL_GetPerformanceCounter(); khd_gl_hook(); const uint64_t s2_ = SDL_GetPerformanceCounter(); if (mo_ && !gApp.menu_open) mc_ = SDL_GetTicks(); mo_ = gApp.menu_open; if ((gApp.menu_open || (mc_ && SDL_GetTicks() - mc_ < 1000u)) && gn_ < 6000) { gn_++; gh_log("GL upper swap=%.1f hook=%.1f dt=%.1f new=%d", (double)(s1_ - s0_) * 1000.0 / fq_, (double)(s2_ - s1_) * 1000.0 / fq_, pv_ ? (double)(s0_ - pv_) * 1000.0 / fq_ : 0.0, gApp.pub_new ? 1 : 0); } pv_ = s0_; }   /* v076zm 진단 */
         if (!gApp.vsync) SDL_Delay(8);
     }
     SDL_GL_MakeCurrent(gApp.win, NULL);

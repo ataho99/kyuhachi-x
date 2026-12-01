@@ -95,6 +95,7 @@ static bool gh_evpre(SDL_Event & e, int tag) {
 static void gh_frame_hook(void) {
     if (!gApp.pon_tick || gApp.fb.empty()) return;
     { static unsigned lg_ = 0; const unsigned n_ = SDL_GetTicks(); if (lg_ && n_ - lg_ > 40u) gh_log("LOOP gap %ums", n_ - lg_); lg_ = n_; }   /* v076zl: 진단 */
+    { static bool mo2_ = false; static unsigned mc2_ = 0, pv2_ = 0; static int cn_ = 0; if (mo2_ && !gApp.menu_open) mc2_ = SDL_GetTicks(); mo2_ = gApp.menu_open; const unsigned t2_ = SDL_GetTicks(); if (mc2_ && t2_ - mc2_ < 1000u && cn_ < 3000) { cn_++; gh_log("LOOP post-close dt=%ums", t2_ - pv2_); } pv2_ = t2_; }   /* v076zm */
     pwr::tick();   /* B: seq step */
     { static bool pa_ = false; static unsigned ps_ = 0; const bool na_ = pwr::active();
       if (na_ != pa_) { if (na_) ps_ = SDL_GetTicks();
