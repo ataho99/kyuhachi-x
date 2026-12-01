@@ -456,6 +456,7 @@ static bool gh_game_event(const SDL_Event & e) {
         return false; }   /* 빌드 5a: 트리거(L2·R2)는 입력 층(kh_trigger)이 배정표대로 처리 */
     case SDL_KEYDOWN: case SDL_KEYUP: {
         bool d = e.type == SDL_KEYDOWN; SDL_Keycode k = e.key.keysym.sym;
+        if (d && (k == SDLK_AC_BACK || k == SDLK_F12 || k == SDLK_ESCAPE)) gh_log("MENULAT key sym=%d", (int)k);   /* v076ze #4057: 메뉴 열림 지연 측정 시작점 */
         if (d && !g_hwkey_seen && k >= 8 && k < 128) g_hwkey_seen = true;   /* v076c #3851 */
         if (kh_xb_event(e)) return true;
         if (e.key.repeat) return true;
