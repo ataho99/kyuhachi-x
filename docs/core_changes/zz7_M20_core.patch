@@ -1,0 +1,247 @@
+diff -u -r a/hardware/pc98_fm.cpp b/hardware/pc98_fm.cpp
+--- a/hardware/pc98_fm.cpp	2026-12-03 13:09:21.200604773 +0900
++++ b/hardware/pc98_fm.cpp	2026-12-03 13:09:21.200604773 +0900
+@@ -208,6 +208,11 @@
+ /* M7 CHRMS: 통로별 섞이기 직전 RMS — 읽기만(출력 불변). MixTemp 델타(=각 getpcm이 더한 값) 제곱합·개수 누적. 오디오 경로에서만 기록, 호스트 CHRMS 줄이 읽음. ch: 0=FM 1=SSG 2=리듬 3=ADPCM 4=PCM86 5=CD-DA(예약·PC-98 믹서 밖이라 0) */
+ double kh_chrms_sq[6] = {0.0, 0.0, 0.0, 0.0, 0.0, 0.0};
+ unsigned long long kh_chrms_n[6] = {0ULL, 0ULL, 0ULL, 0ULL, 0ULL, 0ULL};
++/* M20 (지시 #5041 묶음1): SSG 음성 스트림(kh_ssgv 믹스 출력) 1초 RMS 누적.
++   psggen_voicerender 가산 델타만 잰다. C++ 링키지 (M7 kh_chrms_sq 선례 — 앱이 extern double kh_chrms_ssgv_sq로 읽어
++   CHRMS 맨 뒤에 ssgv=%.2f ssgvpk=%d(peak는 kh_ch_peak_get(2)) 를 붙인다). */
++double kh_chrms_ssgv_sq = 0.0;
++unsigned long long kh_chrms_ssgv_n = 0ULL;
+ static void kh_chrms_begin(SINT32 *snap, const SINT32 *mix, unsigned n2) {
+     for (unsigned i = 0; i < n2; i++) snap[i] = mix[i];
+ }
+@@ -234,12 +239,57 @@
+ int kh_ch_hit(int ch) { return (ch >= 0 && ch < KH_CH_N) ? (int)((kh_ch_hitmask >> (unsigned)ch) & 1u) : 0; }
+ int kh_ch_gain_get(int ch) { return (ch >= 0 && ch < KH_CH_N) ? kh_ch_gain[ch] : 100; }
+ void kh_ch_gain_set(int ch, int v) { if (ch >= 0 && ch < KH_CH_N) kh_ch_gain[ch] = (v < 0 ? 0 : v > 100 ? 100 : v); }
+-void kh_ch_reset(void) { kh_ch_hitmask = 0; for (int i = 0; i < KH_CH_N; i++) kh_ch_peak[i] = 0; for (int i = 0; i < KH_RH_N; i++) kh_rh_cnt[i] = 0; psggen_voice_reset(); }
++void kh_ch_reset(void) { kh_ch_hitmask = 0; for (int i = 0; i < KH_CH_N; i++) kh_ch_peak[i] = 0; for (int i = 0; i < KH_RH_N; i++) kh_rh_cnt[i] = 0; psggen_voice_reset();
++#ifdef KH_ZZDIAG   /* M20: 음성 RMS·프로브 리셋 (V/G 카운터는 psggen_voice_reset이 지움) */
++    kh_chrms_ssgv_sq = 0.0; kh_chrms_ssgv_n = 0ULL;
++    for (int i = 0; i < 256; i++) { kh_adp_used[i] = 0u; kh_adp_cnt[i] = 0u; }
++#endif
++}
+ unsigned kh_frm_now(void) { return kh_rendered; }
+ void kh_ch_peak_note(int ch, int peak) { if (ch >= 0 && ch < KH_CH_N && peak > kh_ch_peak[ch]) kh_ch_peak[ch] = peak; }
+ int kh_ch_peak_get(int ch) { int p = (ch >= 0 && ch < KH_CH_N) ? kh_ch_peak[ch] : 0; if (ch >= 0 && ch < KH_CH_N) kh_ch_peak[ch] = 0; return p; }
+ void kh_reghit(int id) { if (id >= 0 && id < KH_RH_N) kh_rh_cnt[(unsigned)id]++; }
+ void kh_reghit_get(unsigned o[5]) { for (int i = 0; i < KH_RH_N; i++) { o[i] = kh_rh_cnt[i]; kh_rh_cnt[i] = 0; } }
++#ifdef KH_ZZDIAG
++/* M20 (지시 #5041 묶음3): ADPCM 레지스터 프로브. adpcm_setreg 호출부 5곳
++   (board86.c opnac_o18e, boardspb.c spb_o18e, boardpx.c spb_o18e/spb_o08e/p86_o28e)이
++   src 코드와 함께 기록. key=(src,reg,val), 256슬롯 오픈어드레싱. 호출 스레드(=I/O 스레드)에서만 기록,
++   읽기+리셋은 앱 1초 틱(같은 스레드). 오디오 출력 불변. */
++static unsigned kh_adp_used[256] = {0};
++static unsigned kh_adp_key[256] = {0};
++static unsigned kh_adp_cnt[256] = {0};
++void kh_adpreg_note(unsigned src, unsigned reg, unsigned val) {
++    unsigned key = ((src & 0xfu) << 16) | ((reg & 0xffu) << 8) | (val & 0xffu);
++    unsigned h = (key * 2654435761u) & 255u;
++    for (unsigned i = 0; i < 256u; i++) {
++        unsigned q = (h + i) & 255u;
++        if (!kh_adp_used[q]) { kh_adp_used[q] = 1u; kh_adp_key[q] = key; kh_adp_cnt[q] = 0u; }
++        if (kh_adp_key[q] == key) { kh_adp_cnt[q]++; return; }
++    }
++    /* 슬롯 고갈: 버림 (호출 빈도가 낮아 고갈 자체가 막힘 보고 대상) */
++}
++void kh_adpreg_dump(void) {
++    /* 상위 8개를 ADPREG src=<코드> reg=<hex> val=<hex> n=<수> 로 로그 (M20_report §(a) src 매핑표) */
++    unsigned idx[8]; unsigned n = 0;
++    for (unsigned s = 0; s < 256u; s++) {
++        unsigned c; unsigned j; unsigned m;
++        if (!kh_adp_used[s]) continue;
++        c = kh_adp_cnt[s]; j = n;
++        if (n < 8u) { idx[n++] = s; j = n - 1u; }
++        else { m = 0; for (unsigned k = 1; k < 8u; k++) if (kh_adp_cnt[idx[k]] < kh_adp_cnt[idx[m]]) m = k; if (c <= kh_adp_cnt[idx[m]]) continue; idx[m] = s; j = m; }
++        while (j > 0u && kh_adp_cnt[idx[j]] > kh_adp_cnt[idx[j - 1u]]) { unsigned t = idx[j]; idx[j] = idx[j - 1u]; idx[j - 1u] = t; j--; }
++    }
++    for (unsigned k = 0; k < n; k++) { unsigned key = kh_adp_key[idx[k]]; LOG(LOG_MISC,LOG_DEBUG)("ADPREG src=%u reg=%02x val=%02x n=%u", (key >> 16) & 0xfu, (key >> 8) & 0xffu, key & 0xffu, kh_adp_cnt[idx[k]]); }
++    if (!n) LOG(LOG_MISC,LOG_DEBUG)("ADPREG (none)");
++    for (unsigned s = 0; s < 256u; s++) { kh_adp_used[s] = 0u; kh_adp_cnt[s] = 0u; }
++}
++void kh_ssgcls_dump(void) {
++    /* M20 (묶음2): SSGCLS ch0=V/G ch1=V/G ch2=V/G 한 줄 로그 + 리셋. V/G 수치는 psggenc.c가 kh_ssgv_write 반환값으로 셈. */
++    unsigned vv[3] = {0, 0, 0}, gg[3] = {0, 0, 0};
++    kh_ssgv_ch_get(vv, gg);
++    LOG(LOG_MISC,LOG_DEBUG)("SSGCLS ch0=%u/%u ch1=%u/%u ch2=%u/%u", vv[0], gg[0], vv[1], gg[1], vv[2], gg[2]);
++}
++#endif
+ /* M15c: 통로 델타에 입구 게인 (delta * gain) / 100. 호출 전 end(원시 판정)가 먼저 끝난다. long long으로 오버플로 방지. */
+ static void kh_ch_gain_apply(int g, const SINT32 *snap, SINT32 *mix, unsigned n2) {
+     int gv = (g >= 0 && g < KH_CH_N) ? kh_ch_gain[g] : 100;
+@@ -280,7 +330,13 @@
+     kh_chrms_end(1, kh_snap, (const SINT32*)MixTemp, kh_n2);
+ #endif
+     kh_ch_gain_apply(1, kh_snap, (SINT32*)MixTemp, kh_n2);   /* M15c: SSG 음악 입구 게인 */
++#ifdef KH_ZZDIAG   /* M20 묶음1: SSG 음성 스트림 RMS (voicerender 가산 델타만 누적) */
++    kh_chrms_begin(kh_snap, (const SINT32*)MixTemp, kh_n2);
++#endif
+     psggen_voicerender((SINT32*)MixTemp, s);   /* M15c: SSG 음성 스트림 가산 (자체 게인) */
++#ifdef KH_ZZDIAG   /* M20 묶음1 */
++    { double ds_ = 0.0; for (unsigned i_ = 0; i_ < kh_n2; i_++) { double d_ = (double)((const SINT32*)MixTemp)[i_] - (double)kh_snap[i_]; ds_ += d_ * d_; } kh_chrms_ssgv_sq += ds_; kh_chrms_ssgv_n += kh_n2; }
++#endif
+  
+     // NTS: _RHYTHM is a struct with the same initial layout as PCMMIX
+ #ifdef KH_ZZDIAG   /* M7 CHRMS */
+diff -u -r a/hardware/snd_pc98/cbus/board86.c b/hardware/snd_pc98/cbus/board86.c
+--- a/hardware/snd_pc98/cbus/board86.c	2026-12-03 13:09:21.254604773 +0900
++++ b/hardware/snd_pc98/cbus/board86.c	2026-12-03 13:09:21.258204774 +0900
+@@ -284,6 +284,9 @@
+ 	}
+ 	else {
+ 		if (addr < 0x12) {
++#ifdef KH_ZZDIAG   /* M20 묶음3: ADPCM 레지스터 프로브 (0x18e 확장 데이터 경로, 86c) */
++			kh_adpreg_note(KH_ADPSRC_18E, addr, dat);
++#endif
+ 			adpcm_setreg(&adpcm, addr, dat);
+ 		}
+ 	}
+diff -u -r a/hardware/snd_pc98/cbus/boardpx.c b/hardware/snd_pc98/cbus/boardpx.c
+--- a/hardware/snd_pc98/cbus/boardpx.c	2026-12-03 13:09:21.269004774 +0900
++++ b/hardware/snd_pc98/cbus/boardpx.c	2026-12-03 13:09:21.276204773 +0900
+@@ -1,3 +1,7 @@
++/* M20: M15c와 같은 KH_ZZDIAG 기본값 (코어 파일 선례: iohandler.cpp M18) */
++#ifndef KH_ZZDIAG
++#define KH_ZZDIAG 1
++#endif
+ #include	"compiler.h"
+ #include	"pccore.h"
+ #include	"iocore.h"
+@@ -83,6 +87,9 @@
+ 		opngen_setreg(3, addr, dat);
+ 	}
+ 	else if (addr < 0x12) {
++#ifdef KH_ZZDIAG   /* M20 묶음3: ADPCM 프로브 (PX 0x18e 경로) */
++		kh_adpreg_note(KH_ADPSRC_PX18E, addr, dat);
++#endif
+ 		adpcm_setreg(&adpcm, addr, dat);
+ 	}
+ 	(void)port;
+@@ -205,6 +212,9 @@
+ 		opngen_setreg(15, addr, dat);
+ 	}
+ 	else if (addr < 0x12) {
++#ifdef KH_ZZDIAG   /* M20 묶음3: ADPCM 프로브 (PX 0x08e 경로) */
++		kh_adpreg_note(KH_ADPSRC_PX08E, addr, dat);
++#endif
+ 		adpcm_setreg(&adpcm2, addr, dat);
+ 	}
+ 	(void)port;
+@@ -329,6 +339,9 @@
+ 		opngen_setreg(27, addr, dat);
+ 	}
+ 	else if (addr < 0x12) {
++#ifdef KH_ZZDIAG   /* M20 묶음3: ADPCM 프로브 (PX 0x28e 경로) */
++		kh_adpreg_note(KH_ADPSRC_PX28E, addr, dat);
++#endif
+ 		adpcm_setreg(&adpcm3, addr, dat);
+ 	}
+ 	(void)port;
+diff -u -r a/hardware/snd_pc98/cbus/boardspb.c b/hardware/snd_pc98/cbus/boardspb.c
+--- a/hardware/snd_pc98/cbus/boardspb.c	2026-12-03 13:09:21.287004775 +0900
++++ b/hardware/snd_pc98/cbus/boardspb.c	2026-12-03 13:09:21.290604774 +0900
+@@ -1,3 +1,7 @@
++/* M20: M15c와 같은 KH_ZZDIAG 기본값 (코어 파일 선례: iohandler.cpp M18) */
++#ifndef KH_ZZDIAG
++#define KH_ZZDIAG 1
++#endif
+ #include	"compiler.h"
+ #include	"pccore.h"
+ #include	"iocore.h"
+@@ -81,6 +85,9 @@
+ 		opngen_setreg(3, addr, dat);
+ 	}
+ 	else if (addr < 0x12) {
++#ifdef KH_ZZDIAG   /* M20 묶음3: ADPCM 프로브 (SPB 0x18e 경로) */
++		kh_adpreg_note(KH_ADPSRC_SPB18E, addr, dat);
++#endif
+ 		adpcm_setreg(&adpcm, addr, dat);
+ 	}
+ 	(void)port;
+diff -u -r a/hardware/snd_pc98/sound/psggenc.c b/hardware/snd_pc98/sound/psggenc.c
+--- a/hardware/snd_pc98/sound/psggenc.c	2026-12-03 13:09:21.236604773 +0900
++++ b/hardware/snd_pc98/sound/psggenc.c	2026-12-03 13:09:21.243804774 +0900
+@@ -190,22 +190,49 @@
+     unsigned qh; unsigned qt; unsigned qn; UINT8 q[256];
+ } KH_SSGVSLOT;
+ static KH_SSGVSLOT kh_ssgv[9];   /* 3칩 x 3채널 (zero 초기 = 미사용) */
++#ifdef KH_ZZDIAG
++/* M20 (지시 #5041 묶음2): SSG 분류 카운터. kh_ssgv_write가 1(음성으로 삼킴)/0(일반 남음)을 돌려준 횟수.
++   총합(ssgvV=/ssgvG=, REGHIT 틱이 읽고 리셋) + reg 8/9/10(ch0/1/2)별(SSGCLS 줄). 호출 스레드(=I/O 스레드)에서만 증감. */
++static unsigned kh_ssgv_v = 0, kh_ssgv_g = 0;
++static unsigned kh_ssgv_chv[3] = {0, 0, 0}, kh_ssgv_chg[3] = {0, 0, 0};
++static void kh_ssgv_count(int ch, int v) {
++    if (v) kh_ssgv_v++; else kh_ssgv_g++;
++    if (ch >= 0 && ch < 3) { if (v) kh_ssgv_chv[ch]++; else kh_ssgv_chg[ch]++; }
++}
++void kh_ssgv_vg_get(unsigned o[2]) { o[0] = kh_ssgv_v; o[1] = kh_ssgv_g; kh_ssgv_v = 0; kh_ssgv_g = 0; }
++void kh_ssgv_ch_get(unsigned vv[3], unsigned gg[3]) {
++    for (int i = 0; i < 3; i++) { vv[i] = kh_ssgv_chv[i]; gg[i] = kh_ssgv_chg[i]; kh_ssgv_chv[i] = 0; kh_ssgv_chg[i] = 0; }
++}
++#endif
+ int kh_ssgv_write(void *ppsg, int ch, int vol) {
+     KH_SSGVSLOT *sl = NULL;
+     unsigned now = kh_frm_now();
+     int i;
+     for (i = 0; i < 9; i++) if (kh_ssgv[i].psg == ppsg && (int)kh_ssgv[i].ch == ch) { sl = &kh_ssgv[i]; break; }
+     if (!sl) for (i = 0; i < 9; i++) if (kh_ssgv[i].psg == NULL) { sl = &kh_ssgv[i]; sl->psg = ppsg; sl->ch = (unsigned)ch; sl->win_start = now; sl->cnt = 0; sl->last = now; sl->voice = 0; sl->cur = 0; sl->qn = 0; sl->qh = 0; sl->qt = 0; break; }
+-    if (!sl) return 0;   /* 슬롯 고갈: 일반 경로 (막힘 보고 대상) */
++    if (!sl) {
++#ifdef KH_ZZDIAG   /* M20: 슬롯 고갈도 0(일반) 반환으로 셈 */
++        kh_ssgv_count(ch, 0);
++#endif
++        return 0;   /* 슬롯 고갈: 일반 경로 (막힘 보고 대상) */
++    }
+     if (now - sl->win_start >= (unsigned)KH_SSGV_WIN_F) { sl->win_start = now; sl->cnt = 0; }
+     sl->cnt++;
+     if (sl->voice && now - sl->last >= (unsigned)KH_SSGV_IDLE_F) sl->voice = 0;
+     sl->last = now;
+-    if (!sl->voice && sl->cnt < (unsigned)KH_SSGV_MIN_WR) return 0;
++    if (!sl->voice && sl->cnt < (unsigned)KH_SSGV_MIN_WR) {
++#ifdef KH_ZZDIAG   /* M20: 일반으로 남음 */
++        kh_ssgv_count(ch, 0);
++#endif
++        return 0;
++    }
+     sl->voice = 1;
+     sl->cur = (unsigned char)(vol & 15);
+     if (sl->qn < 256) { sl->q[sl->qt] = (UINT8)(vol & 15); sl->qt = (sl->qt + 1) & 255; sl->qn++; }
+     kh_ch_wr(KH_CH_SSGV);
++#ifdef KH_ZZDIAG   /* M20: 음성으로 삼킴 */
++    kh_ssgv_count(ch, 1);
++#endif
+     return 1;
+ }
+ void psggen_voicerender(SINT32 *pcm, unsigned count) {
+@@ -232,6 +259,10 @@
+ void psggen_voice_reset(void) {
+     int i;
+     for (i = 0; i < 9; i++) { kh_ssgv[i].psg = NULL; kh_ssgv[i].voice = 0; kh_ssgv[i].qn = 0; kh_ssgv[i].qh = 0; kh_ssgv[i].qt = 0; kh_ssgv[i].cnt = 0; }
++#ifdef KH_ZZDIAG   /* M20: V/G 카운터 리셋 (kh_ch_reset 경유) */
++    kh_ssgv_v = 0; kh_ssgv_g = 0;
++    for (i = 0; i < 3; i++) { kh_ssgv_chv[i] = 0; kh_ssgv_chg[i] = 0; }
++#endif
+ }
+ 
+ 
+diff -u -r a/hardware/snd_pc98/sound/sound.h b/hardware/snd_pc98/sound/sound.h
+--- a/hardware/snd_pc98/sound/sound.h	2026-12-03 13:09:21.218604773 +0900
++++ b/hardware/snd_pc98/sound/sound.h	2026-12-03 13:09:21.222204774 +0900
+@@ -87,6 +87,14 @@
+ void psggen_voice_reset(void);   /* SSG 음성 상태 해제 (kh_ch_reset에서 호출) */
+ void kh_reghit(int id);           /* REGHIT 카운터 증가 (호출 측은 #ifdef KH_ZZDIAG) */
+ void kh_reghit_get(unsigned o[5]);/* 읽기 + 리셋 (앱 1초 틱) */
++/* M20 (지시 #5041): SSG 분류 카운터 + ADPCM 레지스터 프로브. 전부 KH_ZZDIAG 안에서만 동작. */
++void kh_ssgv_vg_get(unsigned o[2]);              /* [0]=V(음성으로 삼킴) [1]=G(일반 남음). 읽기+리셋 (REGHIT 틱이 ssgvV=/ssgvG=로 읽음) */
++void kh_ssgv_ch_get(unsigned vv[3], unsigned gg[3]); /* reg 8/9/10(ch0/1/2)별 V/G. 읽기+리셋 (SSGCLS 줄) */
++void kh_adpreg_note(unsigned src, unsigned reg, unsigned val); /* ADPCM 레지스터 프로브 기록 (adpcm_setreg 호출부 5곳에서 src와 함께) */
++void kh_adpreg_dump(void);                       /* 상위 8개 ADPREG src/reg/val/n 로그 + 전체 리셋 (1초 틱) */
++void kh_ssgcls_dump(void);                       /* SSGCLS ch0/ch1/ch2 V/G 한 줄 로그 + 리셋 (1초 틱) */
++/* ADPCM 프로브 src 코드 = 호출 포트 경로 (M20_report §(a) 매핑표) */
++enum { KH_ADPSRC_18E = 1, KH_ADPSRC_SPB18E = 2, KH_ADPSRC_PX18E = 3, KH_ADPSRC_PX08E = 4, KH_ADPSRC_PX28E = 5 };
+ #ifdef __cplusplus
+ }
+ #endif
