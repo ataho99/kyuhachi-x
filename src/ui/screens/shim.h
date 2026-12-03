@@ -1,6 +1,17 @@
 #pragma once
 /* screens/shim.h -- build 7: menu text shimmer settings (unit / strength / speed / glow / color), live preview on this screen */
 inline void Ui::d_shim(Canvas & c) {
+    if (in_game && c.xf() && g_ui_panel_fn && g_ui_panel_fn()) {   /* v076zu #4102-46: 아래 화면 새 틀 — 컨트롤러 하위처럼 큰 줄 이름 ◀값▶ (기능·값 그대로) */
+        const char * md_[] = { phr_("shim_m0"), phr_("shim_m1"), phr_("shim_m2") };
+        const char * cl_[] = { phr_("shim_c0"), phr_("shim_c1"), phr_("shim_c2"), phr_("shim_c3") };
+        std::vector<PBRow> pr; PBRow w; w.tri = true;
+        w.a = phr_("shim_mode"); w.b = md_[clampi(g.shim, 0, 2)]; w.hit = 0; pr.push_back(w);
+        w.a = phr_("shim_amp"); w.b = std::to_string(g.shim_amp); w.hit = 1; pr.push_back(w);
+        w.a = phr_("shim_spd"); w.b = std::to_string(g.shim_spd); w.hit = 2; pr.push_back(w);
+        w.a = phr_("shim_glow"); w.b = std::to_string(g.shim_glow); w.hit = 3; pr.push_back(w);
+        w.a = phr_("shim_col"); w.b = cl_[clampi(g.shim_col, 0, 3)]; w.hit = 4; pr.push_back(w);
+        std::vector<std::string> hd; hd.push_back(phr_("shim_title")); pb_draw(*this, c, pr, sel, hd, std::vector<std::string>()); return;
+    }
     titlebar(c, "");
     rbox(c, 16, 24, 288, 224, WH, phr_("shim_title"));
     const char * md[] = { phr_("shim_m0"), phr_("shim_m1"), phr_("shim_m2") };

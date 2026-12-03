@@ -70,6 +70,7 @@ static bool (*g_pad_fn)(void) = 0;    /* t848: 호스트가 채움 - 실제 패�
 static int g_topctl = -1;               /* v076c #3851: 위 화면 조작 표시 -1 자동(아래 조작판 켜짐=끔, 꺼짐=켬) 0 끔 1 켬 */
 static bool (*g_panel_fn)(void) = 0;    /* v076c: 아래 화면 조작판이 켜져 있는가(호스트가 채움) */
 static inline bool ov_on(void) { return g_ov_on && !(g_ov_auto && g_pad_fn && g_pad_fn()) && !(g_panel_fn && g_panel_fn() && g_topctl <= 0); }   /* v076k: 아래 조작판이 켜져 있으면 위 버튼 줄 숨김(위 화면 조작 표시를 「켬」으로 두면 보임) */
+static int g_kbswap = 0;   /* v076zq #4102-28/29: 아래 화면 키보드 배치 0 = 트랙패드 아래·키 위(기본 B) 1 = 트랙패드 위·키 아래(A). settings.ini kbswap */
 static int g_padmode = 0;   /* v076k: 아래 화면 배치 0 = 배치1(키보드+트랙패드+L·R) 1 = 배치2(키보드 없음, 트랙패드 위·L·R 아래) */
 static int g_padlayout = 0;   /* v076e: 아래 화면 배치 0 트랙패드 있음 1 없음 (설정 반영은 state_io.h) */
 static bool (*g_hwin_fn)(void) = 0;    /* v076c: 패드·물리 키보드가 연결돼 있는가 */

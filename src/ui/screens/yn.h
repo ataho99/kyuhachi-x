@@ -2,7 +2,25 @@
 /* screens/yn.h -- S8c: S_YN screen. Code moved unchanged from kh_ui.h (members of struct Ui, defined out of line). */
 inline void Ui::d_yn(Canvas & c, Scr under) {
     if (yn_frames < 1000000) yn_frames++;   /* t854: 입력 잠금용 프레임 수 */
-    switch (under) { case S_EDIT: d_edit(c); break; case S_ENT: d_ent(c); break; case S_MAIN: d_main(c, 0); break; case S_ENTMENU: d_ent(c); break; case S_GAME: c.rect(0, 376, 640, 24, K); break; /* t853b #1647: 일시정지 상자를 뒤에 그리지 않는다(확인창과 겹침) */ case S_SAVE: d_save(c); break; case S_EXTRA: d_extra(c); break; case S_TIDY: d_tidy(c); break; default: break; }   /* t52e (#131): 게임 메뉴·슬롯·부가 위에도 확인창 */
+    if (!(in_game && c.xf() && g_ui_panel_fn && g_ui_panel_fn())) switch (under) { case S_EDIT: d_edit(c); break; case S_ENT: d_ent(c); break; case S_MAIN: d_main(c, 0); break; case S_ENTMENU: d_ent(c); break; case S_GAME: c.rect(0, 376, 640, 24, K); break; /* t853b #1647: 일시정지 상자를 뒤에 그리지 않는다(확인창과 겹침) */ case S_SAVE: d_save(c); break; case S_EXTRA: d_extra(c); break; case S_TIDY: d_tidy(c); break; default: break; }   /* t52e (#131): 게임 메뉴·슬롯·부가 위에도 확인창 */
+    if (in_game && c.xf() && g_ui_panel_fn && g_ui_panel_fn()) {   /* v076zn #4102-19: 아래 화면 새 틀 확인창 — 본문 2줄+안내줄, 버튼 「취소 / <실행 이름>」 */
+        g_pause_full = true; const int PHr = c.PH() > 200 ? c.PH() : 400; const int RX = c.ox, RW = (int)(640.0f * c.k), mg = 8, gp = 10;
+        const int c2 = (RW - 2 * mg - gp) / 2; const int bh = PHr * 14 / 100, by0 = PHr * 66 / 100;
+        auto put_ = [&](const std::string & s, int n, int cxr, int cyr, int maxw, uint32_t fg, uint32_t bg) { std::string t = pb_fitn(s, n, maxw); pb_text(c, cxr - tw(t) * n / 2, cyr - 8 * n, t, n, fg, bg); };
+        std::vector<std::string> L; for (int i = 0; i < 3; i++) if (!yn_msg[i].empty()) { const std::vector<std::string> w = wrap_words(yn_msg[i], (RW - 2 * mg - 24) / 3); for (size_t j = 0; j < w.size(); j++) L.push_back(w[j]); }
+        if (L.size() > 6) L.resize(6);
+        const int lh = 54, y0 = RX >= 0 ? 150 : 150; for (size_t i = 0; i < L.size(); i++) put_(L[i], 3, RX + RW / 2, y0 + (int)i * lh, RW - 2 * mg, (int)i + 1 == (int)L.size() ? YL : WH, NOBG);
+        const char * al = phr_("yn_a_run"); if (yn_act == YN_MAINMENU) al = phr_("pg_main"); else if (yn_act == YN_DELSLOT || yn_act == YN_DELETE || yn_act == YN_PREDEL) al = phr_("yn_a_del"); else if (yn_act == YN_INDIVRESET || yn_act == YN_INDIVALL || yn_act == YN_DISKRESET || yn_act == YN_RESET) al = phr_("yn_a_reset");
+        hits.clear(); ov::g_chit.clear();
+        for (int b = 0; b < 2; b++) {
+            const int idx = b == 0 ? 1 : 0; const bool on = ynsel == idx && g_curvis; const int X0 = RX + mg + b * (c2 + gp);
+            const uint32_t line = b == 0 ? WH : 0xFF5A5A, fill = b == 0 ? 0x14323F : 0x2A0000;
+            c.pfill(X0, by0, X0 + c2, by0 + bh, on ? line : fill); pb_ob(c, X0, by0, c2, bh, on ? (b == 0 ? K : WH) : line);
+            put_(b == 0 ? std::string(phr_("취소")) : std::string(al), 3, X0 + c2 / 2, by0 + bh / 2, c2 - 24, on ? (b == 0 ? K : WH) : line, NOBG);
+            Hit ht = { (int)floorf((float)(X0 - RX) / c.k), (int)floorf((float)by0 * 400.0f / (float)PHr), (int)ceilf((float)c2 / c.k), (int)ceilf((float)bh * 400.0f / (float)PHr), idx, ynsel }; hits.push_back(ht); }
+        return;
+    }
+    g_pause_full = false;
     int bw = 520, bx, by;   /* t672 (#656): 420 -> 520 (영어 본문이 … 로 잘리던 것) */ confirm_box(c, bw, 150, phr_("확인"), bx, by);
     for (int i = 0; i < 3; i++) if (!yn_msg[i].empty()) text(c, bx + 24, by + 22 + i * 22, fit(yn_msg[i], bw - 48), WH, K);
     const char * q[] = { phr_("예"), phr_("아니오") }; int cw = choices_w(q, 2); const int cx0 = bx + ((bw - cw) >> 1) + 4;
@@ -13,11 +31,14 @@ inline void Ui::d_yn(Canvas & c, Scr under) {
 }
 inline void Ui::k_yn(UKey k, Act & a) {
     do {
-            if (yn_frames < yn_lock_frames && (k == UK_LEFT || k == UK_RIGHT || k == UK_UP || k == UK_DOWN)) break;   /* t854: 열린 직후 이어진 방향·터치 입력으로 예가 골라지지 않게 */
-            if (k == UK_LEFT || k == UK_UP) ynsel = 0;   /* 4: 위·아래는 터치가 보내는 키(탭한 칸으로 옮김) */
-            else if (k == UK_RIGHT || k == UK_DOWN) ynsel = 1;
-            else if (k == UK_OK) { if (ynsel == 0) a = yn_do(); else scr = yn_ret; }
-            else if (k == UK_CANCEL) scr = yn_ret;
-            break;
+        if (yn_frames < yn_lock_frames && (k == UK_LEFT || k == UK_RIGHT || k == UK_UP || k == UK_DOWN)) break;   /* t854: 열린 직후 이어진 방향·터치 입력으로 예가 골라지지 않게 */
+        const bool pn_ = in_game && g_ui_panel_fn && g_ui_panel_fn() && g_pause_full;   /* v076zq #4102-30: 아래 화면 새 틀 확인창 = 왼쪽 취소 · 오른쪽 실행. 방향 줄 뒤에 else 로 이어져 결정·취소가 안 타던 것을 갈라 놓음 */
+        if (k == UK_LEFT || k == UK_UP || k == UK_RIGHT || k == UK_DOWN) {
+            if (pn_) { if (k == UK_LEFT || k == UK_DOWN) ynsel = 1; else ynsel = 0; }
+            else { if (k == UK_LEFT || k == UK_UP) ynsel = 0; else ynsel = 1; }
+        }
+        else if (k == UK_OK) { if (ynsel == 0) a = yn_do(); else scr = yn_ret; }
+        else if (k == UK_CANCEL) scr = yn_ret;
+        break;
     } while (0);
 }

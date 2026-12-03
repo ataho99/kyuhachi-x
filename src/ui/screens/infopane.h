@@ -12,7 +12,7 @@ inline void Ui::info_title(Canvas & c, const UiGame & gb, bool blk, int X, int W
     const uint32_t tc = blk ? WH : YL;
     const std::string & ti = gb.title;
     const int w1 = tw(ti), sw = big ? w1 * 3 / 2 : w1 + 1, ty = big ? 36 : 34;   /* sw = 그려지는 가로 길이 */
-    const int jw = (big && !gb.title_jp.empty()) ? tw(gb.title_jp) : 0;
+    const int jw = (big && (!gb.title_jp.empty() && gb.title_jp != gb.title)) ? tw(gb.title_jp) : 0;
     int tavail = W; bool jp_right = false;   /* tavail = 제목이 쓸 수 있는 폭 */
     if (jw > 0 && sw + 20 + jw > W && jw * 3 <= W) { tavail = W - jw - 16; jp_right = true; }
     const int Xc = (!big && sw <= W) ? X + (W - sw) / 2 : X;   /* t855: 시안 v3 - 작은 제목은 가운데 */
@@ -32,7 +32,7 @@ inline void Ui::info_title(Canvas & c, const UiGame & gb, bool blk, int X, int W
             if (px < X || px + pw > X + tavail + 1) continue;   /* 칸 밖은 그리지 않는다(바깥 clip 을 건드리지 않으려고 점마다 거른다) */
             c.rect(px, ty + (big ? j * 3 / 2 : j), pw, ph, tc); }
     }
-    if (!big) { if (!gb.title_jp.empty()) { const std::string jj_ = fit(gb.title_jp, W); text(c, X + (W - tw(jj_)) / 2, ty + 18, jj_, CY, K); } return; }
+    if (!big) { if ((!gb.title_jp.empty() && gb.title_jp != gb.title)) { const std::string jj_ = fit(gb.title_jp, W); text(c, X + (W - tw(jj_)) / 2, ty + 18, jj_, CY, K); } return; }
     if (jw > 0) { if (jp_right) text(c, X + W - jw, 44, gb.title_jp, CY, K); else if (sw + 20 + jw <= W) text(c, X + sw + 20, 44, gb.title_jp, CY, K); }
 }
 
@@ -111,7 +111,7 @@ inline void Ui::d_main_info(Canvas & c) {
       text(c, X, y, phr_("저장"), CY, K); text(c, X + L2, y, fit(st, W - L2), WH, K); y += 20; }
     { const int gi = cur; int ei = row_ent(gi); std::string ev; uint32_t col = WH;
       if (ei < 0) ev = phr_("자동 판정"); else { std::vector<int> v = tvents(gi); int idx = 0; for (size_t q = 0; q < v.size(); q++) if (v[q] == ei) idx = (int)q; const UiEnt & e = g.ents[ei];
-        ev = std::string(phr_(e.label.c_str())); if (v.size() > 1) ev += " (" + std::to_string(idx + 1) + "/" + std::to_string((int)v.size()) + ")";   /* v076ze #4062: 하나뿐이면 (1/1) 생략 — ja 잘림 해소 */ if (ent_warn(gi, ei)) col = OR; }
+        ev = std::string(phr_(e.label.c_str())) + " (" + std::to_string(idx + 1) + "/" + std::to_string((int)v.size()) + ")"; if (ent_warn(gi, ei)) col = OR; }
       text(c, X, y, phr_("실행"), CY, K); text(c, X + L2, y, fit(ev, W - L2), col, K); }
 }
 
@@ -130,7 +130,7 @@ inline void Ui::info_pane(Canvas & c, const UiGame * gm, int gi) {
     struct Cell { std::string lab, v; uint32_t col; };
     std::string ev; uint32_t evc = WH; bool multi = false;
     { int ei = row_ent(gi); if (ei < 0) ev = phr_("자동 판정"); else { std::vector<int> v = tvents(gi); int idx = 0; for (size_t q = 0; q < v.size(); q++) if (v[q] == ei) idx = (int)q; const UiEnt & e = g.ents[ei];
-        ev = std::string(phr_(e.label.c_str())); if (v.size() > 1) ev += " (" + std::to_string(idx + 1) + "/" + std::to_string((int)v.size()) + ")";   /* v076ze #4062: 하나뿐이면 (1/1) 생략 — ja 잘림 해소 */ if (ent_warn(gi, ei)) evc = OR; multi = v.size() > 1; } }
+        ev = std::string(phr_(e.label.c_str())) + " (" + std::to_string(idx + 1) + "/" + std::to_string((int)v.size()) + ")"; if (ent_warn(gi, ei)) evc = OR; multi = v.size() > 1; } }
     int ns = 0; for (int q = 0; q < 5; q++) if (g.slot[q].used) ns++;
     std::string jl = blk ? phr_("사유") : !dn_cur().empty() ? phr_("안내") : phr_("판정"); std::string jv = blk ? bk : !dn_cur().empty() ? jw(dn_cur()) : g.jshort.empty() ? std::string() : jw(g.jshort); const uint32_t jc = (blk || !dn_cur().empty()) ? OR : WH;
     Cell c1[4] = { { phr_("발매사"), g.company, WH }, { phr_("장르"), g.genre, WH }, { jl, jv, jc }, { phr_("플레이"), play_str(g.play_s), WH } };

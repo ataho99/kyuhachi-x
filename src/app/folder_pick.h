@@ -101,6 +101,7 @@ static bool fp_explore(const char * title_u8, bool filemode, std::string & out, 
     auto toggle = [&](const FpRow & r) { if (chosen.count(r.path)) chosen.erase(r.path); else chosen.insert(r.path); rebuild(); };
     rebuild(); gh_log("FOLDER explorer open: perm=%d mode=%s start=%s title=%s", perm ? 1 : 0, filemode ? "file" : "dir", cur.c_str(), title_u8);
     for (;;) {
+        gh_pad_rep();   /* v076zu 4102-46: 폴더 탐색기도 누르고 있기 반복 */
         SDL_Event e;
         while (SDL_PollEvent(&e)) {
             if (e.type == SDL_QUIT) { GH_QUITSET(); return false; }

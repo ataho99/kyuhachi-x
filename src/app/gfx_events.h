@@ -1,8 +1,20 @@
+#ifndef KH_ZZDIAG
+#define KH_ZZDIAG 1
+#endif
+/* M15c: W5에서 빠진 KH_ZZDIAG 복원 (CHRMS 대조 + REGHIT 틱에 필요) */
+#include "kh_chmix.h"   /* M15c */
+extern "C" void kh_probe_set(int); /* zz6: probe2 (iohandler.cpp) */
+#include <time.h>   /* v076zz #4878 clock_gettime */
 static void gh_finish(int rc);   /* t139: 전방 선언 */
 /* app/gfx_events.h -- S9b: GFX_Events. Moved unchanged from gensei_host.cpp lines 1795-1992 (as of t54t). Included in place; single translation unit. */
 /* t789: 효과음 감지 진동(안드로이드) — 믹서 출력 에너지(gensei_out_sumsq/n 누적값)의 짧은 구간 RMS 가 느린 평균보다 갑자기 크면 짧게 울린다.
    android.ini: vibe_snd=0 off (default on) - vibe_sens=20..500 sensitivity (default 100, higher = stronger response). No vibration in menus or while paused. */
 extern double gensei_out_sumsq; extern unsigned long long gensei_out_n;
+#ifdef KH_ZZDIAG   /* M7 CHRMS: 코어 pc98_mix_CallBack이 누적(오디오 경로) — 읽기만 */
+extern double kh_chrms_sq[]; extern unsigned long long kh_chrms_n[];
+extern double kh_chrms_ssgv_sq; extern unsigned long long kh_chrms_ssgv_n;   /* M20 */
+extern double kh_chrms_ssgv_sq; extern unsigned long long kh_chrms_ssgv_n;   /* M20 */
+#endif
 static void gh_vibe(int ms, int amp);
 static void gh_vibe_audio_tick(unsigned now) {
 #ifdef __ANDROID__
@@ -181,6 +193,21 @@ void GFX_Events(void) {
             if (next_shot < gApp.shots_ms.size() && since >= gApp.shots_ms[next_shot]) { gh_dump_shot(gApp.shots_ms[next_shot]); next_shot++; }
             { static bool n88 = false; if (!n88 && (unsigned)SegValue(cs) == 0xE800u && (reg_eip & 0xffffu) < 0x10u) { n88 = true;   /* t43k (#334 A2): N88-BASIC ROM 진입 = PC 판 미지원 - 안내 후 정상 종료 */
                 gh_log("N88: reached E800:%04x (t=%u) - this title needs N88-BASIC: not supported on PC (Nova np2kai path planned)", (unsigned)(reg_eip & 0xffffu), since); if (!gApp.headless) { plat::msgbox_utf8(phr_("이 작품은 N88-BASIC 필요:\nPC 판 미지원(노바 np2kai 경로 예정)"), 0, 256); } GH_QUITSET(); } }
+            { static unsigned gg_n = 0, gg_last = 0;   /* v076zx #4825: 가오가오 1235:0a5f~0a62 폴링 루프 진단 — 읽기만(동작 불변), 최대 60줄, 300ms 간격 */
+              if (gg_n < 60 && (unsigned)SegValue(cs) == 0x1235u && (reg_eip & 0xffffu) >= 0x0a50u && (reg_eip & 0xffffu) <= 0x0a70u && since - gg_last >= 300) { gg_last = since; gg_n++;
+                PhysPt gb_ = SegPhys(cs) + (reg_eip & 0xffffu); char gh_[160]; int gn_ = 0;
+                for (int i = -12; i < 12; i++) gn_ += snprintf(gh_ + gn_, sizeof gh_ - gn_, "%02x%s", (unsigned)mem_readb(gb_ + i), i == -1 ? "|" : " ");
+                gh_log("GGPOLL #%u t=%u CS:IP=%04x:%04x AX=%04x BX=%04x CX=%04x DX=%04x FL=%04x bytes(-12..+11)=%s", gg_n, since, (unsigned)SegValue(cs), (unsigned)(reg_eip & 0xffffu), (unsigned)(reg_eax & 0xffffu), (unsigned)(reg_ebx & 0xffffu), (unsigned)(reg_ecx & 0xffffu), (unsigned)(reg_edx & 0xffffu), (unsigned)(reg_flags & 0xffffu), gh_); } }
+#ifdef KH_ZZDIAG   /* 4892: 진단 — 정식 판은 -DKH_ZZDIAG 없이(core board86.c 와 같은 스위치) */
+            { static unsigned zz_n = 0, zz_last = 0;   /* v076zz #4878: YM2608 확장(opn.extend)·reg 0x29 진단 — 읽기만(동작 불변), 3초 간격 최대 40줄 */
+              if (zz_n < 40 && since - zz_last >= 3000) { zz_last = since; zz_n++;
+                extern unsigned char khzz_opn[] asm("opn"); extern unsigned khzz_ring[] asm("kh_zz_ring");
+                struct timespec zts_; clock_gettime(CLOCK_MONOTONIC, &zts_); unsigned znow_ = (unsigned)(zts_.tv_sec * 1000u + zts_.tv_nsec / 1000000u);
+                char zr_[320]; int zn_ = 0; unsigned zc_ = khzz_ring[0];
+                for (unsigned zk_ = (zc_ > 12 ? zc_ - 12 : 0); zk_ < zc_; zk_++) { unsigned ze0_ = khzz_ring[2 + (zk_ & 31) * 2], ze1_ = khzz_ring[3 + (zk_ & 31) * 2]; zn_ += snprintf(zr_ + zn_, sizeof zr_ - zn_, "%c%02x@-%ums ", (char)(ze0_ >> 8), (unsigned)(ze0_ & 0xffu), znow_ - ze1_); }
+                char zx_[160]; int zm_ = 0; for (int zi_ = 0; zi_ < 32; zi_++) zm_ += snprintf(zx_ + zm_, sizeof zx_ - zm_, "%02x%s", (unsigned)khzz_opn[16 + 0x100 + zi_], (zi_ & 15) == 15 ? " " : "");
+                gh_log("ZZDIAG #%u t=%u CS:IP=%04x:%04x opn.extend=%u ch=%u adpcmmask=%02x addr=%03x data=%02x reg29=%02x reg27=%02x reg2d-2f=%02x%02x%02x ext100-11f=%s| ring n=%u: %s", zz_n, since, (unsigned)SegValue(cs), (unsigned)(reg_eip & 0xffffu), (unsigned)khzz_opn[14], (unsigned)khzz_opn[13], (unsigned)khzz_opn[12], (unsigned)(*(const unsigned *)khzz_opn), (unsigned)khzz_opn[8], (unsigned)khzz_opn[16 + 0x29], (unsigned)khzz_opn[16 + 0x27], (unsigned)khzz_opn[16 + 0x2d], (unsigned)khzz_opn[16 + 0x2e], (unsigned)khzz_opn[16 + 0x2f], zx_, zc_, zr_); } }
+#endif
             static unsigned int last_stat = 0;
             if (gApp.dumpcode && since / 2000 != last_stat && since > 12000) {
                 PhysPt base = SegPhys(cs) + (reg_eip & (cpu.code.big ? 0xffffffffu : 0xffffu)); char hx[256]; int n = 0;
@@ -234,6 +261,32 @@ void GFX_Events(void) {
                   if (!pnote && !pdg::g_note.empty()) { pnote = true; gh_log("%s", pdg::g_note.c_str()); } pw0 = since; pg0 = pg1; }
                 gh_log("audio: dev='%s' freq=%d blk=%d cb=%u underrun=%u drop=%u", gensei_audio_dev ? gensei_audio_dev : "(default)", gensei_audio_obt_freq, gensei_audio_obt_samples, gensei_mix_cb, gensei_mix_under, gensei_mix_drop); gh_log("OUTRMS samples=%llu rms=%.2f (창 시작 %u ms)", gensei_out_n, gensei_out_n ? sqrt(gensei_out_sumsq / (double)gensei_out_n) : 0.0, gApp.rms_from); if (dsn::S.inited) gh_log("DSN mode=%d vol=%d ev=%u,%u,%u,%u,%u,%u started=%u,%u,%u,%u,%u merged=%u dropped=%u poll=%u chg=%u", dsn::S.mode, dsn::S.vol, dsn::S.ev[1], dsn::S.ev[2], dsn::S.ev[3], dsn::S.ev[4], dsn::S.ev[5], dsn::S.ev[6], dsn::S.started[0], dsn::S.started[1], dsn::S.started[2], dsn::S.started[3], dsn::S.started[4], dsn::S.merged, dsn::S.dropped, dsn::S.polled, dsn::S.chg);
                 if (dsn::S.inited) { unsigned dpk; double drms; dsn::lvl_take(dpk, drms); gh_log("DSN out pk=%u rms=%.1f all=%u files=%u,%u,%u,%u,%u,%u,%u have=%d%d%d%d%d", dpk, drms, dsn::S.pk_all, dsn::S.lpk[0], dsn::S.lpk[1], dsn::S.lpk[2], dsn::S.lpk[3], dsn::S.lpk[4], dsn::S.lpk[5], dsn::S.lpk[6], (int)dsn::S.have[0], (int)dsn::S.have[1], (int)dsn::S.have[2], (int)dsn::S.have[3], (int)dsn::S.have[4]); } }
+#ifdef KH_ZZDIAG   /* M7 CHRMS: 1초마다 통로별 RMS — OUTRMS 바로 옆, 같은 gh_log/HOST. 누적은 코어 오디오 경로(읽기만), 여기는 델타 RMS 계산만 */
+            { static unsigned kh_ch_last = 0; static double kh_ch_ps[6] = {0.0,0.0,0.0,0.0,0.0,0.0}; static unsigned long long kh_ch_pn[6] = {0ULL,0ULL,0ULL,0ULL,0ULL,0ULL};
+              if (since - kh_ch_last >= 1000) { kh_ch_last = since; double kh_ch_r[6];
+                for (int kh_c = 0; kh_c < 6; kh_c++) { double kh_ds = kh_chrms_sq[kh_c] - kh_ch_ps[kh_c]; unsigned long long kh_dn = kh_chrms_n[kh_c] - kh_ch_pn[kh_c]; kh_ch_r[kh_c] = (kh_dn > 0) ? sqrt(kh_ds / (double)kh_dn) : 0.0; kh_ch_ps[kh_c] = kh_chrms_sq[kh_c]; kh_ch_pn[kh_c] = kh_chrms_n[kh_c]; }
+                { static double kh_sv_ps = 0.0; static unsigned long long kh_sv_pn = 0; double kh_sv_ds = kh_chrms_ssgv_sq - kh_sv_ps; unsigned long long kh_sv_dn = kh_chrms_ssgv_n - kh_sv_pn; double kh_sv_r = (kh_sv_dn > 0) ? sqrt(kh_sv_ds / (double)kh_sv_dn) : 0.0; kh_sv_ps = kh_chrms_ssgv_sq; kh_sv_pn = kh_chrms_ssgv_n; int kh_sv_pk = kh_ch_peak_get(2); gh_log("CHRMS fm=%.2f ssg=%.2f rhy=%.2f adp=%.2f p86=%.2f cdda=%.2f ssgv=%.2f ssgvpk=%d", kh_ch_r[0], kh_ch_r[1], kh_ch_r[2], kh_ch_r[3], kh_ch_r[4], kh_ch_r[5], kh_sv_r, kh_sv_pk); } } }
+#endif
+            {   /* M15c (#4998): 부팅 1회 코어 상태 해제 + 입구 게인 적용 (보드 리셋/복원 쓰기의 오걸림 제거) */
+              static unsigned ch_boot_ = 0;
+              if (gApp.boot_tick != ch_boot_) { ch_boot_ = gApp.boot_tick; kh_ch_reset();
+                const ui::Settings es0_ = gApp.ui_.effective(gApp.cur_game); gh_apply_volume(es0_);
+                kh_probe_set(1); gh_log("CHSEEN reset+apply (boot=%u)", gApp.boot_tick); } }
+            {   /* M15c: 걸림 수집·저장 (1초마다, 새 비트가 생길 때만 user.ini 저장) + REGHIT */
+              static unsigned ch_last_ = 0;
+              if (gApp.cur_game >= 0 && gApp.cur_game < (int)gApp.ui_.games.size() && gApp.cur_game < ui::Ui::MAXG && since - ch_last_ >= 1000) {
+                ch_last_ = since; unsigned nb_ = 0;
+                for (int cc_ = 0; cc_ < KH_CHN; cc_++) if (kh_ch_hit(cc_)) nb_ |= (1u << cc_);
+                if (nb_) { ui::Ui &U_ = gApp.ui_; const int gi_ = gApp.cur_game;
+                  const unsigned cur_ = U_.t[gi_].ch_seen, add_ = nb_ & ~cur_;
+                  if (add_) { U_.t[gi_].ch_seen = cur_ | nb_; U_.ov_set(gi_, U_.ovm[gi_] | (1ull << KH_CHSEEN_BIT)); U_.sync_t(gi_);
+                    ui::settings_save(U_, gApp.cfgpath);
+                    gh_log("CHSEEN game=%s add=0x%x seen=0x%x", U_.games[gi_].id.c_str(), add_, U_.t[gi_].ch_seen); } }
+#ifdef KH_ZZDIAG
+                { unsigned rh_[5] = { 0, 0, 0, 0, 0 }; kh_reghit_get(rh_);
+                  { unsigned vg_[2] = { 0, 0 }; kh_ssgv_vg_get(vg_); gh_log("REGHIT ssgvol=%u fmkey=%u adpcm=%u p86fifo=%u beep=%u ssgvV=%u ssgvG=%u", rh_[0], rh_[1], rh_[2], rh_[3], rh_[4], vg_[0], vg_[1]); kh_ssgcls_dump(); kh_adpreg_dump(); } }
+#endif
+              } }
             if (gApp.run_ms && since + 100 >= gApp.run_ms) { static bool dsn_fl = false; if (!dsn_fl) { dsn_fl = true; dsn::flush(); } }   /* 641: write the audio log / dump just before quit */
             if (gApp.run_ms && since >= gApp.run_ms) { gh_log("run time reached"); kh_wavdump_close(); GH_QUITSET(); }
         }

@@ -69,9 +69,9 @@ struct Ui {
 
     int scope3() const { return scope; }
     void scope_step(int d) { int i = scope + d; if (i < 0) i = 0; if (i > 1) i = 1; scope = i; }   /* #587: 범위는 「전역」 / 「이 작품」 둘뿐 */
-    static unsigned long long fbit_of(const std::string & k) { static const char * const KN[40] = { "ratio", "shader", "curve", "bleed", "glow", "scan", "mask", "bgm", "se", "pad", "bmult", "bmode", "boot", "bosd", "bsound", "ovbtn", "fpsdisp", "sk_l", "sk_r", "dz_l", "dz_r", "sk_sp", "phos", "dsnd", "dvol", "cpuspd", "pwrseq", "hddhum", "hvol", "vo", "vofs", "cpucore", "ovpos_mode", "ovpos_edge", "ovpos_align", "ovpos_free", "ovsize", "ovalpha", "ovauto", "vpos" }; for (unsigned i = 0; i < 40; i++) if (k == KN[i]) return 1ull << i; return 0ull; }   /* #587: 개별 값을 줄 단위로 */
+    static unsigned long long fbit_of(const std::string & k) { static const char * const KN[48] = { "ratio", "shader", "curve", "bleed", "glow", "scan", "mask", "bgm", "se", "pad", "bmult", "bmode", "boot", "bosd", "bsound", "ovbtn", "fpsdisp", "sk_l", "sk_r", "dz_l", "dz_r", "sk_sp", "phos", "dsnd", "dvol", "cpuspd", "pwrseq", "hddhum", "hvol", "vo", "vofs", "cpucore", "ovpos_mode", "ovpos_edge", "ovpos_align", "ovpos_free", "ovsize", "ovalpha", "ovauto", "vpos", "vol_fm", "vol_ssg", "vol_ssgv", "vol_rhy", "vol_adp", "vol_p86", "vol_cd", "ch_seen" }; for (unsigned i = 0; i < 48; i++) if (k == KN[i]) return 1ull << i; return 0ull; }   /* #587: 개별 값을 줄 단위로 */
     static unsigned long long fbits_all() { return (1ull << 17) - 1ull; }
-#define KH_FIELDS(X) X(ratio, 0) X(shader, 1) X(curve, 2) X(bleed, 3) X(glow, 4) X(scan, 5) X(mask, 6) X(bgm, 7) X(se, 8) X(pad, 9) X(bmult, 10) X(bmode, 11) X(boot, 12) X(bosd, 13) X(bsound, 14) X(ovbtn, 15) X(fpsd, 16) X(stk_l, 17) X(stk_r, 18) X(dz_l, 19) X(dz_r, 20) X(stk_sp, 21) X(phos, 22) X(dsnd, 23) X(dvol, 24) X(cpuspd, 25) X(pwrseq, 26) X(hddhum, 27) X(hvol, 28) X(vo, 29) X(vofs, 30) X(cpucore, 31) X(ovpos_mode, 32) X(ovpos_edge, 33) X(ovpos_align, 34) X(ovpos_free, 35) X(ovsize, 36) X(ovalpha, 37) X(ovauto, 38) X(vpos, 39)
+#define KH_FIELDS(X) X(ratio, 0) X(shader, 1) X(curve, 2) X(bleed, 3) X(glow, 4) X(scan, 5) X(mask, 6) X(bgm, 7) X(se, 8) X(pad, 9) X(bmult, 10) X(bmode, 11) X(boot, 12) X(bosd, 13) X(bsound, 14) X(ovbtn, 15) X(fpsd, 16) X(stk_l, 17) X(stk_r, 18) X(dz_l, 19) X(dz_r, 20) X(stk_sp, 21) X(phos, 22) X(dsnd, 23) X(dvol, 24) X(cpuspd, 25) X(pwrseq, 26) X(hddhum, 27) X(hvol, 28) X(vo, 29) X(vofs, 30) X(cpucore, 31) X(ovpos_mode, 32) X(ovpos_edge, 33) X(ovpos_align, 34) X(ovpos_free, 35) X(ovsize, 36) X(ovalpha, 37) X(ovauto, 38) X(vpos, 39) X(vol_fm, 40) X(vol_ssg, 41) X(vol_ssgv, 42) X(vol_rhy, 43) X(vol_adp, 44) X(vol_p86, 45) X(vol_cd, 46) X(ch_seen, 47)
     Settings overlay(Settings s, int gi) const { if (gi >= 0 && gi < MAXG && ovm[gi]) { const Settings & o = t[gi];
 #define KH_X(f, b) if (ovm[gi] & (1ull << b)) s.f = o.f;
         KH_FIELDS(KH_X)
@@ -100,6 +100,11 @@ struct Ui {
         else { for (int i = 0; i <= 13; i++) { const bool skip = (scope == 1 && (i == 3   /* E2R */
             || i >= 11)) || (conf_grp && i != 0 && conf_grp_of(i) != conf_grp); if (!skip) r.push_back(i);
             if (i == 2 && (!conf_grp || conf_grp == 1)) { r.push_back(36); if (in_game && !ln_name.empty()) r.push_back(37); }   /* t831: 음성·PCM 음량 - 효과음 바로 아래 */
+            if (i == 2 && (!conf_grp || conf_grp == 1)) {   /* M15c: 걸린 통로만 슬라이더 (게임별 저장·이어하기 재적용) */
+                int gg_ = (cur >= 0 && cur < Ui::MAXG && cur < (int)games.size()) ? cur : -1;
+                const unsigned cseen_ = (gg_ >= 0 && (scope == 1 || in_game)) ? effective(gg_).ch_seen : g.ch_seen;
+                for (int cc_ = 0; cc_ < 7; cc_++) if (cseen_ & (1u << cc_)) r.push_back(70 + cc_);
+                if (!cseen_) r.push_back(77); }   /* 아무 것도 안 걸리면 안내 한 줄 */
             if (i == 3 && conf_grp == 1) { r.push_back(16); r.push_back(17); r.push_back(19); r.push_back(20); r.push_back(21); if (scope == 0) { r.push_back(26); /* v076c: 진동 2줄은 조작으로 이동 */ } }
             if (i == 10 && scope == 0 && (!conf_grp || conf_grp == 2)) {   /* E2R */
                 if (g.ovpos_mode == 0) { r.push_back(22); r.push_back(23); r.push_back(24); }
@@ -129,10 +134,10 @@ struct Ui {
         case 3: { r.push_back(8); if (!in_game && cur >= 0 && cur < (int)games.size()) r.push_back(47); if (!w) r.push_back(13);
             r.push_back(18);
 #if defined(__ANDROID__)
-            r.push_back(28); if (!w) r.push_back(68);   /* v076c: CPU 코어 · 앱 아이콘(안드·전역만) */
+            r.push_back(28); if (!w || in_game) r.push_back(68);   /* v076c: CPU 코어 · 앱 아이콘(안드·전역만) · v076zn: 게임 중 아래 화면에도 보임 */
 #endif
             r.push_back(5); r.push_back(6); r.push_back(7);   /* v076c: 배속 3줄 = 시스템 한 곳 */
-            if (!pg_leaf(8).empty()) r.push_back(44); if (!w) r.push_back(46); break; }   /* 글꼴> · 진단> */
+            if (!pg_leaf(8).empty() || in_game) r.push_back(44); if (!w || in_game) r.push_back(46); break; }   /* 글꼴> · 진단> · v076zn: 게임 중에도 보임 */
         case 4: r.push_back(4); r.push_back(41); break;
         case 5: if (!w) { r.push_back(53); r.push_back(54); r.push_back(52); if (in_game) r.push_back(55); r.push_back(29); r.push_back(30); } break;   /* v076c: 터치 = 모드·방향·키 표시·배치 편집·터치 효과(껍데기 「표시」 폴더 제거) */
         case 6: if (scope == 0 && g_ui_panel_fn && g_ui_panel_fn()) r.push_back(67); r.push_back(10); r.push_back(22); r.push_back(23); r.push_back((((scope == 1 && cur >= 0 && cur < MAXG) ? effective(cur).ovpos_mode : g.ovpos_mode) == 0) ? 24 : 25); r.push_back(48); r.push_back(49); r.push_back(50); break;   /* v076c: 배속 표시·FPS·뒤로가기 위치는 화면으로 이동 */
@@ -141,7 +146,7 @@ struct Ui {
             if (!w) r.push_back(28);
 #endif
             break;
-        case 8:
+        case 8: if (in_game && w) { r.push_back(51); r.push_back(11); r.push_back(12); break; }   /* v076zn: 게임 중 글꼴 페이지는 이 작품 범위에서도 줄이 보임 */
 #if defined(__ANDROID__)
             if (!w) r.push_back(27);
 #endif
@@ -168,19 +173,19 @@ struct Ui {
     const std::string & dn_cur() const { static const std::string E; const UiGame * g = game(); if (!g || g->id.empty()) return E; for (size_t i = 0; i < games.size(); i++) if (games[i].id == g->id) return games[i].dosnote; return E; }   /* 2d (#580): 막지 않는 작품의 안내(DOS 프롬프트로 열림 사유) */
     const std::string & blk_row(int gi) const { int ei = row_ent(gi); int tg = (ei >= 0 && games[gi].ents[ei].vgi >= 0 && games[gi].ents[ei].vgi < (int)games.size()) ? games[gi].ents[ei].vgi : gi; return blk_id(games[tg].id); }
     /* ================================================================ t39: 목록(탭·정렬) · 실행 방법 · 글꼴 */
-    enum { TAB_KO, TAB_JP, TAB_UN, TAB_ALL };
+    enum { TAB_ALL, TAB_FAV, TAB_REC, TAB_PAT };   /* v076zu #4102-47: 전체 · 즐겨찾기 · 최근 · 패치(번역 패치가 있는 작품) */
     enum { SM_TITLE, SM_ORIG, SM_YEAR, SM_COMPANY, SM_RECENT, SM_PLAY, SM_CUSTOM, SM_N };
-    int tab = TAB_KO, sortm = SM_RECENT; bool sortfav = true;
+    int tab = TAB_ALL, sortm = SM_RECENT; bool sortfav = true;
     std::vector<int> vis, rent;   /* vis: 목록에 보이는 작품(index) 순서 · rent[작품]: 행이 가리키는 실행 방법(ents index, -1 = 자동) */
     std::string sel_entry;        /* 고른 실행 방법 이름 - 실행 요청(Act.entry)에 실려 간다. 빈칸 = 폴더 기본 */
     bool reorder = false; long long now_s = 0; Env env;
-    std::vector<UiFont> fonts, mfonts; std::string font_kr, font_jp, font_ui = "builtin"; int mfont_ver = 0; bool mfont_chosen = false; ov::BmpFont mbmp; std::string mbmp_name; int lang = 0; bool lang_chg = false, lang_seen = false;   /* t52g (#133): UI 언어 0 한국어 1 English 2 にほんご (전역 전용 · settings.ini [global] lang=) · 바뀌면 목록을 다시 만든다 */   /* 글꼴 폴더 목록 · 전역 선택(빈칸 = 기본) */   /* t859: menufont 없을 때 기본 mg12 → galmuri14b (슨상 결정 2026-11-20) */
-    static const char * tab_name(int t) { const char * n[] = { phr_("한글판"), phr_("원판"), phr_("미분류"), phr_("전체") }; return n[t < 0 || t > 3 ? 3 : t]; }
+    std::vector<UiFont> fonts, mfonts; std::string font_kr, font_jp, font_ui = "builtin"; int mfont_ver = 0; bool mfont_chosen = false; ov::BmpFont mbmp; std::string mbmp_name; int lang = 0; bool lang_chg = false, lang_seen = false, font_first_jp = false;   /* t52g (#133): UI 언어 0 한국어 1 English 2 にほんご (전역 전용 · settings.ini [global] lang=) · 바뀌면 목록을 다시 만든다 */   /* 글꼴 폴더 목록 · 전역 선택(빈칸 = 기본) */   /* t859: menufont 없을 때 기본 mg12 → galmuri14b (슨상 결정 2026-11-20) */
+    static const char * tab_name(int t) { const char * n[] = { phr_("전체"), phr_("즐겨찾기"), phr_("최근"), phr_("패치") }; return n[t < 0 || t > 3 ? 0 : t]; }
     static const char * sort_name(int m) { static const char * n[] = { phr_("제목"), phr_("원제"), phr_("연도"), phr_("제작사"), phr_("최근 실행"), phr_("자주 실행"), phr_("사용자 지정") }; return n[m < 0 || m >= SM_N ? 0 : m]; }
     static const char * sort_id(int m) { static const char * n[] = { "title", "orig", "year", "company", "recent", "play", "custom" }; return n[m < 0 || m >= SM_N ? 0 : m]; }
     static int sort_from(const std::string & s) { for (int i = 0; i < SM_N; i++) if (s == sort_id(i)) return i; return SM_RECENT; }
-    static const char * tab_id(int t) { static const char * n[] = { "ko", "jp", "un", "all" }; return n[t < 0 || t > 3 ? 3 : t]; }
-    static int tab_from(const std::string & s) { for (int i = 0; i < 4; i++) if (s == tab_id(i)) return i; return TAB_ALL; }
+    static const char * tab_id(int t) { static const char * n[] = { "all", "fav", "rec", "pat" }; return n[t < 0 || t > 3 ? 0 : t]; }
+    static int tab_from(const std::string & s) { for (int i = 0; i < 4; i++) if (s == tab_id(i)) return i; return TAB_ALL; }   /* 예전 저장값(ko/jp/un)은 전체로 */
 
     /* ---- 제목 도우미 (#288): 자리마다 정한 규칙으로 줄인다 */
     static std::string short_of(const UiGame & g) { return g.short_t.empty() ? auto_short(g.title) : g.short_t; }
@@ -215,23 +220,22 @@ struct Ui {
     std::vector<int> vents(int gi) const { std::vector<int> r; if (gi < 0 || gi >= (int)games.size()) return r; for (size_t i = 0; i < games[gi].ents.size(); i++) if (!games[gi].ents[i].hidden) r.push_back((int)i); return r; }
     /* t41 (#306): 탭이 실행 언어를 정한다 — 한글판 탭은 원판(jp) 항목을, 원판 일본어 탭은 jp 가 아닌 항목을 ←→ 순환·행 표시에서 뺀다. 전체 탭은 전부. 항목 언어가 비면 작품 언어를 따른다. 걸러서 비면 전부(안전). 편집 메뉴(vents)는 그대로 전부 본다. */
     std::vector<int> tvents(int gi) const {
-        std::vector<int> v = vents(gi); if (tab == TAB_ALL || tab == TAB_UN || gi < 0 || gi >= (int)games.size()) return v;
+        std::vector<int> v = vents(gi); if (tab != TAB_PAT || gi < 0 || gi >= (int)games.size()) return v;
         const UiGame & g = games[gi]; std::vector<int> r;
-        for (int i : v) { const std::string & el = g.ents[i].lang.empty() ? g.lang : g.ents[i].lang; if (tab == TAB_JP ? el == "jp" : el != "jp") r.push_back(i); }
+        for (int i : v) { const std::string & el = g.ents[i].lang.empty() ? g.lang : g.ents[i].lang; if (el != "jp") r.push_back(i); }
         return r.empty() ? v : r;
     }
     int row_ent(int gi) const {   /* 행이 지금 가리키는 실행 방법. 정의가 없으면 -1(자동 판정) */
         std::vector<int> v = tvents(gi); if (v.empty()) return -1; const UiGame & g = games[gi];
         if (gi < (int)rent.size() && rent[gi] >= 0) for (int i : v) if (i == rent[gi]) return i;
-        if (tab == TAB_JP) for (int i : v) if (g.ents[i].lang == "jp") return i;
         if (!g.defent.empty()) for (int i : v) if (g.ents[i].vgi < 0 && g.ents[i].name == g.defent) return i;
         for (int i : v) if (g.ents[i].vgi < 0) return i;
         return v[0];
     }
     bool row_in_tab(int gi) const {
         const UiGame & g = games[gi]; if (!g.variant_of.empty()) return false;
-        if (tab == TAB_ALL) return true; if (tab == TAB_KO) return g.lang == "ko"; if (tab == TAB_UN) return g.lang.empty();
-        if (g.lang.empty()) return false; if (g.lang == "jp") return true; for (auto & e : g.ents) if (!e.hidden && e.lang == "jp") return true; return false;
+        if (tab == TAB_ALL) return true; if (tab == TAB_FAV) return g.fav; if (tab == TAB_REC) return g.last_run > 0;
+        return !g.plang.empty();   /* 패치: 한글판 판정(lang=ko)이거나 폴더 이름 표지(_kr _en _zh …)가 있는 작품 */
     }
     int ent_warn(int gi, int ei) {   /* 1 = 경고 있음 */
         if (gi < 0 || gi >= (int)games.size() || ei < 0 || ei >= (int)games[gi].ents.size()) return 0;
@@ -278,7 +282,7 @@ struct Ui {
     }
     void renumber_order() { for (size_t k = 0; k < vis.size(); k++) games[vis[k]].order_n = (int)(k + 1) * 10; }
     /* 처음 한 번: 마지막 작품이 탭에 안 보이면 탭을 맞춘다 */
-    void fit_tab_to_cur() { int b = base_of(cur); if (b < 0 || b >= (int)games.size()) return; if (row_in_tab(b)) return; tab = games[b].lang == "jp" ? TAB_JP : games[b].lang == "ko" ? TAB_KO : TAB_UN; if (!row_in_tab(b)) tab = TAB_ALL; }
+    void fit_tab_to_cur() { int b = base_of(cur); if (b < 0 || b >= (int)games.size()) return; if (row_in_tab(b)) return; tab = TAB_ALL; }
 
     /* ---- 편집 상태 */
     int eg = -1;                 /* 편집 대상 작품(user.ini 를 쓸 폴더) */
@@ -316,7 +320,7 @@ struct Ui {
     void shr_open_make(int g, int menu_i); void shr_open_import(); void shr_preview(const std::string & code);
     void d_share(Canvas & c); void k_share(UKey k, Act & a); void d_shimp(Canvas & c); void k_shimp(UKey k, Act & a);
     void d_shprev(Canvas & c); void k_shprev(UKey k, Act & a);
-    static int conf_grp_of(int i) { if (i == 34 || i == 36 || i == 37) return 1; if (i == 28) return 3; if (i >= 22) return 2;   /* E2R: overlay pos rows */
+    static int conf_grp_of(int i) { if (i >= 70 && i <= 77) return 1;   /* M15c: 통로 슬라이더 = 소리 */ if (i == 34 || i == 36 || i == 37) return 1; if (i == 28) return 3; if (i >= 22) return 2;   /* E2R: overlay pos rows */
         return (i >= 1 && i <= 3) || i == 16 || i == 17 || i == 19 || i == 20 || i == 21 || i == 26 /*E1R*/ ? 1 : (i == 8 || (i >= 11 && i != 15)) ? 3 : 2; }
     void leave_cfg() {   /* leaving S_SCREEN / S_CONF: back to the settings hub when it was opened from there */
         const bool sc = scr == S_SCREEN;
@@ -924,9 +928,7 @@ struct Ui {
             fnt_opts.clear(); { static const char * fm[1] = { "mg" }; for (const char * q : fm) { bool any = false; for (auto & f : mfonts) { std::string f_; int s_; bool b_; if (f.ok && mf_split(f.name, f_, s_, b_) && f_ == q) any = true; } if (any) fnt_opts.push_back(std::string("#") + q); } }   /* t855: M갈무리 계열 3 → quiple 갈무리 → 옛 글꼴 → 크기 · 굵기 줄 */
             /* #1729: 메뉴 글꼴 선택지 = M갈무리만(크기 10·12·15 · Bold). quiple 갈무리·옛 글꼴·둥근·굴린은 뺌 */
             if (mf_have("galmuri14")) fnt_opts.push_back("galmuri14"); if (mf_have("galmuri14b")) fnt_opts.push_back("galmuri14b"); for (auto & x_ : mfonts) if (x_.ok && mf_user(x_.name)) fnt_opts.push_back(x_.name); fnt_opts.push_back("builtin"); fnt_opts.push_back("#sz"); fnt_opts.push_back("#bd");
-#if !defined(__ANDROID__)
             fnt_opts.push_back("#mk");   /* t865: 내 글꼴 가져오기 (윈도 먼저) */
-#endif
    /* t857: 슨상 「14」 - quiple 갈무리14 복원 */   /* t858: galmuri14b (합성 Bold 시트) */
             sel = 0; { std::string f_; int s_; bool b_; const std::string want = mf_split(font_ui, f_, s_, b_) ? std::string("#") + f_ : font_ui; for (size_t i = 0; i < fnt_opts.size(); i++) if (fnt_opts[i] == want) sel = (int)i; } scr = S_FONT; return;
         }
@@ -936,9 +938,7 @@ struct Ui {
             for (auto & f : fonts) if (f.ok && f.group == fnt_need) fnt_opts.push_back(f.name);   /* t52c: 이 작품의 묶음 글꼴을 먼저, 그다음 다른 묶음·전용 글꼴도 고를 수 있다(전용 글꼴 작품용) */
             for (auto & f : fonts) if (f.ok && f.group != fnt_need) fnt_opts.push_back(f.name);
         } else { std::string grp = mode == 0 ? "ks2350" : "jis"; fnt_need = grp; for (auto & f : fonts) if (f.ok && f.group == grp) fnt_opts.push_back(f.name); for (auto & f : fonts) if (f.ok && f.group != grp) fnt_opts.push_back(f.name); }   /* t52c: 다른 묶음도 고를 수 있다 */
-#if !defined(__ANDROID__)
         if (mode == 0) fnt_opts.push_back("#mk");   /* t865: 내 글꼴 가져오기 */
-#endif
         sel = 0; std::string cv = fnt_cur(); for (size_t i = 0; i < fnt_opts.size(); i++) if (fnt_opts[i] == cv) sel = (int)i; scr = S_FONT;
     }
     int fnt_prev_sel = 0;
@@ -1056,7 +1056,7 @@ struct Ui {
     int & curSel() { if (scr == S_MAIN) return mainsel; if (scr == S_PICK) return pick; if (scr == S_SAVE) return slotsel; if (scr == S_START) return startsel; if (scr == S_SWAP) return swapdrv; if (scr == S_SWAPI) return swapsel; return sel; }
     void go(Scr s, int selv = 0) { scr = s; sel = selv; phos_pg = false; bgfx_pg = false; fnow_cur = -2; if (s == S_EXTRA) extra_sub = 0; }   /* build 5b-3: font-now cache reset / work menu back to its main list */
     void enter_conf_cfg() { cb_g = g; cb_cur = cur; cb_has_t = false; if (cur >= 0 && cur < MAXG) { cb_has_t = has_t[cur]; cb_t = t[cur]; } cb_scope = scope; cb_ovm = (cur >= 0 && cur < MAXG) ? ovm[cur] : 0u; cb_fkr = font_kr; cb_fjp = font_jp; cb_has = true; }
-    static void conf_fields(Settings & d, const Settings & s) { d.bgm = s.bgm; d.se = s.se; d.vo = s.vo; d.device = s.device; d.bmult = s.bmult; d.bmode = s.bmode; d.bsound = s.bsound; d.dsnd = s.dsnd; d.dvol = s.dvol; d.pwrseq = s.pwrseq; d.hddhum = s.hddhum; d.hvol = s.hvol; d.cpuspd = s.cpuspd; d.boot = s.boot; d.bosd = s.bosd; d.ovbtn = s.ovbtn; }   /* 조작 설정(pad)은 하위 화면 [S_PAD] 몫이라 복원하지 않는다 */
+    static void conf_fields(Settings & d, const Settings & s) { d.bgm = s.bgm; d.se = s.se; d.vo = s.vo; d.vol_fm = s.vol_fm; d.vol_ssg = s.vol_ssg; d.vol_ssgv = s.vol_ssgv; d.vol_rhy = s.vol_rhy; d.vol_adp = s.vol_adp; d.vol_p86 = s.vol_p86; d.vol_cd = s.vol_cd;   /* M15c (ch_seen 제외: 새로 걸리면 유지) */ d.device = s.device; d.bmult = s.bmult; d.bmode = s.bmode; d.bsound = s.bsound; d.dsnd = s.dsnd; d.dvol = s.dvol; d.pwrseq = s.pwrseq; d.hddhum = s.hddhum; d.hvol = s.hvol; d.cpuspd = s.cpuspd; d.boot = s.boot; d.bosd = s.bosd; d.ovbtn = s.ovbtn; }   /* 조작 설정(pad)은 하위 화면 [S_PAD] 몫이라 복원하지 않는다 */
     bool conf_restore() { if (!cb_has) return false; cb_has = false; conf_fields(g, cb_g); if (cb_cur >= 0 && cb_cur < MAXG) { if (cb_has_t) { has_t[cb_cur] = true; conf_fields(t[cb_cur], cb_t); } else has_t[cb_cur] = false; } if (cb_cur >= 0 && cb_cur < MAXG) { ov_set(cb_cur, cb_ovm); sync_t(cb_cur); } scope = cb_scope; font_kr = cb_fkr; font_jp = cb_fjp; return true; }
     void enter_screen_cfg() { pre_i = 0; phos_pg = false; bgfx_pg = false; bk_cur = cur; bk_ovm = (cur >= 0 && cur < MAXG) ? ovm[cur] : 0u; backup = eff(); backup_has = true; bk_wmult = wmult; bk_winw = winw; bk_winh = winh; }
     static int clampi(int v, int a, int b) { return v < a ? a : v > b ? b : v; }
@@ -1102,6 +1102,7 @@ static void settings_write(const Ui & u, FILE * f) {
     fprintf(f, "; " KH_FULLNAME " 설정 -- [global] 전역, [작품id] 작품별 덮어쓰기(작품별 > 전역)\n[global]\n"); ini_put(f, u.g); fprintf(f, "all_global=%d\n", u.all_global ? 1 : 0);
     fprintf(f, "lastgame=%d\nwmult=%d\nwinw=%d\nwinh=%d\ngamefolder=%s\nlang=%d\n", u.cur, u.wmult, u.winw, u.winh, u.gamefolder.c_str(), u.lang);
     fprintf(f, "lastgame_id=%s\nlastentry=%s\nsort=%s\nsortfav=%d\ntab=%s\nfont_kr=%s\nfont_jp=%s\nmenufont=%s\n", (u.cur >= 0 && u.cur < (int)u.games.size()) ? u.games[u.cur].id.c_str() : "", u.sel_entry.c_str(), Ui::sort_id(u.sortm), u.sortfav ? 1 : 0, Ui::tab_id(u.tab), u.font_kr.c_str(), u.font_jp.c_str(), u.font_ui.c_str());
+    if (u.font_first_jp) fprintf(f, "font_first=jp\n");   /* 4890 */
     fprintf(f, "menufont_v=3\n"); if (u.mfont_chosen) fprintf(f, "menufont_chosen=1\n");   /* t859: 메뉴 글꼴 기본 galmuri14b 이주 표시 */
     for (auto & kv : u.gpad) if (!kv.second.empty()) fprintf(f, "%s=%s\n", kv.first.c_str(), kv.second.c_str());   /* t48e (#646): 전역 패드 배정 btn_* (표준 버튼 이름) */
     fprintf(f, "[last]\n"); for (size_t i = 0; i < u.games.size(); i++) if (u.games[i].last_run > 0) fprintf(f, "%s=%lld\n", u.games[i].id.c_str(), u.games[i].last_run);
@@ -1157,6 +1158,7 @@ static void settings_load(Ui & u, const std::string & path) {
         if (cur == &u.g && s.compare(0, 8, "sortfav=") == 0) { u.sortfav = atoi(s.c_str() + 8) != 0; continue; }
         if (cur == &u.g && s.compare(0, 4, "tab=") == 0) { u.tab = Ui::tab_from(s.substr(4)); continue; }
         if (cur == &u.g && s.compare(0, 5, "lang=") == 0) { int lv = atoi(s.c_str() + 5); u.lang = (lv >= 0 && lv <= 2) ? lv : 0; u.lang_seen = true; continue; }   /* t52g (#133) */
+        if (cur == &u.g && s.compare(0, 11, "font_first=") == 0) { u.font_first_jp = s.substr(11) == "jp"; continue; }   /* 4890 */
         if (cur == &u.g && s.compare(0, 8, "font_kr=") == 0) { u.font_kr = s.substr(8); continue; }
         if (cur == &u.g && s.compare(0, 8, "font_jp=") == 0) { u.font_jp = s.substr(8); continue; }
         if (cur == &u.g && s.compare(0, 8, "font_ui=") == 0) { continue; }   /* t855: 옛 키(갈무리14 기본) 무시 - 새 기본 M갈무리12 */

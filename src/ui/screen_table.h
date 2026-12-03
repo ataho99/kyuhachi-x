@@ -141,6 +141,16 @@ inline Act Ui::key(UKey k) {
     Act a; if (k == UK_NONE) return a;
     if (new_scr()) { Act r2 = key2(k); if (pend.t != A_NONE) { r2 = pend; pend = Act(); } return r2; }
     if (scr == S_QUIT) { k_quit(k, a); return a; }
+    if (scr == S_GAME && g_pause_full && g_ui_panel_fn && g_ui_panel_fn() && (k == UK_UP || k == UK_DOWN || k == UK_LEFT || k == UK_RIGHT)) {   /* v076zn: 아래 화면 일시정지 = 2열 격자 — 방향키 상하좌우 */
+        const bool nx_ = !stage_next_label.empty(); std::vector<std::vector<int>> g_ = { {0}, {1, 2}, {3, 4}, {5, 6}, {7, 8} }; if (nx_) g_.push_back({10 }); g_.push_back({9 });
+        static int lastcol_ = 0; int rr = 0, cc = 0; for (size_t i = 0; i < g_.size(); i++) for (size_t j = 0; j < g_[i].size(); j++) if (g_[i][j] == sel) { rr = (int)i; cc = (int)j; }
+        const int R_ = (int)g_.size();
+        if (k == UK_LEFT) { if (g_[rr].size() > 1) { cc = 0; lastcol_ = 0; } }
+        else if (k == UK_RIGHT) { if (g_[rr].size() > 1) { cc = 1; lastcol_ = 1; } }
+        else { if (g_[rr].size() > 1) lastcol_ = cc; rr = (k == UK_UP) ? (rr + R_ - 1) % R_ : (rr + 1) % R_; cc = g_[rr].size() > 1 ? lastcol_ : 0; }
+        sel = g_[rr][cc < (int)g_[rr].size() ? cc : 0]; return a;
+    }
+    if ((scr == S_HELP || scr == S_ABOUT) && in_game && g_ui_panel_fn && g_ui_panel_fn() && (k == UK_UP || k == UK_DOWN)) { g_rdpg += (k == UK_UP ? -1 : 1); return a; }   /* v076zn: 읽기 화면 쪽 넘김 */
     int n = nitems(), & cs = curSel(); if (n < 1) n = 1;
     if (k == UK_UP || k == UK_DOWN) {
         if (scr == S_PICK && reorder) { int p2 = pick + (k == UK_UP ? -1 : 1); if (pick < (int)vis.size() && p2 >= 0 && p2 < (int)vis.size()) { std::swap(vis[pick], vis[p2]); pick = p2; renumber_order(); dirty = true; } return a; }

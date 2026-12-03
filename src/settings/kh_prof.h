@@ -683,6 +683,7 @@ inline const DbGame * db_find(const std::vector<DbGame> & db, const std::vector<
 }
 
 /* 빌드 3 (#547): 목록 구분 — lang=ko|jp(gamedb 의 sha1 일치 항목 또는 사용자 지정)가 있을 때만 그것, 나머지는 추측하지 않고 빈 값(미분류) */
+inline bool & kh_font_first_jp() { static bool v = false; return v; }   /* 4890: 첫 실행에서 시스템 언어가 영어·일본어일 때 true(settings.ini font_first=jp). 한국어/기존 설치 = false */
 inline std::string eff_lang(const Profile & p) {
     auto g = [&](const char * k) -> std::string { auto it = p.kv.find(k); return it == p.kv.end() ? std::string() : it->second; };
     std::string l = g("lang"); if (l == "ko" || l == "jp") return l;
@@ -787,7 +788,8 @@ inline Profile resolve(const std::string & dir, const std::vector<ImgInfo> & img
         /* t44a (#494): 사용자 「언어」(lang=ko/jp)는 저장된 font_kind 보다 먼저 본다 — font= 가 없을 때만. 자동 감지는 lang 이 비고 font_kind 도 비었을 때의 기본값 */
         if (!hf) { std::string l0 = p.kv.count("lang") ? p.kv["lang"] : std::string(); if (l0 == "jp") { p.kv["font_kind"] = "jp"; p.kv["font_kind_src"] = "user"; } else if (l0 == "ko") { p.kv["font_kind"] = "kr"; p.kv["font_kind_src"] = "user"; }
           else if (!hk) { if (lg == "ko") { p.kv["font_kind"] = "kr"; p.kv["font_kind_src"] = "list"; }
-          else if (l0.empty() && (p.kv.count("dosfd") || p.src == "자동" || (p.kv.count("sha1s") && !p.kv.count("dbid")))) { p.kv["font_kind"] = "jp"; p.kv["font_kind_src"] = "auto"; } } }   /* t43c (#330-2): 자동·자동등록 + lang 미지정 + 한글 증거 없음 = 일본어 원판 → jp_default */   /* t39ui3: lang 이 명시되지 않은 항목은 옛 동작(번들 한글 글꼴) 유지 - 이관 전 데이터가 일본어 글꼴로 바뀌지 않게 */
+          else if (l0.empty() && (p.kv.count("dosfd") || p.src == "자동" || (p.kv.count("sha1s") && !p.kv.count("dbid")))) { p.kv["font_kind"] = "jp"; p.kv["font_kind_src"] = "auto"; }
+          else if (l0.empty() && kh_font_first_jp()) { p.kv["font_kind"] = "jp"; p.kv["font_kind_src"] = "first"; } } }   /* 4890: 첫 실행 언어가 영어·일본어면 한글 증거 없는 항목의 글꼴 기본 = 일본어 원판(font=·font_kind=·lang= 가 있으면 그것이 먼저) */   /* t43c (#330-2): 자동·자동등록 + lang 미지정 + 한글 증거 없음 = 일본어 원판 → jp_default */   /* t39ui3: lang 이 명시되지 않은 항목은 옛 동작(번들 한글 글꼴) 유지 - 이관 전 데이터가 일본어 글꼴로 바뀌지 않게 */
     }
     st.step(p, "계산(언어·글꼴 기본, 해시→파일명)"); st.emit(p);   /* t48a (#614 ③) */
     return p;

@@ -10,7 +10,7 @@ inline void Ui::d_quit(Canvas & c) {
         put_(phr_("게임을 끝낼까요?"), 3, RX + RW / 2, PHr * 37 / 100, RW - 2 * mg, WH, NOBG);
         hits.clear(); ov::g_chit.clear();
         for (int b = 0; b < 2; b++) {
-            const int idx = b == 0 ? 2 : 0; const bool on = quitsel == idx && g_helpdev != 2; const int X0 = RX + mg + b * (c2 + gp);
+            const int idx = b == 0 ? 2 : 0; const bool on = quitsel == idx && g_curvis; const int X0 = RX + mg + b * (c2 + gp);
             const uint32_t line = b == 0 ? WH : 0xFF5A5A, fill = b == 0 ? 0x14323F : 0x2A0000;
             c.pfill(X0, by0, X0 + c2, by0 + bh, on ? line : fill); ob_(X0, by0, c2, bh, on ? (b == 0 ? K : WH) : line);
             put_(b == 0 ? std::string(phr_("취소")) : std::string(phr_("pg_quit")), 3, X0 + c2 / 2, by0 + bh / 2, c2 - 24, on ? (b == 0 ? K : WH) : line, NOBG);

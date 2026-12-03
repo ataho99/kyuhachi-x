@@ -3,13 +3,20 @@
  * 줄 구성 = 적용 범위 + 재배정 8줄(←→↑↓ Enter Esc Space Tab) + 고정 4줄(MENU/KBD/L/R, 표시만).
  * ○=키 고르기(S_PADKEY·S_KBPICK 재사용, 터치용 목록) · △=초기화(삭제=기본값) · ×=뒤로(S_PAD). */
 inline void Ui::d_touch(Canvas & c) {
-    titlebar(c, phr_("조작 설정"));
+    if (!(in_game && c.xf() && g_ui_panel_fn && g_ui_panel_fn())) titlebar(c, phr_("조작 설정"));
     std::map<std::string, std::string> wm; if (scope == 1 && env.touch_get && cur >= 0 && cur < (int)games.size()) env.touch_get(cur, wm);   /* 한 번만 읽는다 */
     auto val = [&](int i, bool & fw, bool & df) -> std::string {
         std::string k = touch_key(i); fw = false; df = false;
         auto it = wm.find(k); if (it != wm.end() && !it->second.empty()) { fw = true; return it->second; }
         auto g2 = gpad.find(k); if (g2 != gpad.end() && !g2->second.empty()) return g2->second;
         df = true; return touch_default(i); };
+    if (in_game && c.xf() && g_ui_panel_fn && g_ui_panel_fn()) {   /* v076zn: 아래 화면 새 틀 */
+        std::vector<PBRow> pr; { PBRow w; w.a = phr_("적용 범위"); w.b = scope == 1 ? phr_("scope_this") : phr_("전역"); w.hit = 0; w.tri = true; pr.push_back(w); }
+        for (int i = 0; i < TOUCH_N; i++) { bool fw, df; std::string v = val(i, fw, df); PBRow w; w.a = std::string(fw ? "* " : "") + touch_row_name(i); w.b = pad_show(v); w.hit = i + 1; pr.push_back(w); }
+        static const char * const FX2[4] = { "MENU", "KBD", "L", "R" };
+        for (int i = 0; i < 4; i++) { PBRow w; w.a = FX2[i]; w.b = phr_("touch_fixed"); w.dim = true; w.hit = 9 + i; pr.push_back(w); }
+        std::vector<std::string> hd; hd.push_back(phr_("조작 설정")); pb_draw(*this, c, pr, sel, hd, std::vector<std::string>()); return;
+    }
     rbox(c, 16, 24, 288, 296, WH, phr_("조작 설정"));
     std::vector<std::string> r; r.push_back(phr_("적용 범위"));
     for (int i = 0; i < TOUCH_N; i++) { bool fw, df; val(i, fw, df); r.push_back(std::string(fw ? "* " : "  ") + fit(touch_row_name(i), 220)); }

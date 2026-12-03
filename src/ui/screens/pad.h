@@ -1,7 +1,7 @@
 #pragma once
 /* screens/pad.h -- S_PAD: 패드 버튼 배정 (빌드 5a: 버튼 16개 · 패드 모양 배치. 왼쪽 목록 = 고르는 줄, 오른쪽 = 배치 그림) */
 inline void Ui::d_pad(Canvas & c) {
-    titlebar(c, phr_("조작 설정"));
+    if (!(in_game && c.xf() && g_ui_panel_fn && g_ui_panel_fn())) titlebar(c, phr_("조작 설정"));
     Settings & s = eff();
     std::map<std::string, std::string> wm; if (scope == 1 && env.pad_get && cur >= 0 && cur < (int)games.size()) env.pad_get(cur, wm);   /* 한 번만 읽는다 */
     auto val = [&](int i, bool & fw, bool & df) -> std::string {
@@ -9,6 +9,13 @@ inline void Ui::d_pad(Canvas & c) {
         auto it = wm.find(k); if (it != wm.end() && !it->second.empty()) { fw = true; return it->second; }
         auto g2 = gpad.find(k); if (g2 != gpad.end() && !g2->second.empty()) return g2->second;
         df = true; return pad_default(i); };
+    if (in_game && c.xf() && g_ui_panel_fn && g_ui_panel_fn()) {   /* v076zn: 아래 화면 새 틀 — 이름 + 값(둘째 줄), 줄이 많으면 쪽 넘김 */
+        std::vector<PBRow> pr; { PBRow w; w.a = phr_("적용 범위"); w.b = scope == 1 ? phr_("scope_this") : phr_("전역"); w.hit = 0; w.tri = true; pr.push_back(w); }
+        { PBRow w; w.a = phr_("pad_decide"); w.b = std::string("\xE2\x86\x92") + (s.pad == 1 ? "\xE2\x86\x93" : "\xE2\x86\x92"); w.hit = 1; w.tri = true; pr.push_back(w); }
+        for (int i = 0; i < PAD_N; i++) { bool fw, df; std::string v = val(i, fw, df); PBRow w; w.a = std::string(fw ? "* " : "") + pad_row_name(i); w.b = pad_show_s(v); w.hit = i + 2; pr.push_back(w); }
+        { PBRow w; w.a = phr_("touch_row"); w.hit = PAD_N + 2; pr.push_back(w); }
+        std::vector<std::string> hd; hd.push_back(phr_("조작 설정")); pb_draw(*this, c, pr, sel, hd, std::vector<std::string>()); return;
+    }
     rbox(c, 16, 24, 288, 296, WH, (std::string("[") + phr_("패드 버튼") + "] " + phr_("tab_hot") + " (R)").c_str());
     std::vector<std::string> r = { phr_("적용 범위"), phr_("pad_decide") };
     for (int i = 0; i < PAD_N; i++) { bool fw, df; val(i, fw, df); r.push_back(std::string(fw ? "* " : "  ") + fit(pad_row_name(i), 220)); }
