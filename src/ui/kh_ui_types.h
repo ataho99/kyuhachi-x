@@ -101,6 +101,7 @@ struct UiGame {
     /* t39 */
     std::string lang, short_t, dir, imgdir, variant_of, fgroup, gfont, defent;   /* lang ko|jp|빈값(미분류) · short= · 폴더 · 이미지 폴더 · 변형이면 기반 id · 글꼴 묶음(전용=custom) · 전용 글꼴 이름 · 기본 항목 */
     int base = -1; bool fav = false, need_install = false; long long last_run = 0; int order_n = 0;   /* base = 변형이면 기반 작품 index */
+    std::string title_ko, title_en, title_fb, short_ko, plang;   /* v076zu 4102-47: 앱 언어별 제목 · 한글 줄임말 원본 · 패치 언어(빈칸=원판) */
     std::vector<UiEnt> ents;
 };
 

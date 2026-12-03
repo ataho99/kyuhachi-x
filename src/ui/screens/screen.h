@@ -17,7 +17,7 @@ inline void Ui::d_screen(Canvas & c) {   /* t48c (#624·#625): 필터 1줄 + 효
     const int rs = (sel >= 0 && sel < (int)ri.size()) ? ri[sel] : 0;
     const int NR = (int)ri.size(), CAP = 184 / PY; const int top = lst_win(NR, sel, CAP);   /* t848: 마지막 줄이 상자 아래 테두리에 닿지 않게 한 줄 덜 */   /* kx-nova: 스크롤 */
     { std::vector<bool> dm(n.size(), false); for (size_t q = 0; q < ri.size(); q++) if (ri[q] == 13 && s.ratio == 2) dm[q] = true;
-      const size_t e2 = (size_t)std::min(NR, top + CAP); std::vector<std::string> n2(n.begin() + top, n.begin() + e2); std::vector<bool> d2(dm.begin() + top, dm.begin() + e2); items(c, 40, 44, 256, n2, sel - top, PY, &d2); }
+      const size_t e2 = (size_t)std::min(NR, top + CAP); std::vector<std::string> n2(n.begin() + top, n.begin() + e2); std::vector<bool> d2(dm.begin() + top, dm.begin() + e2); (g_pbcap ? (void)(g_pbcap->base = top) : (void)0, items(c, 40, 44, 256, n2, sel - top, PY, &d2)); }
     lst_arrows(c, top, NR, CAP, 296, 29, 228);
     rbox(c, 320, 24, 304, 220, WH, phr_("선택지"));
     auto row = [&](int i) { return rs == i; };
@@ -35,7 +35,7 @@ inline void Ui::d_screen(Canvas & c) {   /* t48c (#624·#625): 필터 1줄 + 효
     { const char * vp_[] = { phr_("가운데"), phr_("위쪽"), phr_("아래쪽") }; choices(c, 344, Y(16), vp_, 3, s.vpos, s.ratio == 1 ? WH : GY, row(16)); }   /* t848 */
     { char vb_[16]; snprintf(vb_, sizeof vb_, "%+d", s.vofs); barv(c, 340, Y(17), 216, (s.vofs + 40) / 80.0, "-40", "+40", s.ratio == 1 ? WH : GY, row(17)); text(c, 566, Y(17), vb_, WH, K); }   /* v076c 3841: 세로 이동 */
     { const char * bo_[] = { phr_("끔"), phr_("켬") }; choices(c, 344, Y(18), bo_, 2, s.bosd, WH, row(18)); }   /* v076c: 배속 표시(오버레이에서 이동) */
-    { const char * fp_[] = { "OFF", "ON" }; choices(c, 344, Y(19), fp_, 2, s.fpsd ? 1 : 0, WH, row(19)); }   /* v076c: FPS 표시 */
+    { const char * fp_[] = { phr_("끔"), phr_("켬") }; choices(c, 344, Y(19), fp_, 2, s.fpsd ? 1 : 0, WH, row(19)); }   /* v076c: FPS 표시 */
     if (scope == 0) { const char * bp_[] = { phr_("bp_tl"), phr_("bp_tr"), phr_("bp_bl"), phr_("bp_br"), phr_("끔") }; choices(c, 344, Y(20), bp_, 5, s.backpos, WH, row(20)); }   /* v076c: 뒤로가기 위치 */
     const char * sh[] = { "sharp", "nearest" }; choices(c, 344, Y(2), sh, 2, s.shader == 2 ? 1 : 0, WH, row(2));   /* t856 (슨상 07:47 「샤퍼는 삭제 해도 되고」): sharper 삭제 - 저장된 3 은 sharp 로 읽음 */
     char b[16]; const int fxv[4] = { s.scan, s.mask, s.bleed, s.glow };
@@ -84,7 +84,7 @@ inline Act Ui::k_screen_conf(UKey k, Act & a) {
     if (scr == S_SCREEN && bgfx_pg) return k_bgfx(k, a);   /* t662 (#635) */
     const Scr scr0 = scr; const std::vector<int> ri = rowids(scr0); const int sidx = sel; const int sid = (sidx >= 0 && sidx < (int)ri.size()) ? ri[sidx] : 0;
     if (k == UK_TRI && scope == 1 && cur >= 0 && cur < MAXG) {   /* build 9: triangle on a marked line = that line back to the global value */
-        const unsigned long long ib = (sid < (scr0 == S_SCREEN ? 15 : 38) || (scr0 == S_SCREEN && (sid >= 16 && sid <= 19)) || (scr0 == S_CONF && ((sid >= 48 && sid <= 50) || (sid >= 62 && sid <= 66)))) ? indiv_bit(scr0, sid) : 0ull;
+        const unsigned long long ib = (sid < (scr0 == S_SCREEN ? 15 : 38) || (scr0 == S_SCREEN && (sid >= 16 && sid <= 19)) || (scr0 == S_CONF && ((sid >= 48 && sid <= 50) || (sid >= 62 && sid <= 66) || (scr0 == S_CONF && sid >= 70 && sid <= 76)))) ? indiv_bit(scr0, sid) : 0ull;   /* M15c */
         if (ib && (ovm[cur] & ib)) { ov_set(cur, ovm[cur] & ~ib); sync_t(cur); dirty = true; a.t = A_APPLY; return a; }
     }
     struct Gd { Ui & u; Scr s0; int sidx, sid, gi; bool have; Settings pre;   /* #587: 줄 위치 ↔ 실제 줄 번호 · 이 작품 범위에서 바뀐 줄만 개별 값으로 */
@@ -167,6 +167,9 @@ inline Act Ui::k_screen_conf(UKey k, Act & a) {
                 if (sel == 1) s.bgm = clampi(s.bgm + d, 0, 8);
                 if (sel == 2) s.se = clampi(s.se + d, 0, 8);
                 if (sel == 36) s.vo = clampi(s.vo + d, 0, 8);   /* t831: 음성·PCM */
+                if (sel >= 70 && sel <= 76) {   /* M15c: 통로 슬라이더 0..100 (←→ 5씩, 값 바꾸면 A_APPLY -> gh_apply_volume) */
+                    int *vp_ = sel == 70 ? &s.vol_fm : sel == 71 ? &s.vol_ssg : sel == 72 ? &s.vol_ssgv : sel == 73 ? &s.vol_rhy : sel == 74 ? &s.vol_adp : sel == 75 ? &s.vol_p86 : &s.vol_cd;
+                    *vp_ = clampi(*vp_ + d * 5, 0, 100); }
                 if (sel == 5) s.bmult = clampi(s.bmult + d, 0, 4);
                 if (sel == 18) s.cpuspd = clampi(s.cpuspd + d, 0, 3);
                 if (sel == 6) s.bmode = clampi(s.bmode + d, 0, 2);
@@ -216,7 +219,7 @@ inline Act Ui::k_screen_conf(UKey k, Act & a) {
         } else if (k == UK_TRI) { Settings def; Settings & e = eff(); if (scr_s) {   /* E2R */
             e.vpos = def.vpos; e.vofs = def.vofs; e.ratio = def.ratio; e.shader = def.shader; e.curve = def.curve; e.bleed = def.bleed;
             e.glow = def.glow; e.scan = def.scan; e.mask = def.mask; e.phos = def.phos; }
-        else { e.bgm = def.bgm; e.se = def.se; e.vo = def.vo; e.bmult = def.bmult; e.cpuspd = def.cpuspd;
+        else { e.bgm = def.bgm; e.se = def.se; e.vo = def.vo; e.vol_fm = def.vol_fm; e.vol_ssg = def.vol_ssg; e.vol_ssgv = def.vol_ssgv; e.vol_rhy = def.vol_rhy; e.vol_adp = def.vol_adp; e.vol_p86 = def.vol_p86; e.vol_cd = def.vol_cd;   /* M15c (ch_seen 제외: 새로 걸리면 유지) */ e.bmult = def.bmult; e.cpuspd = def.cpuspd;
             e.bmode = def.bmode; e.boot = def.boot; e.bosd = def.bosd; e.bsound = def.bsound;
             if (conf_grp == 1) { e.dsnd = def.dsnd; e.dvol = def.dvol; e.pwrseq = def.pwrseq;
                 e.hddhum = def.hddhum; e.hvol = def.hvol; e.mclick = def.mclick; e.vibe = def.vibe; e.vibe_pct = def.vibe_pct; /*E1R*/

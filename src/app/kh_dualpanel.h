@@ -28,16 +28,17 @@ struct Lay {
     Rect strip[NSTRIP], kb, pad, bL, bR, tabK, tabP; int rh = 0;
     bool big = false; int nbig = 0; Rect bigk[24]; int bigi[24] = {};   /* v076za B1: 큰 키 격자 */
     int ssc = 1;   /* v076zc: 윗줄 버튼 공통 글자 배율(모든 버튼 같은 크기) */
+    int nk0 = 0; Rect k0r[64]; int k0i[64] = {};   /* v076zq #4102-27: 새 키 배치(배치 0) — 놓인 키만 칸 좌표를 가짐 */
 };
 static const char * strip_name(int i) { return i == 5 ? "\xEB\xB0\xB0\xEC\xB9\x98" : i == 0 ? "ts_menu" : i == 4 ? "ts_disk" : k_strip[i]; }   /* v076ze #4059: ja 윗줄 4글자 라벨(メニュー·ディスク)이 배율을 깎던 것 — 윗줄 전용 짧은 이름 */   /* v076zc #4027-3: 배치 버튼 라벨 = 「배치」 하나(모드 이름 없음) */
 /* 비율 배치 규칙: 윗줄 7버튼 / 키보드(25.5u x 6줄, 폭 가득) / 아래에 트랙패드 + L·R. 아래 자리가 90dp 보다 작으면 [키보드|패드] 탭으로 접는다 */
 static void calc_layout(Lay & L, int W, int H, float d) {
-    L.W = W; L.H = H; L.d = d > 0.5f ? d : 2.625f; L.big = false; L.nbig = 0;   /* v076zc #4027 A: 이전 계산의 큰 키가 패드 모드에 남던 버그(Lay 를 다시 쓰므로 매번 비움) */
+    L.W = W; L.H = H; L.d = d > 0.5f ? d : 2.625f; L.big = false; L.nbig = 0; L.nk0 = 0;   /* v076zc #4027 A: 이전 계산의 큰 키가 패드 모드에 남던 버그(Lay 를 다시 쓰므로 매번 비움) */
     L.m = (int)fmaxf(6.0f * L.d, 0.013f * W); L.g = (int)fmaxf(3.0f * L.d, 0.0065f * W);
     int sh = (int)fmaxf(32.0f * L.d, 0.074f * H); int bw = W - 2 * L.m - (NSTRIP - 1) * L.g; if (bw < 7) bw = 7;
     {   /* v076zc #4027-2: 윗줄 글씨 = 전부 같은 배율. 버튼 폭은 글자 길이에 비례해 나눈다(글씨는 줄이지 않고 폭을 배분) */
         int tws[NSTRIP]; for (int i = 0; i < NSTRIP; i++) { tws[i] = ov::tw(phr_(strip_name(i))) + 2; if (tws[i] < 8) tws[i] = 8; }
-        int sc = (int)((float)(sh - 8) * 0.55f / 16.0f); if (sc < 1) sc = 1; if (sc > 5) sc = 5; const int pad = (int)(5.0f * L.d);
+        int sc = (int)((float)(sh - 8) * 0.66f / 16.0f); if (sc < 1) sc = 1; if (sc > 5) sc = 5; const int pad = (int)(2.0f * L.d);   /* v076zq #4102-27 4: 윗줄 글씨 키움(칸 높이의 66%, 좌우 여백 2dp) */
         int twmax = 8; for (int i = 0; i < NSTRIP; i++) if (tws[i] > twmax) twmax = tws[i];   /* v076zd #4048-3: 9칸 전부 같은 폭, 글씨는 가장 긴 라벨이 칸에 들어가는 한 크기 */
         for (; sc > 1; sc--) { if ((long)twmax * sc + 2 * pad <= bw / NSTRIP) break; }
         L.ssc = sc; long sumw = 0; int wi[NSTRIP]; for (int i = 0; i < NSTRIP; i++) { wi[i] = 100; sumw += wi[i]; }
@@ -92,8 +93,37 @@ static void calc_layout(Lay & L, int W, int H, float d) {
         const int avail3 = H - L.m - top; int r3 = avail3 / 6; if (r3 < 8) r3 = 8;   /* v076zc #4027 C: 키 높이를 늘려 아래 빈칸을 채움(상한 없음) */
         L.rh = r3; L.kb = { L.m, top, W - 2 * L.m, 6 * r3 }; L.pad = Rect{}; L.bL = Rect{}; L.bR = Rect{};
     }
+    if (kbov::g_padmode == 0 && !kbov::g_padlayout) {   /* v076zq #4102-27/28/29: 새 키 배치. 기준 1240x1080 을 아래 화면 크기에 비례해 늘림. kbswap 0 = 키 위·트랙패드 아래(기본 B) 1 = 트랙패드 위·키 아래(A) */
+        const float fx = (float)W / 1240.0f, fy = (float)H / 1080.0f;
+        auto X = [&](float v) { return (int)(v * fx + 0.5f); }; auto Y = [&](float v) { return (int)(v * fy + 0.5f); };
+        L.collapsed = false; L.tabK = {}; L.tabP = {}; L.big = false; L.nbig = 0; L.nk0 = 0; L.kb = Rect{};
+        const int sx0 = X(8), sg = X(4), sw = (W - 2 * sx0 - 5 * sg) / 6, sy = Y(8), sh2 = Y(88);   /* 윗줄 탭: y8~96, 6칸 */
+        for (int i = 0; i < NSTRIP; i++) L.strip[i] = { sx0 + i * (sw + sg), sy, sw, sh2 };
+        { int twmax = 8; for (int i = 0; i < NSTRIP; i++) { int t = ov::tw(phr_(strip_name(i))) + 2; if (t > twmax) twmax = t; }
+          int sc = (int)((float)(sh2 - 8) * 0.66f / 16.0f); if (sc < 1) sc = 1; if (sc > 5) sc = 5; const int pad = (int)(2.0f * L.d);
+          for (; sc > 1; sc--) { if ((long)twmax * sc + 2 * pad <= sw) break; } L.ssc = sc; }
+        const bool A = kbov::g_kbswap != 0; const float ky0 = A ? 612.0f : 106.0f;
+        auto place = [&](int idx, float x, float y, float w, float h) { if (idx < 0 || L.nk0 >= 64) return; const int x0 = X(x), x1 = X(x + w), y0 = Y(y), y1 = Y(y + h); L.k0i[L.nk0] = idx; L.k0r[L.nk0] = { x0, y0, x1 - x0, y1 - y0 }; L.nk0++; };
+        auto row = [&](float x0, float wtot, int r, const char * const * lb, const int * wt, int n) { float sum = 0; for (int i = 0; i < n; i++) sum += (float)wt[i]; const float u = (wtot - 4.0f * (float)(n - 1)) / sum; float x = x0; for (int i = 0; i < n; i++) { const float w = u * (float)wt[i]; place(kbov::find_label(lb[i]), x, ky0 + 90.0f * (float)r, w, 86.0f); x += w + 4.0f; } };
+        static const char * const l0[] = { "f1", "f2", "f3", "f4", "f5", "f6", "f7", "f8", "f9", "f10" }; static const int w0[] = { 1, 1, 1, 1, 1, 1, 1, 1, 1, 1 };
+        static const char * const l1[] = { "ESC", "1", "2", "3", "4", "STOP", "COPY" }; static const int w1[] = { 1, 1, 1, 1, 1, 1, 1 };
+        static const char * const l2[] = { "CTRL", "A", "S", "D", "RET" }; static const int w2[] = { 1, 1, 1, 1, 1 };
+        static const char * const l3[] = { "SHIFT", "Z", "X", "C", "V", "BS" }; static const int w3[] = { 1, 1, 1, 1, 1, 1 };
+        static const char * const l4[] = { "KANA", "GRPH", "SPACE", "XFER" }; static const int w4[] = { 1, 1, 3, 1 };
+        row(8.0f, 772.0f, 0, l0, w0, 10); row(8.0f, 772.0f, 1, l1, w1, 7); row(8.0f, 772.0f, 2, l2, w2, 5); row(8.0f, 772.0f, 3, l3, w3, 6); row(8.0f, 772.0f, 4, l4, w4, 4);   /* 왼쪽 묶음 x8~780: f1~f10 / ESC 1~4 STP CPY / CTL A S D RET / SFT Z X C V BS / KNA GRP SPC XFR */
+        static const char * const r0[] = { "v1", "v2", "v3", "v4", "v5" }; static const int rw0[] = { 1, 1, 1, 1, 1 };
+        static const char * const r1[] = { "RLUP", "RLDN", "HOME", "HELP" }; static const int rw1[] = { 1, 1, 1, 1 };
+        static const char * const r4[] = { "INS", "DEL", "TAB", "EN" }; static const int rw4[] = { 1, 1, 1, 1 };
+        row(792.0f, 440.0f, 0, r0, rw0, 5); row(792.0f, 440.0f, 1, r1, rw1, 4); row(792.0f, 440.0f, 2, r4, rw4, 4);   /* 오른쪽 묶음 x792~1232 · v076zs A(B2+중앙): INS DEL TAB EN 이 위로 */
+        { const float aw = 107.0f, ag = 4.0f, ax0 = 792.0f + (440.0f - (3.0f * aw + 2.0f * ag)) / 2.0f, ay1 = ky0 + 90.0f * 3.0f, ay2 = ky0 + 90.0f * 4.0f;   /* v076zs: 방향키 4개 = 오른쪽 아래 영역(x792~1232 · 두 줄)의 가로·세로 중앙 (슨상 10:10) */
+          place(kbov::find_label("UP"), ax0 + aw + ag, ay1, aw, 86.0f); place(kbov::find_label("LT"), ax0, ay2, aw, 86.0f); place(kbov::find_label("DN"), ax0 + aw + ag, ay2, aw, 86.0f); place(kbov::find_label("RT"), ax0 + 2.0f * (aw + ag), ay2, aw, 86.0f); }
+        auto box = [&](Rect & r, float x, float y, float w, float h) { const int x0 = X(x), x1 = X(x + w), y0 = Y(y), y1 = Y(y + h); r = { x0, y0, x1 - x0, y1 - y0 }; };
+        if (!A) { box(L.pad, 8.0f, 576.0f, 820.0f, 496.0f); box(L.bL, 838.0f, 576.0f, 394.0f, 244.0f); box(L.bR, 838.0f, 828.0f, 394.0f, 244.0f); }
+        else { box(L.pad, 8.0f, 106.0f, 820.0f, 494.0f); box(L.bL, 838.0f, 106.0f, 394.0f, 242.0f); box(L.bR, 838.0f, 358.0f, 394.0f, 242.0f); }
+    }
 }
 static Rect keyrect(const Lay & L, int i) {
+    if (L.nk0 > 0) { for (int j = 0; j < L.nk0; j++) if (L.k0i[j] == i) return L.k0r[j]; return Rect{}; }   /* v076zq: 새 배치 — 놓이지 않은 키는 빈 칸(그리지도 누르지도 않음) */
     const kbt::Key & k = kbt::g_keys[i]; Rect r; int x10 = k.x4 * 10, w10 = k.w4 * 10;
     if (kbov::g_padmode == 3 || kbov::g_padmode == 0) {   /* v076ze #4059·#4061: 구멍 없이 채움 + 열 맞춤. 윗줄 v1~v5 는 f10 바로 뒤(72)부터 오른쪽 끝(102)까지, INS~RLDN~HOME 은 67~86, 텐키 위 「-」「/」 는 4칸 폭, 아랫줄 ▲ 와 ◀▼▶ 도 67~86 */
         if (k.row == 0 && k.x4 >= 74) { const int q = (k.x4 - 74) / 4; x10 = 720 + 60 * q; w10 = 60; }
@@ -244,8 +274,8 @@ static void draw_menu_panel(std::vector<uint32_t> & buf, const Lay & L) {
     if (g_xok && g_xw == L.W && g_xh == L.H && g_xpx.size() == (size_t)L.W * L.H) { g_inact = false; buf = g_xpx; for (auto & p : buf) p |= 0xFF000000u; return; }   /* v076w: 이미 패널 크기로 그려 둔 메뉴 */
     g_inact = false; buf.assign((size_t)L.W * L.H, C_BG); ov::Canvas c; c.p = buf.data(); c.w = L.W; c.h = L.H; c.shim = false; c.bgfill = false;   /* v076t: 패널 바탕 비 효과 끔 — 메뉴 그림 안의 비 하나만 */
     Rect img, nav[8]; menu_geo(L, img, nav);
-    if (g_menu_px.size() == (size_t)640 * 400) { std::vector<uint32_t> cr((size_t)g_cw * g_ch); for (int y = 0; y < g_ch; y++) memcpy(&cr[(size_t)y * g_cw], &g_menu_px[(size_t)(g_cy + y) * 640 + g_cx], (size_t)g_cw * 4); ov::blit_scaled(c, cr.data(), g_cw, g_ch, img.x, img.y, img.w, img.h); }
-    frame(c, Rect{ img.x - 6, img.y - 6, img.w + 12, img.h + 12 }, C_DIM);
+    /* v076zx #4822: 변환 메뉴(g_xok)가 아직 없을 때 옛 640x400 그림·틀을 아래 화면에 그리지 않는다(예전 메뉴가 잠깐 보이던 것) — 검은 바탕만 */
+    if (false && g_menu_px.size() == (size_t)640 * 400) { std::vector<uint32_t> cr((size_t)g_cw * g_ch); for (int y = 0; y < g_ch; y++) memcpy(&cr[(size_t)y * g_cw], &g_menu_px[(size_t)(g_cy + y) * 640 + g_cx], (size_t)g_cw * 4); ov::blit_scaled(c, cr.data(), g_cw, g_ch, img.x, img.y, img.w, img.h); }
     (void)k_nav; (void)nav;
     for (auto & p : buf) p |= 0xFF000000u;
 }
@@ -258,9 +288,11 @@ static void draw_panel(std::vector<uint32_t> & buf, const Lay & L) {
     if (L.big) for (int j = 0; j < L.nbig; j++) { const int ki = L.bigi[j]; bool dn = kbov::g_pressed[ki] || kbov::g_latch[ki]; button(c, L.bigk[j], kbt::g_keys[ki].label, dn, false); }   /* v076za B1 */
     if ((!L.collapsed || g_tab == 0) && (kbov::g_padmode == 0 || kbov::g_padmode == 3)) {
         int ksc = 5;   /* v076zd #4047-3: 키보드 글씨는 전부 한 크기 — 가장 불리한 칸(가장 긴 3글자·가장 작은 칸)에 맞춤 */
-        for (int i = 0; i < kbt::g_nkeys && i < 160; i++) { const char * lb = short_key(kbt::g_keys[i].label); if (dir_of(lb) >= 0) continue; const Rect r = keyrect(L, i); const int tw = ov::tw(lb); if (tw <= 0) continue;
-            int s1 = (int)fminf((float)(r.h - 8) * 0.55f / 16.0f, (float)(r.w - 2) / (float)(tw > 8 ? tw - 1 : tw)); if (s1 < 1) s1 = 1; if (s1 < ksc) ksc = s1; }
-        for (int i = 0; i < kbt::g_nkeys && i < 160; i++) { Rect r = keyrect(L, i); bool dn = kbov::g_pressed[i] || kbov::g_latch[i]; button(c, r, kbt::g_keys[i].label, dn, false, ksc); }
+        for (int i = 0; i < kbt::g_nkeys && i < 160; i++) { const char * lb = short_key(kbt::g_keys[i].label); if (dir_of(lb) >= 0) continue; const Rect r = keyrect(L, i); if (r.w <= 0) continue; const int tw = ov::tw(lb); if (tw <= 0) continue;
+            int s1 = (int)fminf((float)(r.h - 8) * 0.55f / 16.0f, (float)(r.w - 24) / (float)tw);   /* v076zq #4102-27 6: 글씨 좌우 여백 12px 이상 */  if (s1 < 1) s1 = 1; if (s1 < ksc) ksc = s1; }
+        for (int i = 0; i < kbt::g_nkeys && i < 160; i++) { Rect r = keyrect(L, i); if (r.w <= 0) continue; bool dn = kbov::g_pressed[i] || kbov::g_latch[i];
+            int ks_ = ksc; { const char * lb_ = short_key(kbt::g_keys[i].label); const int tw_ = ov::tw(lb_); if (dir_of(lb_) < 0 && tw_ > 0) { int s2 = (int)fminf(3.0f, fminf((float)(r.h - 8) * 0.62f / 16.0f, (float)(r.w - 10) / (float)tw_)); if (s2 < 1) s2 = 1; if (s2 > ks_) ks_ = s2; } }   /* v076zs B: 키 글씨 약 1.5배 — 칸마다 너비에 맞춰(최대 3배, 좌우 5px 여백) */
+            button(c, r, kbt::g_keys[i].label, dn, false, ks_); }
     }
     if (!L.collapsed || g_tab == 1) {
         if (L.pad.w > 0) {   /* v076e: 트랙패드 없음이면 그리지 않음 */
@@ -295,7 +327,7 @@ static void hook(void) {
     }
     if (g_sw <= 0 || g_sh <= 0) return;
     const unsigned now = SDL_GetTicks();
-    { static int pl_last_ = -1; const int pl_ = kbov::g_padlayout * 4 + kbov::g_padmode; if (pl_last_ != pl_) { pl_last_ = pl_; g_dirty = true; } }
+    { static int pl_last_ = -1; const int pl_ = (kbov::g_padlayout * 2 + kbov::g_kbswap) * 4 + kbov::g_padmode; if (pl_last_ != pl_) { pl_last_ = pl_; g_dirty = true; } }
     { static int ia_ = -1; const int ia = gApp.boot_tick ? 0 : 1; if (ia_ != ia) { ia_ = ia; g_dirty = true; } }   /* v076l: 활성/비활성 바뀌면 다시 그림 */   /* v076e: 배치 바뀌면 다시 그림 */
     { static unsigned fxl_ = 0; if (gApp.ui_.g.bgfx > 0 && now - fxl_ >= 33u) { fxl_ = now; g_dirty = true; } }   /* v076p: 효과 애니메이션 ~30fps */
     if (!g_dirty && now - g_last_post < 1000u) return;
@@ -320,6 +352,7 @@ static void hook(void) {
 } // namespace kd
 static void khd_gl_hook(void) { kd::hook(); }
 static bool khd_panel_on(void) { return kd::g_nw != 0; }
+static bool khd_xf_ready(void) { std::lock_guard<std::mutex> lk(kd::g_mx); return kd::g_xok && kd::g_menu_on; }   /* v076zx #4822: 변환 메뉴가 이미 아래 화면에 올라 있으면 메뉴 스레드가 640x400 메뉴를 또 그릴 필요 없다 */
 static void khd_menu_frame(const uint32_t * px) { std::lock_guard<std::mutex> lk(kd::g_mx); if (kd::g_menu_px.size() != (size_t)640 * 400) kd::g_menu_px.assign((size_t)640 * 400, 0u); if (!kd::g_menu_on) { ov::g_helpdev = 2; g_khd_nosq = true; ov::g_khd_nobk = true; gh_log("MENULAT first menu frame"); }
     if (!kd::g_menu_on || memcmp(kd::g_menu_px.data(), px, (size_t)640 * 400 * 4) != 0) { memcpy(kd::g_menu_px.data(), px, (size_t)640 * 400 * 4); kd::g_menu_on = true; kd::g_dirty = true; } }   /* v076m */
 static void khd_menu_crop(int x, int y, int w, int h) { std::lock_guard<std::mutex> lk(kd::g_mx); if (kd::g_cx != x || kd::g_cy != y || kd::g_cw != w || kd::g_ch != h) { kd::g_cx = x; kd::g_cy = y; kd::g_cw = w; kd::g_ch = h; kd::g_dirty = true; } }   /* v076n */
@@ -352,7 +385,7 @@ static void strip_act(int i, bool down, unsigned dt) {
 }
 static void menu_touch(int ty, int pid, int px, int py, const Rect & img) {   /* v076p: 아래 화면 터치 → 메뉴 가상 좌표(640x400)로 바꿔 위 화면 메뉴 터치와 같은 처리기에 넘김 */
     if (img.w <= 0 || img.h <= 0) return;
-    const bool pf_ = g_xok && ov::g_pause_full && gApp.ui_.scr == ui::S_GAME && g_xh > 0;   /* v076zd: 일시정지 격자는 패널 전체 높이 → y 를 400 으로 눌러 환산 */
+    const bool pf_ = g_xok && ov::g_pause_full && g_xh > 0;   /* v076zs E: S_GAME 만이 아니라 전체 높이 틀(pb_draw)을 쓰는 모든 아래 화면(설정·세이브·디스크 …) — Hit 가 Y0*400/PH 로 놓이므로 같은 식으로 되돌림 */   /* v076zd: 일시정지 격자는 패널 전체 높이 → y 를 400 으로 눌러 환산 */
     const double vx = g_xok ? (double)(px - g_xox) / g_xk : g_cx + (double)(px - img.x) * g_cw / img.w, vy = pf_ ? (double)py * 400.0 / (double)g_xh : g_xok ? (double)(py - g_xoy) / g_xk : g_cy + (double)(py - img.y) * g_ch / img.h;   /* v076w: 변환 메뉴면 변환의 거꾸로 */
     SDL_Event e; SDL_zero(e); e.type = ty; e.tfinger.fingerId = 9000 + pid; e.tfinger.x = (float)(vx / 640.0 + 10.0); e.tfinger.y = (float)(vy / 400.0 + 10.0); e.tfinger.pressure = 1.0f;
     if (ty == SDL_FINGERUP) gh_log("KD 메뉴 탭 v=(%d,%d)", (int)vx, (int)vy);
@@ -378,6 +411,10 @@ static void on_touch(const Touch & t) {
         }
         if (!o.type) return;
         g_own[si] = o;
+        { static int kbn_ = 0; if (kbn_ < 400) { kbn_++;   /* v076zr #4102-34: 터치 키 기록(상시, 400줄까지) */
+            if (o.type == 1 && o.idx >= 0 && o.idx < kbt::g_nkeys) gh_log("KB tap %d,%d -> %s/0x%02X (idx=%d padmode=%d kbswap=%d)", ix, iy, kbt::g_keys[o.idx].label, kbt::g_keys[o.idx].scan, o.idx, kbov::g_padmode, kbov::g_kbswap);
+            else if (o.type == 2) gh_log("KB tap %d,%d -> 윗줄 탭 %d", ix, iy, o.idx);
+            else if (o.type == 4 || o.type == 5 || o.type == 6) gh_log("KB tap %d,%d -> %s (padmode=%d kbswap=%d)", ix, iy, o.type == 4 ? "트랙패드" : (o.type == 5 ? "L" : "R"), kbov::g_padmode, kbov::g_kbswap); } }
         switch (o.type) {
         case 1: kbov::key_down(o.idx); break;
         case 2: g_strip_dn = o.idx; strip_act(o.idx, true, 0); break;
@@ -419,6 +456,7 @@ static void khd_pump(void) {
 #else
 static void khd_gl_hook(void) {}
 static bool khd_panel_on(void) { return false; }
+static bool khd_xf_ready(void) { return false; }
 static void khd_pump(void) {}
 static void khd_menu_frame(const uint32_t *) {}
 static void khd_menu_end(void) {}

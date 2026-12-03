@@ -5,28 +5,30 @@ inline void Ui::d_pick(Canvas & c) {
     titlebar(c, phr_("작품 선택"));
     std::string bt = std::string(sortfav ? "★" : "") + sort_name(sortm) + (reorder ? phr_("  [순서 이동]") : "");   /* t851: 「작품 선택」 머리말은 위 제목줄에 이미 있어 뺀다 */
     rbox(c, 16, 24, 232, 272, WH, bt.c_str());
-    { int x = 26, nun = 0; for (size_t q = 0; q < games.size(); q++) if (games[q].variant_of.empty() && games[q].lang.empty()) nun++; std::string nms[4];
+    { int x = 26; std::string nms[4];
       const int LIM = 222;   /* 목록 상자 192 폭 안쪽 (x 26 ~ 198). t851: 탭 폭 = 글자폭+8, 간격 2 를 정확히 더해 넘치면 단계별로 줄인다 */
-      auto setn = [&](int mode) { for (int t = 0; t < 4; t++) { std::string b = tab_name(t); if (mode >= 1) { static const char * sk[4] = { "tab_s_kp", "tab_s_orig", "tab_s_un", "tab_s_all" }; const char * sn = phr_(sk[t]); if (strcmp(sn, sk[t]) != 0) b = sn; }
-              std::string suf = (t == TAB_UN && nun > 0) ? "(" + std::to_string(nun) + ")" : std::string();
-              if (mode >= 2) suf.clear();   /* v076zc #4039: 탭 이름 2글자 축약 금지 — 안 들어가면 (개수)를 빼고, 그래도 안 들어가면 탭 안쪽 여백만 줄인다(글씨는 그대로) */
-              nms[t] = b + suf; } };
+      auto setn = [&](int mode) { for (int t = 0; t < 4; t++) { std::string b = tab_name(t); if (mode >= 1) { static const char * sk[4] = { "tab_s_all", "tab_s_fav", "tab_s_rec", "tab_s_pat" }; const char * sn = phr_(sk[t]); if (strcmp(sn, sk[t]) != 0) b = sn; }
+              nms[t] = b; } };   /* v076zu #4102-47: 탭 이름에 개수를 붙이지 않는다 */
       int pd_ = 8;
       auto tot = [&]() { int s = 0; for (int t = 0; t < 4; t++) s += tw(nms[t]) + pd_ + 2; return s - 2; };
       for (int mode = 0; mode <= 3; mode++) { pd_ = mode >= 3 ? 4 : 8; setn(mode); if (tot() <= LIM) break; }
       if (g_ovf_on) ovf_box(16, 42, 232, 24);
-      for (int t = 0; t < 4; t++) { const std::string & nm = nms[t]; int w = tw(nm) + pd_; if (t == tab) { c.rect(x - 2, 42, w, 21, WH); text(c, x + 2, 45, nm, K, WH); } else text(c, x + 2, 45, nm, CY, K); x += w + 2; } ovf_nobox(); }
+      for (int t = 0; t < 4; t++) { const std::string & nm = nms[t]; int w = tw(nm) + pd_; if (t == tab) { c.rect(x - 2, 42, w, 21, WH); text(c, x + 2, 45, nm, K, WH); } else text(c, x + 2, 45, nm, CY, K); { Hit th_ = { x - 2, 42, w, 21, -100 - t, pick }; hits.push_back(th_); }   /* v076zv #4795: 탭 터치 — i = -100-탭번호 */
+ x += w + 2; } ovf_nobox(); }
     int nv = (int)vis.size(), n = nv + 2;   /* #1478: nv = 작품 추가 · nv+1 = 이 작품 ▶ */
     if (pick != pick_seen) { pick_seen = pick; pick_since = ts_ms; }
     const int VIS = 9, PT = 24, LX = 32, LWD = 214, AVAIL = 194, Y0 = 70; int top = pick - 4; if (top > n - VIS) top = n - VIS; if (top < 0) top = 0;
     for (int k = 0; k < VIS && top + k < n; k++) {
         int i = top + k, yy = Y0 + k * PT; bool add = i >= nv; int gi = add ? -1 : vis[i]; const bool ownr = i == nv + 1;
         bool d = !add && !blk_row(gi).empty(), fv = !add && games[gi].fav; int wn = add ? 0 : row_warn(gi);
-        int s0 = fv ? 16 : 0, ww = wn ? 16 : 0, av = AVAIL - s0 - ww; std::string full = ownr ? std::string(phr_("이 작품  >")) : add ? std::string(phr_("+ 작품 추가")) : games[gi].title; bool sl = i == pick;
+        const std::string pl_ = (add || ownr) ? std::string() : games[gi].plang; std::string bl_; for (char ch_ : pl_) bl_ += (char)toupper((unsigned char)ch_); if (bl_.size() > 2) bl_.resize(2);
+        const int bw_ = bl_.empty() ? 0 : tw(bl_) + 6;   /* #4102-47: 패치 언어 뱃지 [KO] [EN] … - 원판은 없음 */
+        int s0 = fv ? 16 : 0, ww = wn ? 16 : 0, av = AVAIL - s0 - ww - (bw_ ? bw_ + 2 : 0); std::string full = ownr ? std::string(phr_("이 작품  >")) : add ? std::string(phr_("+ 작품 추가")) : games[gi].title; bool sl = i == pick;
         { Hit ht = { LX - 8, yy - 3, LWD + 2, 22, i, pick }; hits.push_back(ht); }   /* t55a */
         if (sl) c.rect(LX - 8, yy - 3, LWD + 2, 22, d ? GY : WH);
         if (fv) text(c, LX, yy, "★", sl ? K : YL, sl ? (d ? GY : WH) : K);
         if (wn) text(c, LX + AVAIL - 16, yy, "※", sl ? K : OR, sl ? (d ? GY : WH) : K);
+        if (bw_) { const int bx_ = LX + AVAIL - ww - bw_; c.rect(bx_, yy + 1, bw_, 16, sl ? K : CY); text(c, bx_ + 3, yy, bl_, sl ? (d ? GY : WH) : K, sl ? K : CY); }
         c.clip(LX + s0, yy - 3, av, 22);
         { std::string shown = add ? full : ttl_fit(games[gi], av);   /* 글자 단위로 자르고 …  (선택 줄도 같은 방식 - 반쪽 글자가 보이지 않게) */
           if (sl) { const std::string ft = add ? full : games[gi].title; const int o_ = mq_calc(tw(ft), av, pick_since); text(c, LX + s0 - o_, yy, o_ ? ft : shown, K, d ? GY : WH); } else text(c, LX + s0, yy, shown, d ? GY : CY, K); }   /* t851: 선택 줄은 길면 흐른다 (인포 제목과 같은 규칙) */

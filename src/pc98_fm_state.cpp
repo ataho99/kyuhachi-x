@@ -44,6 +44,7 @@ extern "C" void pcm86io_set_lrclock(uint8_t v);
 // r009: fmtimer.c 사본에 접근자 추가(빌드 스크립트가 덧붙임). fmtimer_setreg(0x27) 재호출은 PIC 이벤트를 이중 등록하므로 쓰지 않는다.
 extern "C" void fmtimer_get_nevent_flags(unsigned char *out2);
 extern "C" void fmtimer_set_nevent_flags(const unsigned char *in2);
+extern "C" void kh_ext_resync_pub(void);   // board86.c (zz3)
 
 // ---- FM pointer restore: keyon-excluded variant of fmboard_fmrestore.
 // Uses only public opngen_setreg (opngen.h:174), so no .C copy is needed.
@@ -165,6 +166,7 @@ private:
         }
         fmboard_rhyrestore(&rhythm, 0); // level/pan only, no keyon (fmboard.c:317-330)
         fmtimer_set_nevent_flags(nflags); // 이벤트는 PIC 표(fmport_a/b)로 이미 복원됨 — 플래그만 맞춘다
+        kh_ext_resync_pub(); // 4892/4894: raw 복원 뒤 extend 를 원값(A460 bit0 | reg29 bit7)에서 재계산 — 켜기만 함
     }
 };
 

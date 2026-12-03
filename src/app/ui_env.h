@@ -343,7 +343,15 @@ struct StemJob { std::string id; std::vector<std::string> paths; bool hd = false
 static std::deque<StemJob> g_stemq; static bool g_stem_relo = false;   /* #L6: 목록이 뜬 뒤 한 프레임에 한 작품씩 판정(이미지당 2초 상한 - 넘으면 조용히 「미확인」). 결과는 game.ini 에 남겨 다음부터 다시 읽지 않음 */
 static int g_stem_skip_gid = 0, g_stem_skip_done = 0; static bool g_stem_qlogged = false;   /* #P3-4: 대기열 진단 - 목록 구성 때 세고, 첫 gh_stem_step 에서 한 줄 */
 static void gh_reload_games(void);
+static void gh_stem_step(void);
+static bool g_zn_pend = false; static int g_zn_calls = 0;   /* v076zq #4102-31 ②안: 시작 정리(STEM 대기열 비우기 + 목록 다시 만들기)를 첫 화면을 그린 뒤로 미룬다 */
+static void gh_zn_clean(const char * when) {
+    const uint64_t zn0_ = SDL_GetPerformanceCounter(); const int zq_ = (int)g_stemq.size(); while (!g_stemq.empty()) gh_stem_step();
+    if (gApp.ui_.lang != 0 || g_stem_relo) { g_stem_relo = false; gh_reload_games(); while (!g_stemq.empty()) gh_stem_step(); if (g_stem_relo) { g_stem_relo = false; gh_reload_games(); } }
+    gh_log("ZN 시작 정리(%s): STEM %d건 비움 · 목록 다시 만듦(lang=%d) %.1fms", when, zq_, gApp.ui_.lang, (double)(SDL_GetPerformanceCounter() - zn0_) * 1000.0 / (double)SDL_GetPerformanceFrequency());
+}
 static void gh_stem_step(void) {
+    /* v076zr #4102-34: 정리는 시작 메뉴 루프(uitest.h gh_ui_main_)가 첫 화면을 그린 직후 한 번만 부른다. 게임 중 이 함수는 대기열만 한 건씩 처리(정리를 다시 돌리지 않음). */
     if (!g_stem_qlogged) { g_stem_qlogged = true; gh_log("STEM queue=%d skip=%d(이미 gid 있음) skip2=%d(stem_done·nk_gid·variant_of 있음) table=%d", (int)g_stemq.size(), g_stem_skip_gid, g_stem_skip_done, g_stem.loaded ? 1 : 0); if (gApp.log) fflush(gApp.log); }
     if (g_stemq.empty()) { if (g_stem_relo) { g_stem_relo = false; gh_reload_games(); } return; }
     StemJob j = g_stemq.front(); g_stemq.pop_front(); const std::string gini = gApp.exedir + "\\games\\" + j.id + "\\game.ini"; uint64_t fsz = 0, fmt_ = 0; if (!g_stem.loaded || !aw::file_stat(gini, fsz, fmt_)) { gh_log("STEM %s → none(%s)", j.id.c_str(), !g_stem.loaded ? "표 없음" : "game.ini 없음"); if (gApp.log) fflush(gApp.log); return; }
@@ -394,6 +402,36 @@ static bool gh_tidy_hidden(const std::string & dir) {   /* kx-clean: 목록 정�
     prof::Ini u; return prof::ini_load(dir + "/user.ini", u) && u.count("game") && u["game"].count("tidy_hidden") && u["game"]["tidy_hidden"] == "1";
 }
 static void gh_nk_load_once(void);   /* #L5: 목록을 만들 때 기동 상태표를 쓰므로 미리 선언(정의는 아래 r017 절) */
+/* v076zu #4102-47: 목록 제목을 앱 언어(phr_lang_cur: 0 한 · 1 EN · 2 일)에 맞춘다. 출처 = library_meta(title_ko/title_en/title_jp) · gamedb_nk 영문 제목 · 게임 폴더 제목.
+   사용자가 정한 제목(title_user)은 건드리지 않는다. DB 에서 아무 제목도 못 얻으면 g.title 은 폴더 이름 그대로 - 그 id 는 gh_title_miss 에 모아 로그에 남긴다. */
+static std::vector<std::string> gh_title_miss;
+static bool gh_has_hangul(const std::string & s) { for (size_t i = 0; i + 2 < s.size(); i++) { const unsigned char c = (unsigned char)s[i]; if (c >= 0xEA && c <= 0xED) return true; } return false; }
+static bool gh_all_ascii(const std::string & s) { for (unsigned char c : s) if (c >= 0x80) return false; return true; }
+static void gh_nk_load_once(void);
+static void gh_retitle_all(void) {
+    gh_nk_load_once(); std::unordered_map<std::string, int> gix; for (size_t q = 0; q < gApp.nk_.g.size(); q++) gix[gApp.nk_.g[q].gid] = (int)q;
+    gh_title_miss.clear();
+    for (auto & g : gApp.ui_.games) {
+        if (g.id.empty()) continue;
+        if (g.title_fb.empty()) {   /* 처음 한 번: 후보 모으기 */
+            g.title_fb = g.title_db.empty() ? g.title : g.title_db;
+            const libmeta::Row * lr = libmeta::find(g.id);
+            if (lr && g.plang.empty() && !lr->lang.empty()) g.plang = lr->lang;   /* 표의 lang 칸: 폴더 표지·한글판 판정이 없을 때만 */
+            if (lr) { if (g.title_ko.empty()) g.title_ko = lr->title_ko; if (g.title_en.empty()) g.title_en = lr->title_en; if (g.title_jp.empty()) g.title_jp = lr->title_jp; }
+            if (g.title_en.empty() && !g.nkgid.empty()) { auto it = gix.find(g.nkgid); if (it != gix.end()) g.title_en = gApp.nk_.g[(size_t)it->second].title; }
+            if (g.title_ko.empty() && gh_has_hangul(g.title_fb)) g.title_ko = g.title_fb;
+            if (g.title_en.empty() && g.title_fb != g.id && !g.title_fb.empty() && gh_all_ascii(g.title_fb)) g.title_en = g.title_fb;
+            if (g.title_ko.empty() && g.title_en.empty() && g.title_jp.empty()) gh_title_miss.push_back(g.id);
+        }
+        if (!g.title_user.empty()) continue;
+        const std::string * o[3]; const int L = phr_lang_cur;
+        if (L == 1) { o[0] = &g.title_en; o[1] = &g.title_jp; o[2] = &g.title_ko; } else if (L == 2) { o[0] = &g.title_jp; o[1] = &g.title_en; o[2] = &g.title_ko; } else { o[0] = &g.title_ko; o[1] = &g.title_en; o[2] = &g.title_jp; }
+        std::string t; for (int i = 0; i < 3 && t.empty(); i++) if (!o[i]->empty()) t = *o[i];
+        g.title = t.empty() ? g.title_fb : t;
+        g.short_t = (L == 0 && !g.title_ko.empty() && g.title == g.title_ko) ? g.short_ko : std::string();
+    }
+    gh_log("TITLES lang=%d miss=%d", phr_lang_cur, (int)gh_title_miss.size()); for (auto & m : gh_title_miss) gh_log("TITLE_MISS %s", m.c_str());
+}
 static void gh_ui_init_games(void) {
     struct ErGuard { std::string k; ErGuard() : k(prof::g_entry_req) { prof::g_entry_req.clear(); } ~ErGuard() { prof::g_entry_req = k; } } er_guard;   /* t48a (#615/#616): 직전 실행의 항목 이름(전역 한 칸)이 모든 작품의 목록 판정에 끼지 않게 한다 */
     gApp.ui_.games.clear(); gApp.vlabel.clear(); gh_ui_env_setup();
@@ -428,7 +466,7 @@ static void gh_ui_init_games(void) {
             if (!e.g.title_user.empty()) e.g.short_t.clear();   /* t49a: 바꾼 제목은 자동 줄임을 새로 만든다 */
             { auto vl = p.kv.find("variant_label"); if (vl != p.kv.end() && !vl->second.empty()) gApp.vlabel[d] = vl->second; }
             std::string fn = p.font; { size_t sl = fn.find_last_of("\\/"); if (sl != std::string::npos) fn = fn.substr(sl + 1); if (fn.size() > 4 && (fn.compare(fn.size() - 4, 4, ".bmp") == 0 || fn.compare(fn.size() - 4, 4, ".BMP") == 0)) fn.resize(fn.size() - 4); }
-            if (fn.empty()) { auto fk = p.kv.find("font_kind"); e.g.fgroup = (fk != p.kv.end() && fk->second == "jp") ? "jis" : (e.g.lang == "jp" ? "jis" : "ks2350"); }
+            if (fn.empty()) { auto fk = p.kv.find("font_kind"); e.g.fgroup = (fk != p.kv.end() && fk->second == "kr") ? "ks2350" : (e.g.lang == "ko" ? "ks2350" : "jis"); }   /* 4967 슨상 「전체적용」: 미분류는 jis, 한글 증거(font_kind=kr·lang=ko)만 ks2350 */
             else { e.g.fgroup = "custom"; e.g.gfont = fn; for (auto & f : gApp.ui_.fonts) if (f.ok && f.name == fn && p.font.find_first_of("\\/:.") == std::string::npos) e.g.fgroup = f.group; }
         }
         { auto kvs = [&](const char * k) -> std::string { auto it = p.kv.find(k); return it == p.kv.end() ? std::string() : it->second; };
@@ -506,6 +544,7 @@ static void gh_ui_init_games(void) {
     std::stable_sort(es.begin(), es.end(), [](const E & a, const E & b) { return a.order < b.order; });
     for (auto & e : es) gApp.ui_.games.push_back(e.g);
     ulist::load_all(gApp.ui_.games, &gApp.vlabel);
+    gh_retitle_all();   /* #4102-47 */
     if (hidden_gone_ > 0) { ui::UiGame hg; hg.id = ""; { std::string t_ = phr_("숨겨짐 {N}개"); const size_t p_ = t_.find("{N}"); if (p_ != std::string::npos) t_.replace(p_, 3, std::to_string(hidden_gone_)); hg.title = t_; } hg.disk[0] = phr_("원본 없음"); hg.nosrc = true; gApp.ui_.games.push_back(hg); gh_log("LIST 원본 없는 작품 %d개 숨김(저장소는 붙어 있음) + 개수 줄", hidden_gone_); }   /* v076za A-2 */
     {   /* 빌드 3 (#547): 분류 집계 로그 + 업그레이드 뒤 첫 실행 한 번 안내(파일 이동 없음) */
         int nko = 0, njp = 0, nun = 0; for (auto & g_ : gApp.ui_.games) { if (!g_.variant_of.empty() || g_.id.empty()) continue; if (g_.lang == "ko") nko++; else if (g_.lang == "jp") njp++; else nun++; }
@@ -770,7 +809,7 @@ static bool gh_touch_pos(float fx, float fy, int & vx, int & vy) {   /* finger (
     vx = gh_touch_fl(lx); vy = (gh_fit_eff() == FIT_1610) ? gh_touch_fl(ly - 40.0) : gh_touch_fl(ly * 400.0 / 480.0); if (gh_menu_sq()) vx = gh_menu_ux(vx); return true;
 }
 static void gh_touch_feed(const SDL_Event & e) {
-    pwr::mclk::note_touch();   /* E1R: touch input stays silent */
+    pwr::mclk::note_touch(); ov::g_curvis = false; ov::g_helpdev = 2;   /* v076zs C: 터치 = 화살표 보임 */   /* E1R: touch input stays silent · v076zn: 터치하면 커서 칠함을 끈다 */
     static bool dn = false, mv = false, hz = false; static SDL_FingerID fid = 0; static float x0 = 0, y0 = 0; static int ay = 0, ax = 0;
     const int STEP = 22, SLOP = 14;
     if (e.type == SDL_FINGERDOWN) { if (dn && fid == e.tfinger.fingerId) return; int vx, vy; if (!gh_touch_pos(e.tfinger.x, e.tfinger.y, vx, vy)) return; dn = true; mv = false; fid = e.tfinger.fingerId; x0 = e.tfinger.x; y0 = e.tfinger.y; ay = vy; return; }
@@ -807,19 +846,25 @@ static void gh_touch_feed(const SDL_Event & e) {
         for (int h = (int)U.hits.size() - 1; h >= 0; h--) {   /* rows drawn later (on top) first */
             const ui::Ui::Hit & t = U.hits[h];
             if (vx >= t.x && vx < t.x + t.w && vy >= t.y && vy < t.y + t.h) {
+                if (U.scr == ui::S_PICK && t.i <= -100) { const int nt_ = -100 - t.i; gh_log("TOUCH tap v=(%d,%d) tab %d -> switch", vx, vy, nt_); if (nt_ >= 0 && nt_ < 4) { int keep_ = U.cur; U.tab = nt_; U.rebuild_vis(keep_); U.dirty = true; } return; }   /* v076zv #4795: 작품 선택 탭 터치 */
                 int d = t.i - t.sel; gh_log("TOUCH tap v=(%d,%d) row %d (sel %d, move %d) -> ok", vx, vy, t.i, t.sel, d);
+                if (U.scr == ui::S_GAME) { U.sel = t.i; d = 0; }
+                else if (U.scr == ui::S_SHIM && ov::g_pause_full) { U.sel = t.i; d = 0; }   /* v076zu 4102-46: 메뉴 꾸밈 새 틀 = 줄 번호 직접 지정 */
+                else if ((U.scr == ui::S_CONF || U.scr == ui::S_SCREEN) && ov::g_pause_full && !(U.scr == ui::S_SCREEN && (U.phos_pg || U.bgfx_pg))) { U.sel = t.i; d = 0; }   /* v076zt ⓐ: 아래 화면 설정 = 줄 번호는 목록 전체 기준(top 포함) — 키를 세지 않고 직접 지정 */   /* v076zs D: 아래 화면 일시정지 메뉴는 ↓ 이 격자 한 줄씩 움직여 평면 번호 차이와 안 맞는다 — 번호를 직접 지정 */
                 for (; d > 0; d--) gh_touch_key(SDLK_DOWN); for (; d < 0; d++) gh_touch_key(SDLK_UP);
                 ov::g_tap_half = (U.scr == ui::S_CONF || U.scr == ui::S_SCREEN) ? ((vx >= t.x + t.w / 2) ? 1 : -1) : 0; ov::g_tap_ms = ov::tap_now_ms();   /* kx-touch: 값 줄 절반 탭 */
-                gh_touch_key(SDLK_RETURN); return; } }
+                gh_touch_key((U.scr == ui::S_SHIM && ov::g_pause_full) ? ((vx >= t.x + t.w / 2) ? SDLK_RIGHT : SDLK_LEFT) : SDLK_RETURN); return; } }   /* v076zu: 메뉴 꾸밈 값 줄은 탭 절반으로 ◀▶ */
         gh_log("TOUCH tap v=(%d,%d) no row (ignored)", vx, vy);
     }
 }
 #endif
 /* v0.6.8: 패드 십자·왼스틱 누르고 있기 반복 (첫 반복 400ms 뒤, 이후 80ms). 메뉴 입력 루프가 gh_pad_rep() 을 매 바퀴 부른다 */
-static ui::UKey g_rep_k = ui::UK_NONE; static uint32_t g_rep_next = 0;
-static void gh_rep_set(ui::UKey k) { g_rep_k = k; g_rep_next = SDL_GetTicks() + 400u; }
-static void gh_pad_rep(void) { if (g_rep_k == ui::UK_NONE) return; uint32_t n = SDL_GetTicks(); if (n < g_rep_next) return; g_rep_next = (n > g_rep_next + 160u ? n : g_rep_next) + 80u; SDL_Event ke; SDL_zero(ke); ke.type = SDL_KEYDOWN; ke.key.keysym.sym = g_rep_k == ui::UK_UP ? SDLK_UP : g_rep_k == ui::UK_DOWN ? SDLK_DOWN : g_rep_k == ui::UK_LEFT ? SDLK_LEFT : SDLK_RIGHT; ke.key.state = SDL_PRESSED; ke.key.repeat = 1; SDL_PushEvent(&ke); }   /* 키보드 반복과 같은 길로 흘려 보낸다(repeat=1 → 입력 장치 표시는 안 바뀜) */
+static ui::UKey g_rep_k = ui::UK_NONE; static uint32_t g_rep_next = 0; static bool g_rep_kb = false; static SDL_Keycode g_rep_sym = 0;   /* v076zu 4102-46: 키보드 방향키도 같은 반복(첫 400ms 뒤 80ms) */
+static void gh_rep_set(ui::UKey k) { g_rep_k = k; g_rep_kb = false; g_rep_next = SDL_GetTicks() + 400u; }
+static void gh_rep_set_kb(ui::UKey k, SDL_Keycode sym) { g_rep_k = k; g_rep_kb = true; g_rep_sym = sym; g_rep_next = SDL_GetTicks() + 400u; }
+static void gh_pad_rep(void) { if (g_rep_k == ui::UK_NONE) return; if (g_rep_kb && !SDL_GetKeyboardState(NULL)[SDL_GetScancodeFromKey(g_rep_sym)]) { g_rep_k = ui::UK_NONE; g_rep_kb = false; return; } uint32_t n = SDL_GetTicks(); if (n < g_rep_next) return; g_rep_next = (n > g_rep_next + 160u ? n : g_rep_next) + 80u; SDL_Event ke; SDL_zero(ke); ke.type = SDL_KEYDOWN; ke.key.keysym.sym = g_rep_k == ui::UK_UP ? SDLK_UP : g_rep_k == ui::UK_DOWN ? SDLK_DOWN : g_rep_k == ui::UK_LEFT ? SDLK_LEFT : SDLK_RIGHT; ke.key.state = SDL_PRESSED; ke.key.repeat = 1; SDL_PushEvent(&ke); }   /* 키보드 반복과 같은 길로 흘려 보낸다(repeat=1 → 입력 장치 표시는 안 바뀜) */
 static ui::UKey gh_ev2uk(const SDL_Event & e, bool * anykey) {
+    if (e.type == SDL_KEYUP && g_rep_kb && e.key.keysym.sym == g_rep_sym) { g_rep_k = ui::UK_NONE; g_rep_kb = false; }   /* v076zu: 방향키 뗌 = 반복 끝 */
     if (e.type == SDL_CONTROLLERBUTTONUP) { int b = e.cbutton.button; if (b == SDL_CONTROLLER_BUTTON_DPAD_UP || b == SDL_CONTROLLER_BUTTON_DPAD_DOWN || b == SDL_CONTROLLER_BUTTON_DPAD_LEFT || b == SDL_CONTROLLER_BUTTON_DPAD_RIGHT) g_rep_k = ui::UK_NONE; }
     if (kh_raw_event(e)) return ui::UK_NONE;   /* extra-buttons tab */
     if (kh_cap_event(e)) return ui::UK_NONE;   /* hotkey tab waiting for a combo */
@@ -832,9 +877,10 @@ static ui::UKey gh_ev2uk(const SDL_Event & e, bool * anykey) {
         if (jb >= 0) { gApp.ui_.pad_jump(jb); return ui::UK_NONE; } }
     using namespace ui;
     if (anykey) *anykey = (e.type == SDL_KEYDOWN && !e.key.repeat) || e.type == SDL_CONTROLLERBUTTONDOWN || e.type == SDL_MOUSEBUTTONDOWN;
+    if ((e.type == SDL_KEYDOWN && e.key.windowID != 7777) || e.type == SDL_CONTROLLERBUTTONDOWN || (e.type == SDL_CONTROLLERAXISMOTION && (e.caxis.value > 16000 || e.caxis.value < -16000))) ov::g_curvis = true;   /* v076zn: 키·패드·스틱 입력 = 커서 보임(손가락이 만든 키 windowID 7777 은 제외) */
     { int nd = -1; if (e.type == SDL_KEYDOWN && !e.key.repeat) nd = (e.key.windowID == 7777) ? -1 : 1; if (nd == 1) { /* v076zd #4047-27: 안드로이드에 패드가 붙어 있으면 안내줄은 항상 패드 이름(adb·블루투스 키 입력으로 바뀌지 않음) */
 #ifdef __ANDROID__
-          if (SDL_NumJoysticks() > 0) nd = -1;
+          if (SDL_NumJoysticks() > 0) nd = 0;   /* v076zs C: 패드가 붙어 있으면 키 입력도 「패드 조작」 — 터치(=2) 뒤 패드로 돌아오면 ← 화살표가 꺼지게 */
 #endif
       } else if (e.type == SDL_CONTROLLERBUTTONDOWN) nd = 0; else if (e.type == SDL_CONTROLLERAXISMOTION && (e.caxis.value > 16000 || e.caxis.value < -16000)) nd = 0;   /* t49a (#812): 마지막 입력 장치(마우스 제외) */
       if (nd >= 0 && ov::g_helpdev != nd) { ov::g_helpdev = nd; if (gApp.helplog) gh_log("HELPDEV 입력 장치 -> %s (clock=game)", nd ? "키보드" : "패드"); } }
@@ -843,7 +889,10 @@ static ui::UKey gh_ev2uk(const SDL_Event & e, bool * anykey) {
         if (gApp.ui_.scr == ui::S_OSK && e.key.keysym.sym >= 0x20 && e.key.keysym.sym < 0x7f && (e.key.keysym.sym != SDLK_SPACE || gApp.ui_.osk_hg)) return UK_NONE;   /* t39: 글자 입력 화면에서는 글자 키가 패드 키로 겹치지 않게 (t48b: 한글 키보드에서는 공백도 글자 이벤트로만) */
         if (gApp.ui_.scr == ui::S_OSK && e.key.keysym.sym == SDLK_BACKSPACE) return UK_SQ;   /* t48b: 글자 입력 화면의 백스페이스 = 지움(예전에는 취소로 나가 버렸다) */
         if (gApp.ui_.scr == ui::S_OSK && gApp.ui_.osk_hg && (e.key.keysym.sym == SDLK_RETURN || e.key.keysym.sym == SDLK_KP_ENTER)) return UK_SELECT;   /* t48b: 한글 키보드에서 엔터 = 완료 */
-        return gh_keytab_lookup(e.key.keysym.sym);   /* t49a: 표 한 곳(GH_KEYTAB) */
+        { const UKey uk_ = gh_keytab_lookup(e.key.keysym.sym); const bool ar_ = uk_ == UK_UP || uk_ == UK_DOWN || uk_ == UK_LEFT || uk_ == UK_RIGHT;   /* v076zu 4102-46: 방향키 반복은 앱 한 길(gh_pad_rep) — OS 반복 키는 버리고 처음 누름(손가락 7777·합성 0 제외)에서 반복 시작 */
+          if (ar_ && e.key.repeat && e.key.windowID != 0 && e.key.windowID != 7777) return UK_NONE;
+          if (ar_ && !e.key.repeat && e.key.windowID != 0 && e.key.windowID != 7777) gh_rep_set_kb(uk_, e.key.keysym.sym);
+          return uk_; }   /* t49a: 표 한 곳(GH_KEYTAB) */
     }
     if (e.type == SDL_CONTROLLERBUTTONDOWN) {
         switch (e.cbutton.button) {

@@ -27,7 +27,7 @@ static void gh_main_conf() {
                 auto ex = [](const std::string & p) { return plat::exists(p.c_str()); };
                 std::string f0 = gApp.prof_.font; bool soft = false;
                 { auto fk = gApp.prof_.kv.find("font_kind");   /* t39 (#290/#291): 항목의 font= > 목록 기본 - 원판(jp)은 jp 글꼴, 한글판은 번들 한글(또는 설정에서 고른 같은 묶음 글꼴) */
-                  if (f0.empty() && fk != gApp.prof_.kv.end() && fk->second == "jp") { f0 = gApp.ui_.font_jp.empty() ? (true ? std::string("kyuhachi_font") : std::string("kyuhachi_font")) : gApp.ui_.font_jp; soft = true; }
+                  if (f0.empty() && fk != gApp.prof_.kv.end() && fk->second == "jp") { f0 = gApp.ui_.font_jp.empty() ? std::string("jp_default") : gApp.ui_.font_jp; soft = true; }   /* 4963: jp 기본 = jp_maruminya(JIS 배치). 없으면 아래 soft 폴백이 번들 기본으로 */
                   else if (f0.empty() && fk != gApp.prof_.kv.end() && fk->second == "kr" && !gApp.ui_.font_kr.empty()) { f0 = gApp.ui_.font_kr; soft = true; } }
                 if (!f0.empty()) {
                     bool isname = f0.find_first_of("\\/:.") == std::string::npos; std::string fp;
@@ -48,6 +48,8 @@ static void gh_main_conf() {
                         }
                     }
                     if (!fp.empty()) c += "[pc98]\npc-98 anex86 font=" + fp + "\n";
+                } else if (gApp.cur_game >= 0 && gApp.cur_game < (int)gApp.ui_.games.size() && gApp.ui_.games[gApp.cur_game].fgroup == "jis" && ex(gh_res_font_path(gApp.ui_.font_jp.empty() ? std::string("jp_default") : gApp.ui_.font_jp))) {   /* 4963: 글꼴·종류 미지정이어도 이 작품이 jis 묶음이면 일본 기본(번들 KS 배치로 강제하지 않는다) */
+                    const std::string jf_ = gh_res_font_path(gApp.ui_.font_jp.empty() ? std::string("jp_default") : gApp.ui_.font_jp); c += "[pc98]\npc-98 anex86 font=" + jf_ + "\n"; gh_log("글꼴 미지정·jis 묶음 -> 일본 기본 %s (4963)", jf_.c_str());
                 } else { const std::string bf_ = gh_default_font_path(); if (!bf_.empty() && ex(bf_)) { c += "[pc98]\npc-98 anex86 font=" + bf_ + "\n"; gh_log("글꼴 미지정 -> 번들 기본 글꼴 강제 %s (v076r)", bf_.c_str()); } else gh_log("WARN: 글꼴 미지정이고 번들 기본 글꼴도 없음 (%s) -> 엔진 기본값 (글자가 안 나올 수 있음)", bf_.c_str()); }
             }
             if (!gApp.prof_.extra.empty()) { std::string e = gApp.prof_.extra; for (auto & ch : e) if (ch == '|') ch = '\n'; c += e + "\n"; }

@@ -1,3 +1,4 @@
+#include "kh_chmix.h"   /* M15c */
 #include <cerrno>   /* t738: 진단 로그 errno */
 #if defined(__ANDROID__)
 extern "C" void kha_set_icon_c(int which);   /* v076c 3852: android_ext.h 에서 정의 */
@@ -177,12 +178,20 @@ static void gh_dsk_preattach(const std::string & sp) {
         pos += (size_t)zs;
     }
 }
+/* zz5 M13 (#4972): 로드 뒤 보드 재연결·바깥 설정 재적용용 전방선언(정의는 아래 gh_apply_volume/gh_apply_settings) */
+extern "C" void fmboard_bind(void);
+static void gh_apply_volume(const ui::Settings & s);
+static void gh_apply_settings(const ui::Settings & s, bool vol);
 static bool gh_do_load(const std::string & path) {
     gh_state_diag("before-load");
     gh_dsk_preattach(path);
     std::string err;
     bool ok = PC98_SaveState_FromFile(path.c_str(), gApp.disks, err);
     gh_log("LOAD %s <- %s %s", path.c_str(), ok ? "OK" : "FAIL", err.c_str());
+    if (ok) {   /* zz5 M13 (#4972): v3 로더는 보드·레지스터를 저장값으로 덮지만 I/O 바인딩·바깥 볼륨/설정은 안 건드림 → 저장 보드 기준 재연결 + 현재 설정 재적용 */
+        fmboard_bind(); gh_log("LOAD-POST fmboard_bind");
+        const ui::Settings es_ = gApp.ui_.effective(gApp.cur_game); gh_apply_volume(es_); gh_apply_settings(es_, false); gh_log("LOAD-POST apply volume+settings");
+    }
     if (ok) { bool dk = gh_dsk_load(path); gh_log("LOAD-DSK %s", dk ? "OK" : "SKIP/FAIL"); }
     pwr::to_hum();   /* B: load cancels seq */
     gh_state_diag("after-load");
@@ -235,16 +244,20 @@ static void gh_apply_volume(const ui::Settings & s) {
     { float wg_ = 1.0f; if (kh_wavdump_volume(&wg_)) { gh_cda_gain = wg_; return; } }   /* t832: 파형 덤프 중에는 슬라이더 대신 볼륨 고정 */
     MixerChannel * m = MIXER_FindChannel("PC-98"); if (m) m->SetVolume(1.0f, 1.0f);
     for (int i = 0; se_names[i]; i++) { MixerChannel * d = MIXER_FindChannel(se_names[i]); if (d) { float v = s.se_gain(); d->SetVolume(v, v); } }
-    gh_cda_gain = s.bgm_gain(); { MixerChannel * cda = MIXER_FindChannel("CDAUDIO"); if (cda) cda->SetVolume(gh_cda_gain, gh_cda_gain); }   /* 채널은 첫 재생 때 생기므로 gfx_events 가 주기적으로 다시 건다 */   /* t831: CD-DA(오디오 트랙)는 음악 - BGM 슬라이더에 연결(이전엔 어느 슬라이더에도 안 묶였음) */
+    gh_cda_gain = s.bgm_gain() * (s.vol_cd / 100.0f);   /* M15c: CD = BGM × 통로 게인 (기본 100 = 기존과 동일) */ { MixerChannel * cda = MIXER_FindChannel("CDAUDIO"); if (cda) cda->SetVolume(gh_cda_gain, gh_cda_gain); }   /* 채널은 첫 재생 때 생기므로 gfx_events 가 주기적으로 다시 건다 */   /* t831: CD-DA(오디오 트랙)는 음악 - BGM 슬라이더에 연결(이전엔 어느 슬라이더에도 안 묶였음) */
     unsigned nb = (unsigned)(s.bgm_gain() * 128.0f + 0.5f), ns = (unsigned)(s.se_gain() * 128.0f + 0.5f), nv = (unsigned)(s.vo_gain() * 128.0f + 0.5f);   /* t831: ADPCM·PCM86 은 음성·PCM(vo) 슬라이더 */
     opngen_setvol(nb); psggen_setvol(nb); rhythm_setvol(nb); rhythm_update(rhythm);
+    {   /* M15c (#4998): 통로 입구 게인 (섞이기 전, 기본 100 = 기존 동작과 동일) */
+      kh_ch_gain_set(KH_CH_FM, s.vol_fm); kh_ch_gain_set(KH_CH_SSG, s.vol_ssg); kh_ch_gain_set(KH_CH_SSGV, s.vol_ssgv);
+      kh_ch_gain_set(KH_CH_RHY, s.vol_rhy); kh_ch_gain_set(KH_CH_ADP, s.vol_adp); kh_ch_gain_set(KH_CH_P86, s.vol_p86);
+      kh_ch_gain_set(KH_CH_CD, s.vol_cd); }   /* CD 실효 게인은 아래 CDAUDIO SetVolume 경로 */
     adpcm_setvol(nv); adpcm_update(adpcm); pcm86gen_setvol(nv);
-    if (s.bgm != last_b || s.se != last_s || s.vo != last_v) { last_b = s.bgm; last_s = s.se; last_v = s.vo; gh_log("VOLUME parts: bgm=%d -> fm/ssg/rhythm=%u(+CD-DA) | se=%d(%u) -> spk | vo=%d -> adpcm/pcm86=%u | PC-98 ch=%p(1.0) SPKR=%p", s.bgm, nb, s.se, ns, s.vo, nv, (void *)m, (void *)MIXER_FindChannel("SPKR")); }
+    if (s.bgm != last_b || s.se != last_s || s.vo != last_v) { last_b = s.bgm; last_s = s.se; last_v = s.vo; gh_log("VOLUME parts: bgm=%d -> fm/ssg/rhythm=%u(+CD-DA) | se=%d(%u) -> spk | vo=%d -> adpcm/pcm86=%u | ch fm/ssg/ssgv/rhy/adp/p86/cd=%d,%d,%d,%d,%d,%d,%d | PC-98 ch=%p(1.0) SPKR=%p", s.bgm, nb, s.se, ns, s.vo, nv, s.vol_fm, s.vol_ssg, s.vol_ssgv, s.vol_rhy, s.vol_adp, s.vol_p86, s.vol_cd, (void *)m, (void *)MIXER_FindChannel("SPKR")); }
 }
 static void gh_apply_settings(const ui::Settings & s, bool vol) {
     kh_stk_set(s.stk_l, s.stk_r, s.dz_l, s.dz_r, s.stk_sp);   /* #619/#620/#624 */
     kbov::apply_pos(s.ovpos_mode, s.ovpos_edge, s.ovpos_align, s.ovpos_free);   /* E2R */
-    kbov::g_ov_size = s.ovsize; kbov::g_ov_alpha = s.ovalpha; kbov::g_ov_auto = s.ovauto != 0; kbov::g_dirty = true; gApp.vpos = s.vpos; gApp.vofs = s.vofs; kbov::g_topctl = s.topctl; kbov::g_padlayout = s.padlayout; kbov::g_padmode = s.padmode;
+    kbov::g_ov_size = s.ovsize; kbov::g_ov_alpha = s.ovalpha; kbov::g_ov_auto = s.ovauto != 0; kbov::g_dirty = true; gApp.vpos = s.vpos; gApp.vofs = s.vofs; kbov::g_topctl = s.topctl; kbov::g_padlayout = s.padlayout; kbov::g_padmode = s.padmode; kbov::g_kbswap = s.kbswap;
 #if defined(__ANDROID__)
     { static int ai_last_ = -1; if (ai_last_ != s.appicon) { ai_last_ = s.appicon; kha_set_icon_c(s.appicon); } }   /* v076c 3852 */
 #endif   /* t848 · v076c #3841 */

@@ -10,7 +10,8 @@ inline unsigned long long Ui::indiv_bit(Scr s, int id) {
     if (s == S_CONF && id >= 22 && id <= 25) return 1ull << (32 + (id - 22));   /* v076z: 오버레이 위치 4줄 */
     if (s == S_CONF && id >= 48 && id <= 50) return 1ull << (36 + (id - 48));   /* v076z: 오버레이 크기·진하기·패드 연결 시 숨김 */
     if (s == S_CONF && id == 28) return 1u << 31;   /* v076y: CPU 코어 */
-    if (s == S_CONF && id == 36) return 1u << 29;   /* t831: 음성·PCM */
+    if (s == S_CONF && id == 36) return 1u << 29;
+    if (s == S_CONF && id >= 70 && id <= 76) return 1ull << (40 + (id - 70));   /* M15c: 통로 슬라이더 */   /* t831: 음성·PCM */
     if (s == S_CONF && id >= 62 && id <= 66) return id == 62 ? (1u << 17) : id == 63 ? (1u << 18) : id == 64 ? (1u << 21) : id == 65 ? (1u << 19) : (1u << 20);   /* t869: 마우스 페이지 스틱 줄 */
     if (s == S_CONF) return (id >= 0 && id < 27) ? cf[id] : 0u; /*E1R*/
     return 0u;

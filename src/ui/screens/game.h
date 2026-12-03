@@ -15,7 +15,7 @@ inline void Ui::d_game(Canvas & c) {
         int r_ = 0; int ci_ = 0;
         auto cell_ = [&](int idx, int col, int ncol) {
             const int cw = ncol == 1 ? c1 : c2; const int X0 = RX + mg + (ncol == 1 ? 0 : col * (c2 + gp)), Y0 = RY + mg + r_ * (rh + gp);
-            const bool on = idx == sel && g_helpdev != 2; const bool qt_ = idx == 9;   /* v076ze #4062: 터치로 열면 선택 칠함 없음(이어하기만 흰 칸 현상 해소). 끝내기 = 시안 빨강(순수 RD 는 글씨가 안 그려져서 FF5A5A) */
+            const bool on = idx == sel && g_curvis; const bool qt_ = idx == 9;   /* v076ze #4062: 터치로 열면 선택 칠함 없음(이어하기만 흰 칸 현상 해소). 끝내기 = 시안 빨강(순수 RD 는 글씨가 안 그려져서 FF5A5A) */
             const uint32_t RDq_ = 0xFF5A5A; const uint32_t fillc_ = qt_ ? RDq_ : WH, linec_ = qt_ ? RDq_ : WH, txtc_ = qt_ ? RDq_ : CY;
             if (qt_ && !on) c.pfill(X0, Y0, X0 + cw, Y0 + rh, 0x2A0000); if (on) c.pfill(X0, Y0, X0 + cw, Y0 + rh, fillc_);
             ob_(X0, Y0, cw, rh, on ? (qt_ ? WH : K) : linec_);

@@ -1,13 +1,13 @@
 #pragma once
 /* settings/kh_info.h -- v0.6.8 라이브러리 메타(library_meta.tsv) 조회. 파일이 없으면 기능만 꺼진다(앱은 그대로).
- * 형식: 탭 구분 UTF-8, 첫 줄 헤더. 쓰는 열: id title_ko title_jp publisher year genre intro1 intro2 intro3. 소개는 우리가 쓴 글만. */
+ * 형식: 탭 구분 UTF-8, 첫 줄 헤더. 쓰는 열: id title_ko title_en(없어도 됨) title_jp publisher year genre intro1 intro2 intro3. 소개는 우리가 쓴 글만. */
 #include <stdio.h>
 #include <string>
 #include <vector>
 #include <map>
 
 namespace libmeta {
-struct Row { std::string title_ko, title_jp, publisher, year, genre, intro[3]; };
+struct Row { std::string lang, title_ko, title_en, title_jp, publisher, year, genre, intro[3]; };
 inline std::map<std::string, Row> & tbl() { static std::map<std::string, Row> t; return t; }
 inline bool & loaded() { static bool b = false; return b; }
 inline std::vector<std::string> split_tab(const std::string & s) {
@@ -29,7 +29,7 @@ inline void load(const std::string & path) {
         if (hdr) { for (size_t i = 0; i < c.size(); i++) col[c[i]] = (int)i; hdr = false; if (!col.count("id")) return; continue; }
         auto g = [&](const char * k) -> std::string { std::map<std::string, int>::const_iterator it = col.find(k); if (it == col.end() || it->second >= (int)c.size()) return std::string(); std::string s = c[it->second]; if (s.size() > 400) s.resize(400); return s; };
         std::string id = g("id"); if (id.empty()) continue;
-        Row r; r.title_ko = g("title_ko"); r.title_jp = g("title_jp"); r.publisher = g("publisher"); r.year = g("year"); r.genre = g("genre");
+        Row r; r.lang = g("lang"); r.title_ko = g("title_ko"); r.title_en = g("title_en"); r.title_jp = g("title_jp"); r.publisher = g("publisher"); r.year = g("year"); r.genre = g("genre");
         r.intro[0] = g("intro1"); r.intro[1] = g("intro2"); r.intro[2] = g("intro3");
         tbl()[id] = r;
     }

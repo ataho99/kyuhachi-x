@@ -87,7 +87,7 @@ static void gh_main_input_init(std::string & id) {
     gh_help_init(); if (gApp.helplog) ov::g_help_logfn = gh_help_logfn; ov::g_helpdev = SDL_NumJoysticks() > 0 ? 0 : 1;   /* t49a (#812): 시작값 = 패드가 연결돼 있으면 패드, 없으면 키보드 */
     gensei_lock = true;
     gh_ui_init_games();
-    ui::settings_load(gApp.ui_, gApp.cfgpath);   { FILE * zf_ = fopen(gApp.cfgpath.c_str(), "rb"); int ex_ = zf_ != NULL; if (zf_) fclose(zf_); int cg_ = gApp.cur_game; bool ht_ = cg_ >= 0 && cg_ < (int)ui::Ui::MAXG && gApp.ui_.has_t[cg_]; gh_log("SETDIAG %s path=%s file=%d g[scan=%d mask=%d bleed=%d glow=%d curve=%d ratio=%d] cur_game=%d has_t=%d games=%d", "after-start-load", gApp.cfgpath.c_str(), ex_, gApp.ui_.g.scan, gApp.ui_.g.mask, gApp.ui_.g.bleed, gApp.ui_.g.glow, gApp.ui_.g.curve, gApp.ui_.g.ratio, cg_, (int)ht_, (int)gApp.ui_.games.size()); }
+    ui::settings_load(gApp.ui_, gApp.cfgpath);   prof::kh_font_first_jp() = gApp.ui_.font_first_jp;   { FILE * zf_ = fopen(gApp.cfgpath.c_str(), "rb"); int ex_ = zf_ != NULL; if (zf_) fclose(zf_); int cg_ = gApp.cur_game; bool ht_ = cg_ >= 0 && cg_ < (int)ui::Ui::MAXG && gApp.ui_.has_t[cg_]; gh_log("SETDIAG %s path=%s file=%d g[scan=%d mask=%d bleed=%d glow=%d curve=%d ratio=%d] cur_game=%d has_t=%d games=%d", "after-start-load", gApp.cfgpath.c_str(), ex_, gApp.ui_.g.scan, gApp.ui_.g.mask, gApp.ui_.g.bleed, gApp.ui_.g.glow, gApp.ui_.g.curve, gApp.ui_.g.ratio, cg_, (int)ht_, (int)gApp.ui_.games.size()); }
 #if defined(__ANDROID__)
     kha_seed_assets(); kha_seed_assets(); kha_seed_assets(); kha_seed_assets(); kha_seed_assets(); kha_seed_assets(); kha_seed_assets(); kha_seed_assets(); kha_seed_assets(); kha_seed_assets(); kha_seed_assets(); kha_seed_assets(); kha_seed_assets(); kha_seed_assets(); kha_seed_assets(); kha_seed_assets(); kha_seed_assets(); kha_seed_assets(); kha_seed_assets(); kha_seed_assets(); kha_cfg_load(); for (size_t i_ = 0; i_ < gApp.ui_.gamefolder.size(); i_++) if (gApp.ui_.gamefolder[i_] == '\\') gApp.ui_.gamefolder[i_] = '/';   /* 1b-3: 안드 경로 구분자 통일 */ kha_perm_ask_once(); kha_lib_init();   /* t137 */
     gh_android_savedir();
@@ -102,11 +102,16 @@ static void gh_main_input_init(std::string & id) {
     if (!gApp.ui_.lang_seen && gApp.cli_lang < 0 && gApp.uitest_dir.empty()) {   /* #627: no lang= key yet (first boot) -> system locale: ko 0, ja 2, other 1, unknown 0; saved at once */
         std::string l0; if (!gApp.cli_sysloc.empty()) l0 = gApp.cli_sysloc; else { SDL_Locale * lc_ = SDL_GetPreferredLocales(); if (lc_ && lc_[0].language) l0 = lc_[0].language; if (lc_) SDL_free(lc_); }
         const int lp_ = l0.empty() ? 0 : (l0.compare(0, 2, "ko") == 0 ? 0 : l0.compare(0, 2, "ja") == 0 ? 2 : 1);
-        gApp.ui_.lang = lp_; gApp.ui_.lang_seen = true; ui::settings_save(gApp.ui_, gApp.cfgpath);
+        gApp.ui_.lang = lp_; gApp.ui_.lang_seen = true; gApp.ui_.font_first_jp = (lp_ != 0); prof::kh_font_first_jp() = gApp.ui_.font_first_jp; ui::settings_save(gApp.ui_, gApp.cfgpath);   /* 4890: 첫 실행 글꼴 기본 — 한국어 = 지금 기본(한글), 영어·일본어 = 일본어 원판 글꼴(한글 증거 없는 작품). 이후 실행은 settings.ini font_first= 로 복원 */
         gh_log("T627 first boot UI language: locale='%s' -> lang=%d (saved)", l0.c_str(), lp_);
     }
     if (gApp.cli_lang >= 0 && gApp.cli_lang <= 2) gApp.ui_.lang = gApp.cli_lang;   /* t52g 시험: --lang N */
     khtr::fn() = phr_; phr_set_lang(gApp.ui_.lang); gh_log("T52G lang=%d (0 ko / 1 en / 2 ja) 문구 %d줄 · 게임 시작 -> [%s]", gApp.ui_.lang, phr_loaded_count, phr_("게임 시작"));
+    gh_retitle_all();   /* #4102-47: 목록은 언어를 적용하기 전에 만들어졌으므로 제목을 앱 언어로 다시 고른다 */
+    {   /* v076zq #4102-31 ②안: 시작 정리는 첫 화면을 그린 뒤로 미룬다(시작 메뉴일 때). 게임을 바로 켜는 실행(id 있음)은 예전처럼 지금 한다 — 게임 중 처음 메뉴를 열 때 1초 멈추지 않게 */
+        if (id.empty() && gApp.uitest_dir.empty() && !gApp.headless) { g_zn_pend = true; g_zn_calls = 0; gh_log("ZN 시작 정리 미룸: 첫 화면을 그린 뒤로(STEM %d건 대기)", (int)g_stemq.size()); }
+        else gh_zn_clean("시작");
+    }
     kh_western = gApp.ui_.g.pad == 1;   /* t48e: 시작 메뉴용(게임 시작 때 작품별 값으로 다시 정함) */
     if (gApp.uitest_dir.empty()) {   /* r017: 게임 폴더 · 작품 추가(시험용 CLI) */
         gh_nk_load_once();

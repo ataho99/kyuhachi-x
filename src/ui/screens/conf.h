@@ -8,7 +8,7 @@ inline void Ui::d_conf(Canvas & c) {
     if (!tmini) rbox(c, 16, 24, 288, 296, WH, conf_grp >= 1 ? pgt.c_str() : phr_("동작 환경 설정"));
     const std::vector<int> ri = rowids(S_CONF);
     const bool own = scope == 1 && cur >= 0 && cur < MAXG; const bool ind = own && ovm[cur] != 0u;
-    static const unsigned long long rb[70] = { 0u, 1u << 7, 1u << 8, 0u, (1u << 9) | (31u << 17), 1u << 10, 1u << 11, 1u << 14, 1u << 12, 1u << 13, 1u << 15, 0u, 0u, 0u, 0u, 0u, 1u << 23, 1u << 24, 1u << 25, 1u << 26, 1u << 27, 1u << 28, 1ull << 32, 1ull << 33, 1ull << 34, 1ull << 35, 0u, 0u, 1u << 31, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 1u << 29, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 1ull << 36, 1ull << 37, 1ull << 38, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 1u << 17, 1u << 18, 1u << 21, 1u << 19, 1u << 20, 0u, 0u, 0u }; /* t831: 36 = 음성·PCM(vo) */ /* t869: 49~61 = 0 · 62 sk_l 63 sk_r 64 sk_sp 65 dz_l 66 dz_r */ /*E1R: 23-25 reserved, 26 mclick global */ /* E3R: 27 fontdir */ /* t733: 28 cpucore */
+    static const unsigned long long rb[78] = { 0u, 1u << 7, 1u << 8, 0u, (1u << 9) | (31u << 17), 1u << 10, 1u << 11, 1u << 14, 1u << 12, 1u << 13, 1u << 15, 0u, 0u, 0u, 0u, 0u, 1u << 23, 1u << 24, 1u << 25, 1u << 26, 1u << 27, 1u << 28, 1ull << 32, 1ull << 33, 1ull << 34, 1ull << 35, 0u, 0u, 1u << 31, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 1u << 29, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 1ull << 36, 1ull << 37, 1ull << 38, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 1u << 17, 1u << 18, 1u << 21, 1u << 19, 1u << 20, 0u, 0u, 0u , 1ull << 40, 1ull << 41, 1ull << 42, 1ull << 43, 1ull << 44, 1ull << 45, 1ull << 46, 0u}; /* t831: 36 = 음성·PCM(vo) */ /* t869: 49~61 = 0 · 62 sk_l 63 sk_r 64 sk_sp 65 dz_l 66 dz_r */ /*E1R: 23-25 reserved, 26 mclick global */ /* E3R: 27 fontdir */ /* t733: 28 cpucore */
     if (tmini) {   /* t862f: 오버레이 TK 길게 누름 → 터치 설정 작은 창(게임 일시정지 위) */
         const int H_ = 20 * (int)ri.size() + 74;
         c.rect(120, 16, 400, H_ + 24, K); rbox(c, 128, 24, 384, H_ + 8, WH, T("터치 설정"));
@@ -32,7 +32,7 @@ inline void Ui::d_conf(Canvas & c) {
         return;
     }
     std::vector<std::string> n;
-    { const std::string nm[70] = { /*E1R*/ /* E3R */ T("적용 범위"), T("BGM 음량"), T("효과음 음량"),   /* E2R */
+    { const std::string nm[78] = { /*E1R*/ /* E3R */ T("적용 범위"), T("BGM 음량"), T("효과음 음량"),   /* E2R */
       KH_SNDLABEL,   /* E3R */
         (conf_grp ? phr_("pad_decide") : phr_("조작 설정")), phr_("배속 배율"), phr_("배속 방식"), phr_("배속 중 소리"),
       phr_("부팅 시퀀스"), phr_("배속 표시"), T("버튼 표시"),
@@ -43,11 +43,11 @@ inline void Ui::d_conf(Canvas & c) {
       T("위치 정렬"), T("직접 위치"), phr_("메뉴 클릭음"),
         phr_("글꼴 폴더"), phr_("cpu_core"),
         phr_("touchfx"), phr_("tfxsz"), phr_("tfxmouse"), phr_("tmouse"), phr_("backpos"), phr_("set_vibe"), T("진동 세기"), phr_("snd_voice"), T("줄 음량 설정"),
-      std::string(phr_("컨트롤러")) + "  >", std::string(T("터치")) + "  >", std::string(T("화면 위 버튼")) + "  >", std::string(phr_("맵핑")) + "  >", std::string(phr_("표시")) + "  >", std::string(phr_("성능 설정")) + "  >", std::string(phr_("글꼴 설정")) + "  >", std::string(phr_("배속 설정")) + "  >", std::string(phr_("진단")) + "  >", phr_("부팅 시퀀스 다시 보기"), T("오버레이 크기"), T("오버레이 평소 진하기"), T("패드 연결 시 숨김"), phr_("메뉴 글꼴"), T("터치 키 표시"), T("터치 모드"), T("방향 입력"), T("터치 배치 편집"), T("터치 스틱 조종"), T("마우스 방식"), T("마우스 가속"), T("마우스 감도"), T("두 손가락 우클릭"), std::string(phr_("마우스")) + "  >", phr_("pad_stk_l"), phr_("pad_stk_r"), phr_("pad_msp"), phr_("pad_dz_l"), phr_("pad_dz_r"), T("위 화면 조작 표시"), T("앱 아이콘"), T("아래 화면 배치") };   /* E3R / t733 / t869: 56~66 */ /*E1R: 26 mclick */ /* E2R: 22-25 overlay */
+      std::string(phr_("컨트롤러")) + "  >", std::string(T("터치")) + "  >", std::string(T("화면 위 버튼")) + "  >", std::string(phr_("맵핑")) + "  >", std::string(phr_("표시")) + "  >", std::string(phr_("성능 설정")) + "  >", std::string(phr_("글꼴 설정")) + "  >", std::string(phr_("배속 설정")) + "  >", std::string(phr_("진단")) + "  >", phr_("부팅 시퀀스 다시 보기"), T("오버레이 크기"), T("오버레이 평소 진하기"), T("패드 연결 시 숨김"), phr_("메뉴 글꼴"), T("터치 키 표시"), T("터치 모드"), T("방향 입력"), T("터치 배치 편집"), T("터치 스틱 조종"), T("마우스 방식"), T("마우스 가속"), T("마우스 감도"), T("두 손가락 우클릭"), std::string(phr_("마우스")) + "  >", phr_("pad_stk_l"), phr_("pad_stk_r"), phr_("pad_msp"), phr_("pad_dz_l"), phr_("pad_dz_r"), T("위 화면 조작 표시"), T("앱 아이콘"), T("아래 화면 배치") , T("FM"), T("SSG"), T("SSG 음성"), T("리듬"), T("ADPCM"), T("PCM86"), T("CD음원"), T("소리가 나면 여기에 나타납니다")};   /* E3R / t733 / t869: 56~66 */ /*E1R: 26 mclick */ /* E2R: 22-25 overlay */
       for (int id : ri) n.push_back(id == 15 ? std::string("FPS / Speed") : id == 54 ? nm[54] + std::string(s.touchmode ? T(" (키보드+마우스 모드)") : T(" (키보드 모드)")) : ((own && (ovm[cur] & rb[id])) ? std::string("● ") + nm[id] : nm[id])); }
     const int rs = (sel >= 0 && sel < (int)ri.size()) ? ri[sel] : 0;
     const int NR = (int)ri.size(), CAP = 14; const int top = lst_win(NR, sel, CAP);   /* kx-nova: 상자에 안 들어가면 스크롤 */
-    { std::vector<std::string> n2(n.begin() + top, n.begin() + std::min(NR, top + CAP)); items(c, 40, 44, 256, n2, sel - top, 19); }
+    { std::vector<std::string> n2(n.begin() + top, n.begin() + std::min(NR, top + CAP)); (g_pbcap ? (void)(g_pbcap->base = top) : (void)0, items(c, 40, 44, 256, n2, sel - top, 19)); }
     { const int e2_ = std::min(NR, top + CAP); for (int q_ = top; q_ < e2_; q_++) { const int id_ = ri[q_]; if (id_ == 0 || id_ == 37 || id_ == 51 || id_ == 61 || (id_ >= 38 && id_ <= 47)) continue;   /* 정리안 A안: 줄마다 값 출처 꼬리표 (전역 = 회색 · 이 작품이 따로 가진 값 = 노랑) */
         const bool ov_ = own && (ovm[cur] & rb[id_]) != 0u; const bool sl_ = q_ == sel;
         int ex_ = 0; if (scope == 0 && rb[id_]) for (int gi_ = 0; gi_ < (int)games.size() && gi_ < MAXG; gi_++) if (ovm[gi_] & rb[id_]) ex_++;   /* t822: 예외 N작품 */
@@ -61,9 +61,16 @@ inline void Ui::d_conf(Canvas & c) {
     auto ry = [&](int id) { int k = -1000; for (size_t i = 0; i < ri.size(); i++) if (ri[i] == id) k = (int)i; if (k < top || k >= top + CAP) return -20000; return 44 + 19 * (k - top); };
     const char * sc[] = { T("전역"), phr_("scope_this") }; if (scope_lock) text(c, 344, ry(0), scope == 1 ? T("이 작품 고정") : T("전역 기본값 고정"), scope == 1 ? YL : WH, K); else choices(c, 344, ry(0), sc, 2, scope, WH, row(0));
     char b[8];
-    snprintf(b, sizeof b, "%d", s.bgm); barv(c, 340, ry(1), 216, s.bgm / 8.0, "OFF", phr_("최대"), WH, row(1)); text(c, 574, ry(1), b, WH, K);
-    snprintf(b, sizeof b, "%d", s.se); barv(c, 340, ry(2), 216, s.se / 8.0, "OFF", phr_("최대"), WH, row(2)); text(c, 574, ry(2), b, WH, K);
-    snprintf(b, sizeof b, "%d", s.vo); barv(c, 340, ry(36), 216, s.vo / 8.0, "OFF", T("최대"), WH, row(36)); text(c, 574, ry(36), b, WH, K);   /* t831: 음성·PCM */
+    snprintf(b, sizeof b, "%d", s.bgm); barv(c, 340, ry(1), 216, s.bgm / 8.0, phr_("끔"), phr_("최대"), WH, row(1)); text(c, 574, ry(1), b, WH, K);
+    snprintf(b, sizeof b, "%d", s.se); barv(c, 340, ry(2), 216, s.se / 8.0, phr_("끔"), phr_("최대"), WH, row(2)); text(c, 574, ry(2), b, WH, K);
+    snprintf(b, sizeof b, "%d", s.vo); barv(c, 340, ry(36), 216, s.vo / 8.0, phr_("끔"), phr_("최대"), WH, row(36)); text(c, 574, ry(36), b, WH, K);   /* t831: 음성·PCM */
+    {   /* M15c: 이 게임에서 소리가 난 통로만 슬라이더 (값 0..100, 기본 100) */
+      int gg_ = (cur >= 0 && cur < Ui::MAXG && cur < (int)games.size()) ? cur : -1;   /* rowids와 같은 표시 조건 */
+      const unsigned dseen_ = (gg_ >= 0 && (scope == 1 || in_game)) ? effective(gg_).ch_seen : g.ch_seen;
+      const int cv_[7] = { s.vol_fm, s.vol_ssg, s.vol_ssgv, s.vol_rhy, s.vol_adp, s.vol_p86, s.vol_cd };
+      char cb_[16]; for (int cc_ = 0; cc_ < 7; cc_++) { const int cid_ = 70 + cc_; if (!(dseen_ & (1u << cc_))) continue;
+        snprintf(cb_, sizeof cb_, "%d", cv_[cc_]); barv(c, 340, ry(cid_), 216, cv_[cc_] / 100.0, "0", "100", WH, row(cid_)); text(c, 574, ry(cid_), cb_, WH, K); }
+      if (!dseen_) text(c, 344, ry(77), T("소리가 나면 여기에 나타납니다"), GY, K); }   /* 걸린 통로 없음 */
     if (in_game && !ln_name.empty()) text(c, 344, ry(37), T("줄 음량 설정  ▶"), row(37) ? K : WH, row(37) ? WH : K);   /* t844 */
     if (scope == 0) {
 #if defined(__ANDROID__)
@@ -80,10 +87,10 @@ inline void Ui::d_conf(Canvas & c) {
     const char * bs[] = { phr_("끔"), phr_("빠르게"), phr_("음높이 유지") }; choices(c, 344, ry(7), bs, 3, s.bsound, WH, row(7));
     { const char * ds[] = { phr_("dsnd_off"), phr_("dsnd_seek"), phr_("dsnd_on") }; choices(c, 344, ry(16), ds, 3, s.dsnd, WH, row(16)); }   /* #641 */
     choices(c, 344, ry(18), cs, 4, s.cpuspd, WH, row(18));
-    { char b2[8]; snprintf(b2, sizeof b2, "%d", s.dvol); barv(c, 340, ry(17), 216, s.dvol / 8.0, "OFF", "MAX", WH, row(17)); text(c, 574, ry(17), b2, WH, K); }
+    { char b2[8]; snprintf(b2, sizeof b2, "%d", s.dvol); barv(c, 340, ry(17), 216, s.dvol / 8.0, phr_("끔"), phr_("최대"), WH, row(17)); text(c, 574, ry(17), b2, WH, K); }
     { const char * pw[] = { phr_("끔"), phr_("pwr_short"), phr_("pwr_long") }; choices(c, 344, ry(19), pw, 3, s.pwrseq, WH, row(19)); }
     { const char * hh[] = { phr_("끔"), phr_("게임 중만"), phr_("메뉴 포함") }; choices(c, 344, ry(20), hh, 3, s.hddhum, WH, row(20)); }
-    { char b3[8]; snprintf(b3, sizeof b3, "%d", s.hvol); barv(c, 340, ry(21), 216, s.hvol / 8.0, "OFF", "MAX", WH, row(21)); text(c, 574, ry(21), b3, WH, K); }
+    { char b3[8]; snprintf(b3, sizeof b3, "%d", s.hvol); barv(c, 340, ry(21), 216, s.hvol / 8.0, phr_("끔"), phr_("최대"), WH, row(21)); text(c, 574, ry(21), b3, WH, K); }
     { const char * mc[] = { phr_("끔"), phr_("켬") }; /*E1R*/
       choices(c, 344, ry(26), mc, 2, s.mclick, WH, row(26)); } /*E1R*/
     { const char * vb[] = { phr_("vibe_off"), phr_("vibe_on") }; choices(c, 344, ry(34), vb, 2, s.vibe, WH, row(34)); }   /* t794 */
@@ -128,12 +135,12 @@ inline void Ui::d_conf(Canvas & c) {
       text(c, 574, ry(25), b4, WH, K); }
     { const char * os_[] = { T("작게"), T("보통"), T("크게"), T("아주 크게") }; choices(c, 344, ry(48), os_, 4, s.ovsize, WH, row(48));   /* t848 */
       const char * oa_[] = { T("연하게"), T("보통"), T("진하게"), T("항상 진하게") }; choices(c, 344, ry(49), oa_, 4, s.ovalpha, WH, row(49));
-      const char * oh_[] = { "OFF", "ON" }; choices(c, 344, ry(50), oh_, 2, s.ovauto ? 1 : 0, WH, row(50)); }
+      const char * oh_[] = { phr_("끔"), phr_("켬") }; choices(c, 344, ry(50), oh_, 2, s.ovauto ? 1 : 0, WH, row(50)); }
     if (scope == 0) { const char * tb_[] = { phr_("끔"), phr_("켬") }; choices(c, 344, ry(52), tb_, 2, s.touchbar ? 1 : 0, WH, row(52)); }   /* t860 */
     if (scope == 0) { const char * tm_[] = { T("키보드"), T("키보드+마우스") }; choices(c, 344, ry(53), tm_, 2, s.touchmode ? 1 : 0, WH, row(53));   /* t862a */
       const char * td_[] = { T("십자"), T("아날로그") }; choices(c, 344, ry(54), td_, 2, (s.touchmode ? s.touchdir2 : s.touchdir) ? 1 : 0, WH, row(54)); }
     if (scope == 0 && in_game) { const char * te_[] = { T("편집") }; choices(c, 344, ry(55), te_, 1, 0, WH, row(55)); }   /* t862c */
-    if (scope == 0) { const char * fp[] = { "OFF", "ON" }; choices(c, 344, ry(15), fp, 2, g.fpsd ? 1 : 0, WH, row(15)); }   /* #639 */
+    if (scope == 0) { const char * fp[] = { phr_("끔"), phr_("켬") }; choices(c, 344, ry(15), fp, 2, g.fpsd ? 1 : 0, WH, row(15)); }   /* #639 */
     if (scope == 0) {
     text(c, 344, ry(51), fit(mfont_label(font_ui), 250), row(51) ? K : WH, row(51) ? WH : K);
     text(c, 344, ry(11), fit(font_kr.empty() ? (std::string(phr_("기본")) + " (" + phr_("kyuhachi_font") + ")") : fnt_nice_(font_kr), 250), row(11) ? K : WH, row(11) ? WH : K);
@@ -165,7 +172,7 @@ inline void Ui::d_conf(Canvas & c) {
     else if (scope == 0 && rs > 0 && rs < 36 && rb[rs]) { int n_ = 0; for (int gi_ = 0; gi_ < (int)games.size() && gi_ < MAXG; gi_++) if (ovm[gi_] & rb[rs]) n_++;   /* t822: 예외 N작품 설명줄 */
         if (n_ > 0) { char eb_[96]; snprintf(eb_, sizeof eb_, "%s %d%s", T("예외"), n_, T("작품: 이 줄 값을 따로 씀")); text(c, 344, 302, fit(eb_, 270), OR, K); } }   /* 정리안: 저장함 한 줄 */
     if (scope == 0 && (rs == 11 || rs == 12)) { const std::string & fl = font_now(); if (!fl.empty()) text(c, 344, 288, fit(fl, 270), CY, K); }   /* build 5b-3: font now applied to the current work */
-    const bool ibk = own && (rs < 38 || (rs >= 48 && rs <= 50) || (rs >= 62 && rs <= 66)) && (ovm[cur] & indiv_bit(S_CONF, rs));
+    const bool ibk = own && (rs < 38 || (rs >= 48 && rs <= 50) || (rs >= 62 && rs <= 66) || (rs >= 70 && rs <= 76)) && (ovm[cur] & indiv_bit(S_CONF, rs));   /* M15c */
     helpline(c, ibk ? phr_("indiv_help") : phr_("↑↓:선택, ←→:값, ○:결정, ×:뒤로, △:출하 시 설정"));
 }
 /* build 5b-3: "now applied: <font> (source)" for the current work. priority: launch method (font=) > work language default (font_kind) > system. */
