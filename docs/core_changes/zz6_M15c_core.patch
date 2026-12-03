@@ -1,0 +1,358 @@
+--- a/hardware/pc98_fm.cpp
++++ b/hardware/pc98_fm.cpp
+@@ -212,8 +212,36 @@
+     double s = 0.0;
+     for (unsigned i = 0; i < n2; i++) { double d = (double)mix[i] - (double)snap[i]; s += d * d; }
+     kh_chrms_sq[ch] += s; kh_chrms_n[ch] += n2;
++    {   /* M15c peak 보조: 원시 델타 peak 기록 + 가청이면 걸림 (게인 적용 전 판정). gain 채널로 환산. */
++        int pk_ = 0; int gc_ = (ch >= 0 && ch < 6) ? kh_ch_map[ch] : -1;
++        for (unsigned i = 0; i < n2; i++) { int a_ = mix[i] - snap[i]; if (a_ < 0) a_ = -a_; if (a_ > pk_) pk_ = a_; }
++        if (gc_ >= 0) { if (pk_ > kh_ch_peak[gc_]) kh_ch_peak[gc_] = pk_; if (pk_ >= KH_HIT_AMP) kh_ch_hitmask |= (1u << (unsigned)gc_); }
++    }
+ }
+ #endif
++/* M15c (지시 #4998): 쓰기 분류 바늘 + 걸린 묶음 입구 게인 + hit API. 판정은 게인 적용 전 원시 델타로 한다. */
++static const int kh_ch_map[6] = { 0, 1, 3, 4, 5, -1 }; /* CHRMS ch(0 FM 1 SSG 2 리듬 3 ADPCM 4 PCM86 5 CD예약) -> gain ch */
++int kh_ch_gain[KH_CH_N] = { 100, 100, 100, 100, 100, 100, 100 }; /* 입구 게인 0..100, 기본 100 */
++static volatile unsigned kh_ch_hitmask = 0;   /* sticky hit 비트 (bit ch). 오디오 스레드 기록·앱 스레드 읽기 */
++static int kh_ch_peak[KH_CH_N] = { 0, 0, 0, 0, 0, 0, 0 }; /* 창 peak (보조, 원시 델타) */
++static unsigned kh_rendered = 0;              /* 렌더된 프레임 수 (SSG 음성 창 시계, 44100Hz 고정) */
++static unsigned kh_rh_cnt[KH_RH_N] = { 0, 0, 0, 0, 0 };  /* REGHIT 카운터 (KH_ZZDIAG 틱이 읽고 리셋) */
++void kh_ch_wr(int ch) { if (ch >= 0 && ch < KH_CH_N) kh_ch_hitmask |= (1u << (unsigned)ch); }
++int kh_ch_hit(int ch) { return (ch >= 0 && ch < KH_CH_N) ? (int)((kh_ch_hitmask >> (unsigned)ch) & 1u) : 0; }
++int kh_ch_gain_get(int ch) { return (ch >= 0 && ch < KH_CH_N) ? kh_ch_gain[ch] : 100; }
++void kh_ch_gain_set(int ch, int v) { if (ch >= 0 && ch < KH_CH_N) kh_ch_gain[ch] = (v < 0 ? 0 : v > 100 ? 100 : v); }
++void kh_ch_reset(void) { kh_ch_hitmask = 0; for (int i = 0; i < KH_CH_N; i++) kh_ch_peak[i] = 0; for (int i = 0; i < KH_RH_N; i++) kh_rh_cnt[i] = 0; psggen_voice_reset(); }
++unsigned kh_frm_now(void) { return kh_rendered; }
++void kh_ch_peak_note(int ch, int peak) { if (ch >= 0 && ch < KH_CH_N && peak > kh_ch_peak[ch]) kh_ch_peak[ch] = peak; }
++int kh_ch_peak_get(int ch) { int p = (ch >= 0 && ch < KH_CH_N) ? kh_ch_peak[ch] : 0; if (ch >= 0 && ch < KH_CH_N) kh_ch_peak[ch] = 0; return p; }
++void kh_reghit(int id) { if (id >= 0 && id < KH_RH_N) kh_rh_cnt[(unsigned)id]++; }
++void kh_reghit_get(unsigned o[5]) { for (int i = 0; i < KH_RH_N; i++) { o[i] = kh_rh_cnt[i]; kh_rh_cnt[i] = 0; } }
++/* M15c: 통로 델타에 입구 게인 (delta * gain) / 100. 호출 전 end(원시 판정)가 먼저 끝난다. long long으로 오버플로 방지. */
++static void kh_ch_gain_apply(int g, const SINT32 *snap, SINT32 *mix, unsigned n2) {
++    int gv = (g >= 0 && g < KH_CH_N) ? kh_ch_gain[g] : 100;
++    if (gv == 100) return;
++    for (unsigned i = 0; i < n2; i++) { long long d = (long long)mix[i] - (long long)snap[i]; mix[i] = snap[i] + (SINT32)((d * gv) / 100); }
++}
+ 
+ // mixer callback
+ 
+@@ -236,6 +264,7 @@
+ #ifdef KH_ZZDIAG   /* M7 CHRMS */
+     kh_chrms_end(0, kh_snap, (const SINT32*)MixTemp, kh_n2);
+ #endif
++    kh_ch_gain_apply(0, kh_snap, (SINT32*)MixTemp, kh_n2);   /* M15c: FM 입구 게인 */
+     tms3631_getpcm(&tms3631, (SINT32*)MixTemp, s);
+ 
+ #ifdef KH_ZZDIAG   /* M7 CHRMS */
+@@ -246,6 +275,8 @@
+ #ifdef KH_ZZDIAG   /* M7 CHRMS */
+     kh_chrms_end(1, kh_snap, (const SINT32*)MixTemp, kh_n2);
+ #endif
++    kh_ch_gain_apply(1, kh_snap, (SINT32*)MixTemp, kh_n2);   /* M15c: SSG 음악 입구 게인 */
++    psggen_voicerender((SINT32*)MixTemp, s);   /* M15c: SSG 음성 스트림 가산 (자체 게인) */
+  
+     // NTS: _RHYTHM is a struct with the same initial layout as PCMMIX
+ #ifdef KH_ZZDIAG   /* M7 CHRMS */
+@@ -259,6 +290,7 @@
+ #ifdef KH_ZZDIAG   /* M7 CHRMS */
+     kh_chrms_end(2, kh_snap, (const SINT32*)MixTemp, kh_n2);
+ #endif
++    kh_ch_gain_apply(3, kh_snap, (SINT32*)MixTemp, kh_n2);   /* M15c: 리듬 입구 게인 */
+ 
+ #ifdef KH_ZZDIAG   /* M7 CHRMS */
+     kh_chrms_begin(kh_snap, (const SINT32*)MixTemp, kh_n2);
+@@ -271,6 +303,7 @@
+ #ifdef KH_ZZDIAG   /* M7 CHRMS */
+     kh_chrms_end(3, kh_snap, (const SINT32*)MixTemp, kh_n2);
+ #endif
++    kh_ch_gain_apply(4, kh_snap, (SINT32*)MixTemp, kh_n2);   /* M15c: ADPCM 입구 게인 */
+ 
+ #if !defined(OSFREE)
+     SINT32 start = pcm86.realbuf;
+@@ -282,10 +315,12 @@
+ #ifdef KH_ZZDIAG   /* M7 CHRMS */
+     kh_chrms_end(4, kh_snap, (const SINT32*)MixTemp, kh_n2);
+ #endif
++    kh_ch_gain_apply(5, kh_snap, (SINT32*)MixTemp, kh_n2);   /* M15c: PCM86 입구 게인 */
+ #if !defined(OSFREE)
+ 	avsdrv_check_size(start - pcm86.realbuf);
+ #endif
+ 
++    kh_rendered += s;   /* M15c: SSG 음성 창 시계 */
+     pc98_mixer->AddSamples_s32(s, (int32_t*)MixTemp);
+ }
+ 
+--- a/hardware/snd_pc98/sound/sound.h
++++ b/hardware/snd_pc98/sound/sound.h
+@@ -46,6 +46,51 @@
+ 
+ 
+ 
++/* M15c (지시 #4998): 쓰기 단계 분류 바늘 + 걸린 묶음 입구 게인 + SSG 음성 스트림 + REGHIT.
++   바늘 위치 = 게임이 칩 레지스터에 쓰는 순간(I/O 쓰기 핸들러 -> setreg 계열, 칩 합성 전).
++   주 판정은 쓰기 분류, MixTemp peak는 보조(걸림 보강·CHRMS 대조). */
++#ifndef KH_CH_FM   /* 앱 src/app/kh_chmix.h 와 이중 포함 대비 (값 일치 필수) */
++enum {
++    KH_CH_FM = 0,    /* FM (OPN/OPNA) */
++    KH_CH_SSG = 1,   /* SSG 음악 (칩 합성 경로) */
++    KH_CH_SSGV = 2,  /* SSG 음성 (PCM 재구성 스트림) */
++    KH_CH_RHY = 3,   /* 리듬 */
++    KH_CH_ADP = 4,   /* ADPCM */
++    KH_CH_P86 = 5,   /* PCM86 */
++    KH_CH_CD = 6,    /* CD (CDAUDIO 채널, PC-98 믹서 밖) */
++    KH_CH_N = 7
++};
++#endif
++/* 분류 기준 상수 3개 (REGHIT ssgvol 카운터로 실측 보정):
++   KH_SSGV_WIN_F  = 882  (20ms @44100Hz 슬라이딩 창. SSG PCM은 8kHz급 연타 -> 20ms에 수십~수백 회, 효과음 단발은 1~2회)
++   KH_SSGV_MIN_WR = 8    (같은 vol 레지스터 쓰기 8회 이상/창 = 약 400회/초. 8kHz PCM의 1/20, 효과음 수십/초와 분리)
++   KH_SSGV_IDLE_F = 4410 (100ms @44100Hz. 같은 채널에서 음성·효과음이 번갈아도 갈리게, 100ms 멎으면 일반 복귀) */
++enum { KH_SSGV_WIN_F = 882, KH_SSGV_MIN_WR = 8, KH_SSGV_IDLE_F = 4410 };
++/* peak 보조 임계 (무음 델타 0 (M10), CTR 음성 시 SSG RMS 수천·무음 시 0. SINT32 믹서 스케일에서 64는 가청 하한 근처) */
++enum { KH_HIT_AMP = 64 };
++/* REGHIT 카운터 id (KH_ZZDIAG 1초 틱이 읽고 리셋) */
++enum { KH_RH_SSGV = 0, KH_RH_FMKEY = 1, KH_RH_ADPCM = 2, KH_RH_P86 = 3, KH_RH_BEEP = 4, KH_RH_N = 5 };
++
++#ifdef __cplusplus
++extern "C" {
++#endif
++void kh_ch_wr(int ch);            /* 쓰기 분류: 해당 통로 hit 래치 (게인 적용 전 판정과 동등) */
++int kh_ch_hit(int ch);            /* 앱이 읽는 hit 상태 (sticky, kh_ch_reset으로 해제) */
++int kh_ch_gain_get(int ch);       /* 입구 게인 0..100 */
++void kh_ch_gain_set(int ch, int v);
++void kh_ch_reset(void);           /* hit·peak·SSG 음성 상태 해제 (게임 부팅 때 앱이 1회 호출) */
++unsigned kh_frm_now(void);        /* 렌더된 프레임 수 (SSG 음성 창 시계, 44100Hz 고정) */
++void kh_ch_peak_note(int ch, int peak); /* peak 보조 기록 (내부용) */
++int kh_ch_peak_get(int ch);       /* peak 읽기 + 리셋 (대조용) */
++int kh_ssgv_write(void *ppsg, int ch, int vol); /* SSG vol 쓰기 분류. 1 = 음성으로 삼킴(칩 미반영), 0 = 일반 */
++void psggen_voicerender(SINT32 *pcm, unsigned count); /* SSG 음성 스트림 PCM 가산 (콜백 SSG 브라켓에서 호출) */
++void psggen_voice_reset(void);   /* SSG 음성 상태 해제 (kh_ch_reset에서 호출) */
++void kh_reghit(int id);           /* REGHIT 카운터 증가 (호출 측은 #ifdef KH_ZZDIAG) */
++void kh_reghit_get(unsigned o[5]);/* 읽기 + 리셋 (앱 1초 틱) */
++#ifdef __cplusplus
++}
++#endif
++
+ // ---- PCM MIX
+ 
+ enum {
+--- a/hardware/snd_pc98/sound/psggenc.c
++++ b/hardware/snd_pc98/sound/psggenc.c
+@@ -1,3 +1,6 @@
++#ifndef KH_ZZDIAG
++#define KH_ZZDIAG 1
++#endif
+ #include    "np2glue.h"
+ //#include	"compiler.h"
+ #include	<math.h>
+@@ -132,12 +135,24 @@
+ 		case 10:
+ 			ch = reg - 8;
+ 			keydisp_psgvol(psg, (UINT8)ch);
++#ifdef KH_ZZDIAG
++			kh_reghit(KH_RH_SSGV);   /* M15c REGHIT ssgvol */
++#endif
++			if (!(value & 0x10) && kh_ssgv_write(psg, (int)ch, value & 15)) {
++				/* M15c: 음성으로 분류 -> 칩 합성에서 뺌 (해당 채널 출력 0, 별도 음성 스트림으로 재생) */
++				psg->tone[ch].pvol = psggencfg.volume + 0;   /* volume[0] = 0 (ZeroMemory, setvol은 1부터) */
++				psg->tone[ch].puchi = psggencfg.puchidec;
++				psg->puchicount = psggencfg.puchidec;
++				break;
++			}
+ 			if (value & 0x10) {
+ 				psg->tone[ch].pvol = &psg->evol;
+ 			}
+ 			else {
+ 				psg->tone[ch].pvol = psggencfg.volume + (value & 15);
+ 			}
++			kh_ch_wr(KH_CH_SSG);   /* M15c: 일반 SSG 쓰기 = 음악/효과음, 걸림 표시 */
++			break;
+ 			psg->tone[ch].puchi = psggencfg.puchidec;
+ 			psg->puchicount = psggencfg.puchidec;
+ //			TRACEOUT(("psg %x %x %d", (long)psg, reg, value));
+@@ -161,6 +176,66 @@
+ 	}
+ }
+ 
++/* M15c (지시 #4998): SSG 음성 분류 + 별도 스트림.
++   같은 PSG 칩·채널의 vol 레지스터(0x08~0x0A, 직접 모드만) 쓰기가 20ms 창(KH_SSGV_WIN_F)에
++   8회 이상(KH_SSGV_MIN_WR)이면 PCM 연타(음성)로 보고 칩 합성에서 뺀다(위 case가 pvol=volume+0).
++   음성 스트림 = 쓰기 시각(렌더 프레임, kh_frm_now)+볼륨값(0~15)을 큐에 넣고 샘플 단위 유지
++   (zero-order hold)로 PCM 재구성 -> 아래 psggen_voicerender에서 음성 게인으로 가산.
++   sound_sync()가 쓰기 전 밀린 오디오를 먼저 렌더하므로 큐 항목의 블록 경계는 정확하고,
++   블록 안 여러 쓰기는 균등 분배 근사. 100ms(KH_SSGV_IDLE_F) 멎으면 일반 복귀. */
++typedef struct {
++    void *psg; unsigned ch;
++    unsigned win_start; unsigned cnt; unsigned last;
++    unsigned char voice; unsigned char cur;
++    unsigned qh; unsigned qt; unsigned qn; UINT8 q[256];
++} KH_SSGVSLOT;
++static KH_SSGVSLOT kh_ssgv[9];   /* 3칩 x 3채널 (zero 초기 = 미사용) */
++int kh_ssgv_write(void *ppsg, int ch, int vol) {
++    KH_SSGVSLOT *sl = NULL;
++    unsigned now = kh_frm_now();
++    int i;
++    for (i = 0; i < 9; i++) if (kh_ssgv[i].psg == ppsg && (int)kh_ssgv[i].ch == ch) { sl = &kh_ssgv[i]; break; }
++    if (!sl) for (i = 0; i < 9; i++) if (kh_ssgv[i].psg == NULL) { sl = &kh_ssgv[i]; sl->psg = ppsg; sl->ch = (unsigned)ch; sl->win_start = now; sl->cnt = 0; sl->last = now; sl->voice = 0; sl->cur = 0; sl->qn = 0; sl->qh = 0; sl->qt = 0; break; }
++    if (!sl) return 0;   /* 슬롯 고갈: 일반 경로 (막힘 보고 대상) */
++    if (now - sl->win_start >= (unsigned)KH_SSGV_WIN_F) { sl->win_start = now; sl->cnt = 0; }
++    sl->cnt++;
++    if (sl->voice && now - sl->last >= (unsigned)KH_SSGV_IDLE_F) sl->voice = 0;
++    sl->last = now;
++    if (!sl->voice && sl->cnt < (unsigned)KH_SSGV_MIN_WR) return 0;
++    sl->voice = 1;
++    sl->cur = (unsigned char)(vol & 15);
++    if (sl->qn < 256) { sl->q[sl->qt] = (UINT8)(vol & 15); sl->qt = (sl->qt + 1) & 255; sl->qn++; }
++    kh_ch_wr(KH_CH_SSGV);
++    return 1;
++}
++void psggen_voicerender(SINT32 *pcm, unsigned count) {
++    SINT32 peq = (SINT32)(((long long)128 * kh_ch_gain_get(KH_CH_SSGV)) / 100); /* 100 -> 128 = 기존 no-mix 출력과 동일 */
++    int i;
++    for (i = 0; i < 9; i++) {
++        KH_SSGVSLOT *sl = &kh_ssgv[i];
++        PSGGEN p; UINT8 pan; unsigned total, drained = 0, j; int pmax = 0;
++        if (sl->psg == NULL || !sl->voice) continue;
++        if (kh_frm_now() - sl->last >= (unsigned)KH_SSGV_IDLE_F) { sl->voice = 0; continue; }
++        p = (PSGGEN)sl->psg; pan = (sl->ch < 3) ? p->tone[sl->ch].pan : 0;
++        total = sl->qn;
++        for (j = 0; j < count; j++) {
++            SINT32 samp;
++            while (drained < total && (j + 1) * total >= (drained + 1) * count) { sl->cur = sl->q[sl->qh]; sl->qh = (sl->qh + 1) & 255; sl->qn--; drained++; }
++            samp = (SINT32)(((long long)psggencfg.voltbl[sl->cur & 15] * peq) >> 6);
++            if (!(pan & 1)) pcm[j * 2] += samp;
++            if (!(pan & 2)) pcm[j * 2 + 1] += samp;
++            { int a = samp < 0 ? -samp : samp; if (a > pmax) pmax = a; }
++        }
++        kh_ch_peak_note(KH_CH_SSGV, pmax);
++    }
++}
++void psggen_voice_reset(void) {
++    int i;
++    for (i = 0; i < 9; i++) { kh_ssgv[i].psg = NULL; kh_ssgv[i].voice = 0; kh_ssgv[i].qn = 0; kh_ssgv[i].qh = 0; kh_ssgv[i].qt = 0; kh_ssgv[i].cnt = 0; }
++}
++
++
++
+ REG8 psggen_getreg(PSGGEN psg, UINT reg) {
+ 
+ 	return(((UINT8 *)&psg->reg)[reg & 15]);
+--- a/hardware/snd_pc98/sound/opngenc.c
++++ b/hardware/snd_pc98/sound/opngenc.c
+@@ -1,3 +1,6 @@
++#ifndef KH_ZZDIAG
++#define KH_ZZDIAG 1
++#endif
+ #include    "np2glue.h"
+ //#include	"compiler.h"
+ #include	<math.h>
+@@ -488,6 +491,7 @@
+ 		return;
+ 	}
+ 	sound_sync();
++	kh_ch_wr(KH_CH_FM);   /* M15c: FM 쓰기 = 걸림 표시 (보드 리셋/복원 쓰기도 포함 — 부팅 때 kh_ch_reset으로 해제) */
+ 	ch = opnch + chbase + chpos;
+ 	if (reg < 0xa0) {
+ 		OPNSLOT *slot = ch->slot + fmslot[(reg >> 2) & 3];
+@@ -585,6 +589,10 @@
+ 	UINT	i;
+ 
+ 	sound_sync();
++	kh_ch_wr(KH_CH_FM);   /* M15c: FM 키온 = 걸림 표시 */
++#ifdef KH_ZZDIAG
++	kh_reghit(KH_RH_FMKEY);   /* M15c REGHIT fmkey */
++#endif
+ 	opngen.keyreg[chnum] = value;
+ 	opngen.playing++;
+ 	ch = opnch + chnum;
+--- a/hardware/snd_pc98/sound/adpcmc.c
++++ b/hardware/snd_pc98/sound/adpcmc.c
+@@ -1,3 +1,6 @@
++#ifndef KH_ZZDIAG
++#define KH_ZZDIAG 1
++#endif
+ #include    "np2glue.h"
+ //#include	"compiler.h"
+ #include	"sound.h"
+@@ -51,6 +54,10 @@
+ 	UINT32	addr;
+ 
+ 	sound_sync();
++	kh_ch_wr(KH_CH_ADP);   /* M15c: ADPCM 쓰기 = 음성 묶음 후보·걸림 표시 (게인은 입구 게인) */
++#ifdef KH_ZZDIAG
++	kh_reghit(KH_RH_ADPCM);   /* M15c REGHIT adpcm */
++#endif
+ 	((UINT8 *)(&ad->reg))[reg] = value;
+ 	switch(reg) {
+ 		case 0x00:								// control1
+--- a/hardware/snd_pc98/sound/rhythmc.c
++++ b/hardware/snd_pc98/sound/rhythmc.c
+@@ -1,3 +1,6 @@
++#ifndef KH_ZZDIAG
++#define KH_ZZDIAG 1
++#endif
+ #include    "np2glue.h"
+ //#include	"compiler.h"
+ #include	<math.h>
+@@ -115,6 +118,7 @@
+ }
+ 
+ void rhythm_setreg(RHYTHM rhy, UINT reg, REG8 value) {
++	kh_ch_wr(KH_CH_RHY);   /* M15c: 리듬 쓰기 = 걸림 표시 */
+ 
+ 	PMIXTRK	*trk;
+ 	REG8	bit;
+--- a/hardware/snd_pc98/cbus/pcm86io.c
++++ b/hardware/snd_pc98/cbus/pcm86io.c
+@@ -1,3 +1,6 @@
++#ifndef KH_ZZDIAG
++#define KH_ZZDIAG 1
++#endif
+ #include    "np2glue.h"
+ #include	"pcm86io.h"
+ #include	"sound.h"
+@@ -101,6 +104,11 @@
+ }
+ 
+ static void IOOUTCALL pcm86_oa46c(UINT port, REG8 val) {
++	kh_ch_wr(KH_CH_P86);   /* M15c: PCM86 FIFO(0xA46C) 쓰기 = 음성 묶음 후보·걸림 표시 */
++#ifdef KH_ZZDIAG
++	kh_reghit(KH_RH_P86);   /* M15c REGHIT p86fifo */
++#endif
++	(void)port;
+ 
+ //	TRACEOUT(("86pcm out %.4x %.2x", port, val));
+ #if 1
+--- a/hardware/timer.cpp
++++ b/hardware/timer.cpp
+@@ -21,6 +21,9 @@
+ #include <cmath>
+ #include <cstdint>
+ 
++#ifndef KH_ZZDIAG
++#define KH_ZZDIAG 1
++#endif
+ #include "dosbox.h"
+ #include "inout.h"
+ #include "logging.h"
+@@ -577,6 +580,9 @@
+ 		}
+ 	}
+ 
++#ifdef KH_ZZDIAG
++    if (IS_PC98_ARCH && port == 0x42) { extern "C" void kh_reghit(int id); kh_reghit(4); }   /* M15c REGHIT beep [추정]: PC-98 비프 = 8253 ch2(포트 0x75) 계열로 본다. 실측 근거 없음 */
++#endif
+ 	Bitu counter=port-0x40;
+ 	PIT_Block * p=&pit[counter];
+ 
+--- a/dos/cdrom_image.cpp
++++ b/dos/cdrom_image.cpp
+@@ -873,6 +873,7 @@
+ 	// DOS program's desired playback duration in sectors. We simply
+ 	// decrement this counter each callback until we're done.
+ 	if (len == 0 || !player.isPlaying || player.isPaused) return;
++    { extern "C" void kh_ch_wr(int ch); kh_ch_wr(6); }   /* M15c: CD-DA 재생 중 = 걸림 표시 (KH_CH_CD, PC-98 믹서 밖) */
+ 
+ 
+ 	// determine bytes per request (16-bit samples)
