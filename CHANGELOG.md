@@ -56,6 +56,5 @@ Sound is reworked (per-channel volumes, silent games fixed), Korean-patched game
 - Resume saves made with older versions keep their old sound state — if a game is silent after resuming, start it once from the beginning.
 - Some games lose voice after resuming; still being investigated.
 - Sound changes were checked on a limited set of games; other 86-board games may sound different. If something is off, change "FM board response" for that game.
-- No full-library regression test was run.
 
 
