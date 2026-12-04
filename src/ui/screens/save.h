@@ -1,7 +1,13 @@
 #pragma once
 /* screens/save.h -- S8b: S_SAVE screen. Code moved unchanged from kh_ui.h / screen_table.h (members of struct Ui, defined out of line). */
 inline void Ui::d_save(Canvas & c) {
-    titlebar(c, (in_game && save_mode) ? phr_("sv_title_save") : phr_("세이브 관리"));
+    if (pb_on(c, in_game)) {   /* v076zg: 아래 화면 공통 큰 칸 틀 — 슬롯 5칸(비어 있음은 칸 안 둘째 줄) */
+        const UiGame * gp_ = game(); std::vector<PBRow> r;
+        for (int i = 0; i < 5; i++) { const SlotInfo * s_ = gp_ ? &gp_->slot[i] : NULL; const bool u = s_ && s_->used; PBRow w; w.a = phr_("슬롯 ") + slot_lbl(i); w.b = (sv_arm == i && save_mode) ? std::string(phr_("sv_over")) : (u ? s_->stamp : std::string(phr_("(비어 있음)"))); w.dim = false; w.br = u && !(sv_arm == i && save_mode); w.br = u && !(sv_arm == i && save_mode);   /* v076zh: 이름은 항상 밝게, 빈 칸은 둘째 줄 문구로만 구별 */ w.hit = i; r.push_back(w); }
+        std::vector<std::string> hd; hd.push_back(save_mode ? phr_("pt_save") : phr_("pt_load"));   /* v076zi #4096-1: 제목 = 단추 이름 (세이브 / 로드) */
+        pb_draw(*this, c, r, slotsel, hd, std::vector<std::string>()); return;
+    }
+    titlebar(c, (in_game && save_mode) ? phr_("pt_save") : (in_game ? phr_("pt_load") : phr_("세이브 관리")));
     const UiGame * gm = game();
     rbox(c, 16, 24, 288, 296, WH, gm ? ttl_suf(*gm, phr_("슬롯"), 256).c_str() : phr_("슬롯"));
     for (int i = 0; i < 5; i++) {

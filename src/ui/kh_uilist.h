@@ -11,6 +11,15 @@ inline void fill(ui::UiGame & g, const std::string & dir, const std::string & im
     g.dir = dir; g.imgdir = imgdir.empty() ? dir : imgdir;
     std::string l = kvs(kv, "lang_eff"); if (l != "ko" && l != "jp") { prof::Profile q; q.kv = kv; q.title = title; l = prof::eff_lang(q); }
     g.lang = l; g.short_t = kvs(kv, "short"); g.variant_of = kvs(kv, "variant_of"); g.fgroup = kvs(kv, "font_group"); g.gfont = kvs(kv, "font_file");
+    g.short_ko = g.short_t;   /* v076zu #4102-47: 제목을 앱 언어로 바꿀 때 한글 제목일 때만 이 줄임말을 쓴다 */
+    {   /* 패치 언어: 폴더 이름 토큰(_kr _en _zh …) > 한글판 판정(lang=ko). 원판이면 빈칸 = 뱃지 없음 */
+        std::string bn = dir; size_t sl_ = bn.find_last_of("\\/"); if (sl_ != std::string::npos && sl_ + 1 == bn.size()) { bn.erase(sl_); sl_ = bn.find_last_of("\\/"); } if (sl_ != std::string::npos) bn = bn.substr(sl_ + 1);
+        for (auto & ch : bn) ch = (char)tolower((unsigned char)ch);
+        g.plang.clear(); size_t p0 = 0;
+        while (p0 <= bn.size() && g.plang.empty()) { size_t p1 = bn.find_first_of("_- .", p0); if (p1 == std::string::npos) p1 = bn.size(); const std::string t = bn.substr(p0, p1 - p0); p0 = p1 + 1;
+            if (t == "kr" || t == "ko") g.plang = "ko"; else if (t == "en" || t == "eng") g.plang = "en"; else if (t == "zh" || t == "cn" || t == "chs" || t == "cht") g.plang = "zh";
+            else if (t == "fr" || t == "de" || t == "es" || t == "pt" || t == "ru" || t == "it" || t == "th" || t == "vi") g.plang = t; }
+        if (g.plang.empty() && (g.lang == "ko")) g.plang = "ko"; }
     g.lang_exp.clear(); { prof::Ini ui_; if (prof::ini_load(dir + "/user.ini", ui_) && ui_.count("game") && ui_["game"].count("lang")) { std::string le = ui_["game"]["lang"]; if (le == "ko" || le == "jp") g.lang_exp = le; } }   /* t44a (#494): 사용자 지정 언어는 user.ini [game] lang= 만 본다(game.ini·DB 값과 구분) */
     std::string o = kvs(kv, "order"); if (!o.empty()) g.order_n = atoi(o.c_str());
 }

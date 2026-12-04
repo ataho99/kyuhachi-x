@@ -1,0 +1,12 @@
+--- a/hardware/snd_pc98/sound/psggenc.c.bak_puchi	2026-12-03 15:58:02.470122100 +0900
++++ a/hardware/snd_pc98/sound/psggenc.c	2026-12-03 16:14:06.939539000 +0900
+@@ -152,8 +152,7 @@
+ 				psg->tone[ch].pvol = psggencfg.volume + (value & 15);
+ 			}
+ 			kh_ch_wr(KH_CH_SSG);   /* M15c: 일반 SSG 쓰기 = 음악/효과음, 걸림 표시 */
+-			break;
+-			psg->tone[ch].puchi = psggencfg.puchidec;
++			psg->tone[ch].puchi = psggencfg.puchidec;   /* zz8: puchi 복원 */
+ 			psg->puchicount = psggencfg.puchidec;
+ //			TRACEOUT(("psg %x %x %d", (long)psg, reg, value));
+ 			break;

@@ -131,4 +131,5 @@ static void gh_diag_env_install(void) {
     ui::Env & E = gApp.ui_.env;
     E.diag = [](int op, const std::string & note) { return gh_diag_op(op, note); };
     E.diag_save = [](const std::string & text) { return gh_diag_save(text); };
+    E.diag_logpath = []() { return gApp.outdir.empty() ? std::string() : gApp.outdir + "\\kyuhachi_log.txt"; };   /* v076zz14 */
 }

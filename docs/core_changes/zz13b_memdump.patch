@@ -1,0 +1,112 @@
+--- a/hardware/iohandler.cpp.bak_zz13	2026-12-03 23:23:41.051950200 +0900
++++ a/hardware/iohandler.cpp	2026-12-03 23:44:05.057483600 +0900
+@@ -62,13 +62,14 @@
+ static Bitu IO_ReadSlowPath(Bitu port, Bitu iolen);
+ static void IO_WriteSlowPath(Bitu port, Bitu val, Bitu iolen);
+ extern "C" int kh_probe_active(void) { return kh_probe_on; }
++extern "C" { int kh_z13_gate = 0; void kh_ztr(unsigned c, unsigned ip); }   /* zz13: */
+ extern "C" void kh_pit0_get(unsigned *mode, unsigned *cntr);   /* zz10: timer.cpp */
+ extern "C" unsigned kh_irq0_get(void);                          /* zz10: pic.cpp */
+ extern "C" unsigned kh_imr_get(void);                           /* zz10: pic.cpp */
+ extern "C" unsigned kh_ic08_get(void);                          /* zz10: cpu.cpp */
+ extern "C" void kh_cli_get(unsigned *maxus, unsigned *openms);  /* zz10: cpu.cpp */
+ static void kh_sec_event(Bitu val);
+-extern "C" void kh_probe_set(int on) { kh_probe_on = on ? 1 : 0; if (on) { PIC_RemoveEvents(kh_sec_event); PIC_AddEvent(kh_sec_event, 1000.0, 0); } }  /* zz10: 1초 타이머 재무장 */
++extern "C" void kh_probe_set(int on) { kh_probe_on = on ? 1 : 0; kh_z13_gate = on ? 1 : 0;   /* zz13: */ if (on) { PIC_RemoveEvents(kh_sec_event); PIC_AddEvent(kh_sec_event, 1000.0, 0); } }  /* zz10: 1초 타이머 재무장 */
+ /* zz9 fix2: cpu.cpp 는 LOG 가 무동작이라 INTCNT 출력은 여기서 (KH_ZZDIAG 안, 동작 불변) */
+ extern "C" void kh_intcnt_emit(unsigned kind, unsigned ah, unsigned n) {
+     if (kind == 0u) LOG(LOG_MISC,LOG_DEBUG)("INTCNT int08=%u other=%u", ah, n);
+@@ -176,6 +177,59 @@
+     }
+     for (v = 0; v < 256u; v++) { unsigned c = kh_ic60_get(v); if (c != kh_i60prev[v]) { LOG(LOG_MISC,LOG_DEBUG)("Z11 int60 ah=%02x d=%u tot=%u", v, c - kh_i60prev[v], c); kh_i60prev[v] = c; } }
+ }
++/* zz13: 메모리 덤프 + I/O 시간순 + 명령 주소열 (동작 불변) */
++#include <string.h>
++#include "mem.h"
++static unsigned kh_z13_st = 0, kh_z13_det = 0, kh_z13_dt = 0, kh_z13_t0 = 0, kh_z13_seg = 0, kh_z13_n = 0, kh_z13_new = 0, kh_z13_ioseq = 0, kh_z13_d2 = 0;
++static unsigned char kh_z13_seen[1u << 20];
++static unsigned char kh_z13_d1[65536];
++extern "C" void kh_ztr(unsigned c, unsigned ip) {
++    unsigned char bb[6]; unsigned k, key, isnew;
++    if (kh_z13_st == 0u) {
++        if ((c == 0x1570u && ip == 0x57b7u) || (c == 0x0848u && ip == 0x3d4eu)) {
++            kh_z13_st = 1u; kh_z13_seg = c; kh_z13_t0 = (unsigned)PIC_Ticks;
++            LOG(LOG_MISC,LOG_DEBUG)("Z13 begin cs:ip=%04x:%04x t=%u", c, ip, kh_z13_t0);
++        } else return;
++    }
++    if (kh_z13_st != 1u) return;
++    if (!kh_z13_det && c == kh_z13_seg && ((c == 0x1570u && ip == 0x57f9u) || (c == 0x0848u && ip == 0x3d8du))) {
++        kh_z13_det = 1u; kh_z13_dt = (unsigned)PIC_Ticks;
++        LOG(LOG_MISC,LOG_DEBUG)("Z13 det cs:ip=%04x:%04x t=%u insn=%u", c, ip, kh_z13_dt, kh_z13_n);
++    }
++    kh_z13_n++;
++    key = ((c << 4) + ip) & 0xfffffu; isnew = kh_z13_seen[key] ? 0u : 1u; kh_z13_seen[key] = 1;
++    if (kh_z13_n <= 3000u || (isnew && kh_z13_new < 6000u)) {
++        for (k = 0; k < 6u; k++) bb[k] = (unsigned char)mem_readb((PhysPt)((c << 4) + ((ip + k) & 0xffffu)));
++        if (isnew) kh_z13_new++;
++        LOG(LOG_MISC,LOG_DEBUG)("Z13 i %u%s %04x:%04x %02x%02x%02x%02x%02x%02x", kh_z13_n, isnew ? " N" : "", c, ip, bb[0], bb[1], bb[2], bb[3], bb[4], bb[5]);
++    }
++}
++static void kh_z13_ioev(unsigned r, unsigned p, unsigned v, unsigned iolen, unsigned c, unsigned ip, unsigned t) {
++    if (kh_z13_st != 1u) return;
++    kh_z13_ioseq++;
++    if (kh_z13_ioseq <= 3000u) LOG(LOG_MISC,LOG_DEBUG)("Z13 io #%u insn=%u %c port=%x sz=%u val=%x cs:ip=%04x:%04x t=%u", kh_z13_ioseq, kh_z13_n, r ? 'W' : 'R', p, iolen, v, c, ip, t);
++}
++static void kh_z13_dump(unsigned seg, int pass) {
++    unsigned off, k, ch = 0; unsigned char row[16];
++    for (off = 0; off < 0x10000u; off += 16u) {
++        for (k = 0; k < 16u; k++) row[k] = (unsigned char)mem_readb((PhysPt)((seg << 4) + off + k));
++        if (pass == 1) memcpy(kh_z13_d1 + off, row, 16);
++        else if (!memcmp(kh_z13_d1 + off, row, 16)) continue;
++        else ch++;
++        LOG(LOG_MISC,LOG_DEBUG)("Z13 m%d %04x:%04x %02x %02x %02x %02x %02x %02x %02x %02x %02x %02x %02x %02x %02x %02x %02x %02x", pass, seg, off,
++            row[0],row[1],row[2],row[3],row[4],row[5],row[6],row[7],row[8],row[9],row[10],row[11],row[12],row[13],row[14],row[15]);
++    }
++    LOG(LOG_MISC,LOG_DEBUG)("Z13 dump pass=%d seg=%04x changedrows=%u t=%u insn=%u", pass, seg, ch, (unsigned)PIC_Ticks, kh_z13_n);
++}
++static void kh_sec13(void) {
++    unsigned t = (unsigned)PIC_Ticks;
++    if (kh_z13_st == 0u) return;
++    if (kh_z13_st == 1u) {
++        if (!kh_z13_det && t >= kh_z13_t0 + 3000u) { kh_z13_det = 1u; kh_z13_dt = kh_z13_t0; LOG(LOG_MISC,LOG_DEBUG)("Z13 det-timeout t=%u", t); }
++        if (kh_z13_det && t >= kh_z13_dt + 1000u) { kh_z13_dump(kh_z13_seg, 1); kh_z13_st = 2u; kh_z13_gate = 0; }
++    }
++    if (kh_z13_st == 2u && !kh_z13_d2 && t >= 10000u) { kh_z13_d2 = 1u; kh_z13_dump(kh_z13_seg, 2); }
++}
+ /* zz12: 전 포트 IN/OUT 진단 (iohandler 진입점 후크, 동작 불변) */
+ #define KH_AP_MAX 2048
+ static unsigned kh_ap_cnt[2][65536], kh_ap_prev[2][65536], kh_ap_last[2][65536];
+@@ -189,6 +243,7 @@
+     unsigned mask = (iolen == 1u) ? 0xffu : ((iolen == 2u) ? 0xffffu : 0xffffffffu);
+     unsigned v = val & mask, c = (unsigned)SegValue(cs), ip = (unsigned)reg_eip, t = (unsigned)PIC_Ticks;
+     int rc = r ? 'W' : 'R';
++    kh_z13_ioev(r, p, v, iolen, c, ip, t);   /* zz13: */
+     if (!kh_ap_seen[r][p]) {
+         kh_ap_seen[r][p] = 1;
+         if (kh_ap_n < KH_AP_MAX) kh_ap_list[kh_ap_n++] = (r << 16) | p; else kh_ap_over++;
+@@ -247,6 +302,7 @@
+     }
+     kh_sec11();   /* zz11: */
+     kh_sec12();   /* zz12: */
++    kh_sec13();   /* zz13: */
+     if (kh_probe_on) PIC_AddEvent(kh_sec_event, 1000.0, 0);
+ }
+ #endif
+--- a/cpu/core_normal.cpp.bak_zz13	2026-12-03 23:23:41.092867200 +0900
++++ a/cpu/core_normal.cpp	2026-12-03 23:44:05.062193600 +0900
+@@ -163,6 +163,7 @@
+ 
+ #define EALookupTable (core.ea_table)
+ 
++extern "C" int kh_z13_gate; extern "C" void kh_ztr(unsigned c, unsigned ip);   /* zz13: */
+ Bits CPU_Core_Normal_Run(void) {
+ 	if (CPU_Cycles <= 0)
+ 		return CBRET_NONE;
+@@ -186,6 +187,7 @@
+ #endif
+ #endif
+ 		cycle_count++;
++		if (kh_z13_gate) kh_ztr((unsigned)SegValue(cs), (unsigned)reg_eip);   /* zz13: */
+ restart_opcode:
+ 		switch (core.opcode_index+Fetchb()) {
+ 		#include "core_normal/prefix_none.h"

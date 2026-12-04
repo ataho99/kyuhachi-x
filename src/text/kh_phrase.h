@@ -11,6 +11,7 @@
 #include <stdlib.h>
 #include <string>
 #include <map>
+#include <vector>
 #include "platform/plat.h" /* S3: platform layer */
 
 static std::map<std::string, std::string> & phr_tbl() { static std::map<std::string, std::string> m; return m; }   /* 지금 언어의 「원문 → 바꿀문구」 */
@@ -93,4 +94,54 @@ static void phr_set_lang(int lang) {
     else phr_load_beside_exe(L"strings_ja.txt");
     for (auto & kv : phr_slots()) phr_slot_fill(kv.first, kv.second);
     g_phr_lock_o.unlock();
+}
+/* zz19 (지시5269): game.ini 에는 판정 문구(jshort·judge·auto_note·block)를 등록할 때의 한글 원문으로 저장하고, 화면에 그릴 때 이 함수로 현재 언어로 바꾼다.
+ * 1) 문구 그대로 표에 있으면 번역 2) 「%s %d」 자리가 있는 틀이면 틀을 맞춰 자리 값을 끼워 번역 3) 「 + 」「 → 」「 · 」「, 」로 쪼개 조각마다 같은 규칙.
+ * 표에 없으면 원문 그대로 - 예전에 영어·일본어로 저장된 값도 깨지지 않고 그대로 보인다. */
+static std::string kh_jtr(const std::string & s);
+static bool kh_jtr_tpl(const std::string & s, const char * tpl, std::string & out) {
+    std::vector<std::string> lit; std::vector<char> kind; std::string cur;
+    for (const char * p = tpl; *p; ++p) {
+        if (*p == '%' && p[1] == '%') { cur += '%'; ++p; }
+        else if (*p == '%' && (p[1] == 's' || p[1] == 'd')) { lit.push_back(cur); cur.clear(); kind.push_back(p[1]); ++p; }
+        else cur += *p;
+    }
+    lit.push_back(cur); const size_t n = kind.size(); if (!n) return false;
+    if (s.compare(0, lit[0].size(), lit[0]) != 0) return false;
+    const std::string & last = lit[n];
+    if (s.size() < lit[0].size() + last.size() || s.compare(s.size() - last.size(), last.size(), last) != 0) return false;
+    const size_t lim = s.size() - last.size(); size_t pos = lit[0].size(); std::vector<std::string> cap;
+    for (size_t i = 0; i < n; i++) {
+        size_t e;
+        if (i + 1 < n) { const std::string & L = lit[i + 1]; if (L.empty()) return false; e = s.find(L, pos); if (e == std::string::npos || e + L.size() > lim) return false; }
+        else e = lim;
+        if (e < pos) return false;
+        std::string c = s.substr(pos, e - pos);
+        if (kind[i] == 'd') { if (c.empty()) return false; for (char ch : c) if (ch < '0' || ch > '9') return false; }
+        cap.push_back(c); pos = e + (i + 1 < n ? lit[i + 1].size() : 0);
+    }
+    const std::string t = phr_(tpl); if (t == tpl) return false;
+    std::string o; size_t ci = 0;
+    for (size_t i = 0; i < t.size(); i++) {
+        if (t[i] == '%' && i + 1 < t.size() && t[i + 1] == '%') { o += '%'; i++; }
+        else if (t[i] == '%' && i + 1 < t.size() && (t[i + 1] == 's' || t[i + 1] == 'd')) { if (ci >= cap.size()) return false; o += t[i + 1] == 's' ? kh_jtr(cap[ci]) : cap[ci]; ci++; i++; }
+        else o += t[i];
+    }
+    if (ci != cap.size()) return false;
+    out = o; return true;
+}
+static std::string kh_jtr(const std::string & s) {
+    if (s.empty()) return s;
+    { const char * t = phr_(s.c_str()); if (s != t) return t; }
+    static const char * const TPL[] = {
+        "원판과 같은 파일 - %s [%s] (DB 일치)", "DB 일치 - %s", "DB 일치: %s", "일부 해시 일치 %d/%d", "크기 %d/%d", "제목 유사 %d%%",
+        "원판 %s [%s]의 변형(패치판 추정) - %s", "추정 (원판 %s의 변형)", "원판 후보 %s [%s] (확실하지 않음) - %s", "후보 (원판 %s 추정, 확실하지 않음)",
+        "FD %d개 (A 부착, 전부 교체 목록)", "FD %d개 (A 부착)", "FD %d개 → 부팅 점수 최고 = A", "중복 %d장 묶음", "미지원 형식만 있음: %s",
+        "CD 이미지 → cd= 로 잡음(내장 DOS 의 D:): %s", "swap 에서 실행 디스크 승격: %s(t45x β)" };
+    for (const char * tp : TPL) { std::string o; if (kh_jtr_tpl(s, tp, o)) return o; }
+    static const char * const SEP[] = { " + ", " → ", " · ", ", " };
+    size_t bp = std::string::npos, bl = 0;
+    for (const char * sp : SEP) { size_t p = s.find(sp); if (p != std::string::npos && p < bp) { bp = p; bl = strlen(sp); } }
+    if (bp == std::string::npos || bp == 0) return s;
+    return kh_jtr(s.substr(0, bp)) + s.substr(bp, bl) + kh_jtr(s.substr(bp + bl));
 }

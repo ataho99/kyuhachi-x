@@ -12,7 +12,7 @@ inline void Ui::info_title(Canvas & c, const UiGame & gb, bool blk, int X, int W
     const uint32_t tc = blk ? WH : YL;
     const std::string & ti = gb.title;
     const int w1 = tw(ti), sw = big ? w1 * 3 / 2 : w1 + 1, ty = big ? 36 : 34;   /* sw = 그려지는 가로 길이 */
-    const int jw = (big && !gb.title_jp.empty()) ? tw(gb.title_jp) : 0;
+    const int jw = (big && (!gb.title_jp.empty() && gb.title_jp != gb.title)) ? tw(gb.title_jp) : 0;
     int tavail = W; bool jp_right = false;   /* tavail = 제목이 쓸 수 있는 폭 */
     if (jw > 0 && sw + 20 + jw > W && jw * 3 <= W) { tavail = W - jw - 16; jp_right = true; }
     const int Xc = (!big && sw <= W) ? X + (W - sw) / 2 : X;   /* t855: 시안 v3 - 작은 제목은 가운데 */
@@ -32,7 +32,7 @@ inline void Ui::info_title(Canvas & c, const UiGame & gb, bool blk, int X, int W
             if (px < X || px + pw > X + tavail + 1) continue;   /* 칸 밖은 그리지 않는다(바깥 clip 을 건드리지 않으려고 점마다 거른다) */
             c.rect(px, ty + (big ? j * 3 / 2 : j), pw, ph, tc); }
     }
-    if (!big) { if (!gb.title_jp.empty()) { const std::string jj_ = fit(gb.title_jp, W); text(c, X + (W - tw(jj_)) / 2, ty + 18, jj_, CY, K); } return; }
+    if (!big) { if ((!gb.title_jp.empty() && gb.title_jp != gb.title)) { const std::string jj_ = fit(gb.title_jp, W); text(c, X + (W - tw(jj_)) / 2, ty + 18, jj_, CY, K); } return; }
     if (jw > 0) { if (jp_right) text(c, X + W - jw, 44, gb.title_jp, CY, K); else if (sw + 20 + jw <= W) text(c, X + sw + 20, 44, gb.title_jp, CY, K); }
 }
 
@@ -77,7 +77,7 @@ inline void Ui::info_cols(Canvas & c, const UiGame & gb, const UiGame & g, bool 
           rr(phr_("디스크"), dk, vc); }
         rr(phr_("제작"), gb.patch, vc);
     }
-    if (blk) rr(phr_("사유"), bk, OR); else if (!dn_cur().empty()) rr(phr_("안내"), jw(dn_cur()), OR); else rr(phr_("판정"), g.jshort.empty() ? std::string("-") : jw(g.jshort), vc);
+    if (blk) rr(phr_("사유"), bk, OR); else if (!dn_cur().empty()) rr(phr_("안내"), jw(kh_jtr(dn_cur())), OR); else rr(phr_("판정"), g.jshort.empty() ? std::string("-") : jw(kh_jtr(g.jshort)), vc);
     if (rows >= 6 && !blk) {   /* #L5/#L6: 기동 줄 - 작품 선택 화면에서만(메인 정보 칸은 4줄). 실행 불가 사유가 뜨는 작품은 같은 자리 겹침 방지로 안 그린다. 7줄×20 = 캡처 칸 높이 140 */
         const std::string & st = gb.bootst; std::string v; uint32_t col = GY;
         if (st == "NA") return;   /* extras·ROM 은 줄 없음 */
@@ -97,7 +97,7 @@ inline void Ui::d_main_info(Canvas & c) {
     struct OvfG_ { OvfG_() { if (ov::g_ovf_on) ov::ovf_box(322, 26, 300, 220); } ~OvfG_() { ov::ovf_nobox(); } } ovfg_;   /* t852: 인포 칸 넘침 검사 - 상자 안쪽을 벗어나는 글자를 센다 */
     const UiGame * gm = game(); const int X = 344, W = 276, CAPY = 70, CW = 144, CH = 90;
     static const UiGame none = UiGame();
-    const UiGame & g = gm ? *gm : none; const bool blk = gm && !blk_cur().empty(); const std::string bk = blk_cur();
+    const UiGame & g = gm ? *gm : none; const bool blk = gm && !blk_cur().empty(); const std::string bk = kh_jtr(blk_cur());
     int LB = 0; { const char * const lb[9] = { phr_("발매사"), phr_("연도"), phr_("장르"), phr_("판정"), phr_("사유"), phr_("안내"), phr_("디스크"), phr_("제작"), phr_("기동") }; for (int q = 0; q < 9; q++) { int t = tw(lb[q]) + 8; if (t > LB) LB = t; } }
     const int RX = X + CW + 8, RV = RX + LB, RW = X + W - RV;
     if (!gm) text(c, X, 34, phr_("(고른 작품 없음)"), GY, K); else info_title(c, g, blk, X, W, false);
@@ -111,7 +111,7 @@ inline void Ui::d_main_info(Canvas & c) {
       text(c, X, y, phr_("저장"), CY, K); text(c, X + L2, y, fit(st, W - L2), WH, K); y += 20; }
     { const int gi = cur; int ei = row_ent(gi); std::string ev; uint32_t col = WH;
       if (ei < 0) ev = phr_("자동 판정"); else { std::vector<int> v = tvents(gi); int idx = 0; for (size_t q = 0; q < v.size(); q++) if (v[q] == ei) idx = (int)q; const UiEnt & e = g.ents[ei];
-        ev = e.label + " (" + std::to_string(idx + 1) + "/" + std::to_string((int)v.size()) + ")"; if (ent_warn(gi, ei)) col = OR; }
+        ev = std::string(phr_(e.label.c_str())) + " (" + std::to_string(idx + 1) + "/" + std::to_string((int)v.size()) + ")"; if (ent_warn(gi, ei)) col = OR; }
       text(c, X, y, phr_("실행"), CY, K); text(c, X + L2, y, fit(ev, W - L2), col, K); }
 }
 
@@ -123,16 +123,16 @@ inline void Ui::info_pane(Canvas & c, const UiGame * gm, int gi) {
     static const UiGame none = UiGame(); const UiGame & g = gm ? *gm : none; prof_w = 0;
     const int X = 268, W = 344;
     if (!gm) { text(c, X, 34, phr_("(고른 작품 없음)"), GY, K); text(c, X, 100, phr_("작품 선택에서 작품을 고르면"), GY, K); text(c, X, 120, phr_("여기에 정보가 나옵니다."), GY, K); return; }
-    const bool blk = !blk_cur().empty(); const std::string bk = blk_cur();
+    const bool blk = !blk_cur().empty(); const std::string bk = kh_jtr(blk_cur());
     info_title(c, g, blk, X, W, false);
     const int CW = 200, CH = 125, CAPY = 72; info_cap(c, gm, 256 + (368 - CW) / 2, CAPY, CW, CH);
     auto jw = [](const std::string & s) { size_t p = s.find(" ("), q = s.find(" · "), m = p < q ? p : q; return m == std::string::npos ? s : s.substr(0, m); };
     struct Cell { std::string lab, v; uint32_t col; };
     std::string ev; uint32_t evc = WH; bool multi = false;
     { int ei = row_ent(gi); if (ei < 0) ev = phr_("자동 판정"); else { std::vector<int> v = tvents(gi); int idx = 0; for (size_t q = 0; q < v.size(); q++) if (v[q] == ei) idx = (int)q; const UiEnt & e = g.ents[ei];
-        ev = e.label + " (" + std::to_string(idx + 1) + "/" + std::to_string((int)v.size()) + ")"; if (ent_warn(gi, ei)) evc = OR; multi = v.size() > 1; } }
+        ev = std::string(phr_(e.label.c_str())) + " (" + std::to_string(idx + 1) + "/" + std::to_string((int)v.size()) + ")"; if (ent_warn(gi, ei)) evc = OR; multi = v.size() > 1; } }
     int ns = 0; for (int q = 0; q < 5; q++) if (g.slot[q].used) ns++;
-    std::string jl = blk ? phr_("사유") : !dn_cur().empty() ? phr_("안내") : phr_("판정"); std::string jv = blk ? bk : !dn_cur().empty() ? jw(dn_cur()) : g.jshort.empty() ? std::string() : jw(g.jshort); const uint32_t jc = (blk || !dn_cur().empty()) ? OR : WH;
+    std::string jl = blk ? phr_("사유") : !dn_cur().empty() ? phr_("안내") : phr_("판정"); std::string jv = blk ? bk : !dn_cur().empty() ? jw(kh_jtr(dn_cur())) : g.jshort.empty() ? std::string() : jw(kh_jtr(g.jshort)); const uint32_t jc = (blk || !dn_cur().empty()) ? OR : WH;
     Cell c1[4] = { { phr_("발매사"), g.company, WH }, { phr_("장르"), g.genre, WH }, { jl, jv, jc }, { phr_("플레이"), play_str(g.play_s), WH } };
     Cell c2[4] = { { phr_("연도"), g.year, WH }, { phr_("디스크"), g.disknote, WH }, { phr_("저장"), std::to_string(ns) + "/5", WH }, { phr_("실행"), ev, evc } };
     int L1 = 0, L2 = 0; for (int q = 0; q < 4; q++) { L1 = std::max(L1, tw(c1[q].lab) + 8); L2 = std::max(L2, tw(c2[q].lab) + 8); }

@@ -47,17 +47,17 @@ static void gh_ov_act(int a) {
     if (!gApp.boot_tick) { gh_log("OVBTN act=%d 무시 (아직 부팅 전)", a); return; }
     if (a == 1) { gApp.menu_req = true;
 #if defined(__ANDROID__)
-        ov::g_helpdev = 2;   /* t862e: 오버레이 ≡ 버튼(터치)으로 연 메뉴는 열 때부터 안내 장치 = 터치 */
+        ov::g_helpdev = 2; ov::g_curvis = false;   /* t862e: 오버레이 ≡ 버튼(터치)으로 연 메뉴는 열 때부터 안내 장치 = 터치 */
 #endif
         gh_log("OVBTN menu -> g_menu_req"); }
     else if (a == 2) { std::string p = gh_slot_path(); bool ok = gh_do_save(p, false); gh_log("OVBTN save quick %s", ok ? "OK" : "FAIL"); gh_osd(ok ? phr_("퀵 슬롯에 저장했습니다") : phr_("저장에 실패했습니다"), 2000); }
     else if (a == 3) { std::string p = gh_slot_path(); bool ok = gh_do_load(p); gh_log("OVBTN load quick %s", ok ? "OK" : "FAIL"); gh_osd(ok ? phr_("퀵 슬롯을 불러왔습니다") : phr_("불러오기에 실패했습니다"), 2000); }
     else if (a == 6) { ui::Ui & U_ = gApp.ui_; U_.g.touchbar = U_.g.touchbar ? 0 : 1; ui::settings_save(U_, gApp.cfgpath); kbov::g_dirty = true; gh_log("OVBTN tbar -> touchbar=%d (settings.ini 저장)", U_.g.touchbar); gh_osd(U_.g.touchbar ? phr_("터치 키 켜짐") : phr_("터치 키 꺼짐"), 1500); }   /* t860 #2068 */
-    else if (a == 7) { gApp.tset_req = true; gApp.menu_req = true; ov::g_helpdev = 2; gh_log("OVBTN tbar 길게 -> 터치 설정 창 요청 (g_menu_req)"); }
+    else if (a == 7) { gApp.tset_req = true; gApp.menu_req = true; ov::g_helpdev = 2; ov::g_curvis = false; gh_log("OVBTN tbar 길게 -> 터치 설정 창 요청 (g_menu_req)"); }
     else if (a == 4) { gApp.boost_tog = !gApp.boost_tog; gh_boost_update(); gh_log("OVBTN boost toggle -> tog=%d on=%d", (int)gApp.boost_tog, (int)gApp.boost_on); }
     else if (a == 8 || a == 9) { gApp.menu_goto = a == 8 ? 1 : 2; gApp.menu_req = true;   /* v076k 치트(8)·디스크(9) */
 #if defined(__ANDROID__)
-        ov::g_helpdev = 2;
+        ov::g_helpdev = 2; ov::g_curvis = false;
 #endif
         gh_log("OVBTN %s -> menu_goto=%d", a == 8 ? "cheat" : "disk", gApp.menu_goto); }
     else if (a == 10 || a == 11) {   /* v076k 볼륨 ▲▼: BGM·효과음·음성을 함께 0..8 안에서 ±1 */
@@ -66,7 +66,7 @@ static void gh_ov_act(int a) {
         adj_(U_.g); if (gi_ >= 0 && U_.ovm[gi_]) adj_(U_.t[gi_]);
         ui::settings_save(U_, gApp.cfgpath); const ui::Settings es_ = U_.effective(gi_); gh_apply_settings(es_, true);
         char b_[16]; snprintf(b_, sizeof b_, " %d/8", es_.bgm); gh_osd(std::string(phr_("볼륨")) + b_, 1200); gh_log("OVBTN volume %s -> bgm=%d se=%d vo=%d", a == 10 ? "up" : "down", es_.bgm, es_.se, es_.vo); }
-    else if (a == 12) { ui::Ui & U_ = gApp.ui_; U_.g.padmode = U_.g.padmode ? 0 : 1; kbov::g_padmode = U_.g.padmode; kbov::g_dirty = true; ui::settings_save(U_, gApp.cfgpath); gh_log("OVBTN layout -> padmode=%d (settings.ini 저장)", U_.g.padmode); }   /* v076k 배치 전환 */
+    else if (a == 12) { ui::Ui & U_ = gApp.ui_; { const int pm_ = U_.g.padmode, sw_ = U_.g.kbswap; if (pm_ == 0 && sw_ == 0) U_.g.kbswap = 1; else if (pm_ == 0) { U_.g.kbswap = 0; U_.g.padmode = 2; } else if (pm_ == 2) U_.g.padmode = 1; else { U_.g.padmode = 0; U_.g.kbswap = 0; } }   /* v076zq #4102-28: 키 위(기본) → 트랙패드 위 → 큰 키 → 패드만 → 키 위 */ kbov::g_padmode = U_.g.padmode; kbov::g_kbswap = U_.g.kbswap; kbov::g_dirty = true; ui::settings_save(U_, gApp.cfgpath); gh_log("OVBTN layout -> padmode=%d kbswap=%d (settings.ini 저장)", U_.g.padmode, U_.g.kbswap); }   /* v076k 배치 전환 */
 }
 static bool gh_ov_boostlit(void) { return gApp.boost_on; }
 static bool gh_ov_tbarlit(void) { return gApp.ui_.g.touchbar != 0; }   /* t860 */
@@ -326,7 +326,7 @@ static void gh_ctl_fire(int kid, bool down) {
     if (kid == ctlzone::BTN_R) { kh_vmouse_button(1, down); gh_log("CTL %s R", down ? "down" : "up"); return; }
     if (kid == ctlzone::K_MENU) { if (down) { gApp.menu_req = true;
 #if defined(__ANDROID__)
-        ov::g_helpdev = 2;   /* t862e: 터치 MENU 키도 같은 규칙 */
+        ov::g_helpdev = 2; ov::g_curvis = false;   /* t862e: 터치 MENU 키도 같은 규칙 */
 #endif
         gh_log("CTL menu -> g_menu_req"); } return; }
     if (kid == ctlzone::K_KBD) { if (down) gh_kb_toggle(); return; }
@@ -456,10 +456,16 @@ static bool gh_game_event(const SDL_Event & e) {
         return false; }   /* 빌드 5a: 트리거(L2·R2)는 입력 층(kh_trigger)이 배정표대로 처리 */
     case SDL_KEYDOWN: case SDL_KEYUP: {
         bool d = e.type == SDL_KEYDOWN; SDL_Keycode k = e.key.keysym.sym;
+        if (d && (k == SDLK_AC_BACK || k == SDLK_F12 || k == SDLK_ESCAPE)) gh_log("MENULAT key sym=%d", (int)k);   /* v076ze #4057: 메뉴 열림 지연 측정 시작점 */
         if (d && !g_hwkey_seen && k >= 8 && k < 128) g_hwkey_seen = true;   /* v076c #3851 */
         if (kh_xb_event(e)) return true;
         if (e.key.repeat) return true;
         if (k == SDLK_F12) { if (d && gApp.boot_tick) gApp.menu_req = true; return true; }
+        if (k == SDLK_AC_BACK) { if (d && gApp.boot_tick) { gApp.menu_req = true;
+#if defined(__ANDROID__)
+            ov::g_helpdev = 2; ov::g_curvis = false;
+#endif
+            gh_log("BACK 물리 뒤로가기 -> 게임 중 메뉴 열기"); } return true; }   /* v076zc #4028: 게임 중 뒤로가기 = 메뉴 열기(닫기는 메뉴 쪽 UK_CANCEL 이 AC_BACK 을 이미 받음). 앱은 안 꺼짐 */
         if (k == SDLK_PRINTSCREEN) { if (d && gApp.boot_tick) gApp.scr_req = true; return true; }
         if (k == SDLK_F11) { if ((e.key.keysym.mod & KMOD_ALT) || (SDL_GetModState() & KMOD_ALT)) { if (d) { gApp.boost_tog = !gApp.boost_tog; gh_boost_update(); } return true; }   /* t52d (#129): Alt+F11 = 배속 토글(ScrollLock 없는 키보드용) */
             gApp.boost_hold = d; gh_boost_update(); return true; }

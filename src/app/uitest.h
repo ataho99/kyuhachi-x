@@ -97,9 +97,11 @@ static bool gh_ui_main_(std::string & out_id) {
     gh_diag_enter(0);
     for (;;) {
         gh_inj_poll_menu();   /* t49a: 하니스 inject 를 메뉴 루프에서도 */
+        gh_pad_rep();   /* v076zu 4102-46: 런처 메뉴도 방향키·십자 누르고 있기 반복 */
         { static unsigned wt0 = SDL_GetTicks(); static bool wshot = false; if (!wshot && gApp.kbt_click_ms && !gApp.kbt_seq.empty() && gApp.kbt_seq[0] == "WINSHOT" && SDL_GetTicks() - wt0 >= gApp.kbt_click_ms) { wshot = true; gh_winshot(false); } }   /* t852: 시험 - 메뉴 루프에서 --kbclick "초:WINSHOT" 을 직접 처리(키 시험 틱은 메뉴 루프에서 안 돈다) */
         SDL_Event e;
-        while (SDL_PollEvent(&e)) {
+        static unsigned g_idle_f = 0;   /* v076zv #4799: 입력이 없는 프레임 수 — 가만히 있으면 30fps 로 내려 CPU·합성 부담을 줄인다 */
+        while (SDL_PollEvent(&e)) { g_idle_f = 0;
             if (gh_evpre(e, 0)) continue;
             if (e.type == SDL_QUIT) return false;
             if (e.type == SDL_TEXTINPUT) { U.text_in(e.text.text); continue; }
@@ -154,7 +156,8 @@ static bool gh_ui_main_(std::string & out_id) {
         if (gApp.note_until && SDL_GetTicks() < gApp.note_until)
             ov::osd_draw(c, gApp.note, false, 336);
         pwr::menu_fade_apply(buf, 640, 400);   /* C10: 0.3s */
-        gh_publish(buf, 640, 400); SDL_Delay(16);
+        gh_publish(buf, 640, 400); { const bool busy_ = (gApp.note_until && SDL_GetTicks() < gApp.note_until) || U.scr != ui::S_MAIN && U.scr != ui::S_PICK; if (busy_) g_idle_f = 0; else if (g_idle_f < 1000000u) g_idle_f++; SDL_Delay(g_idle_f > 120u ? 33 : 16); }   /* v076zv #4799: 메인·작품 선택에서 2초(120프레임) 입력 없으면 33ms (비 효과 갱신은 원래 30fps) */
+        if (g_zn_pend) { g_zn_pend = false; gh_zn_clean("첫 화면 뒤"); }   /* v076zr #4102-34: 첫 화면을 그린 직후 시작 정리 한 번(게임 중엔 다시 안 돎) */
     }
 }
 
@@ -279,7 +282,7 @@ if (tk == "blocks") { for (auto & gg : U.games) gh_log("uikeys: BLOCKS %s block=
                 gh_log("uikeys: PREDUMP %s scr=%d scope=%d np=%d pre_i=%d pos=%d ovm=%x eff[%d,%d,%d,%d,%d,%d,%d] presets=%s", tk.c_str() + 8, (int)U.scr, U.scope, (int)U.presets.size(), U.pre_i, U.pre_pos(), (pci >= 0 && pci < (int)ui::Ui::MAXG) ? U.ovm[pci] : 0u, pe.ratio, pe.shader, pe.curve, pe.bleed, pe.glow, pe.scan, pe.mask, pl.c_str()); continue; }
             if (tk == "save") { std::string sp = gApp.uitest_dir + "\\settings_uikeys.ini"; ui::settings_save(U, sp); gh_log("uikeys: 설정 저장 %s (bleed=%d)", sp.c_str(), U.g.bleed); continue; }   /* t42: 저장 시험 */
             if (tk == "ingame") { U.in_game = true; U.scr = ui::S_GAME; U.sel = 0; continue; }   /* t39ui4: 게임 중 메뉴로 진입 */
-            if (tk.compare(0, 4, "tab:") == 0) { std::string t = tk.substr(4); int want = t == "ko" ? 0 : t == "jp" ? 1 : t == "un" ? 2 : 3; for (int gg = 0; gg < 5 && (int)U.tab != want; gg++) U.key(ui::UK_R); continue; }   /* t39ui4: 탭 맞추기 */
+            if (tk.compare(0, 4, "tab:") == 0) { std::string t = tk.substr(4); int want = t == "fav" ? 1 : t == "rec" ? 2 : (t == "pat" || t == "ko") ? 3 : 0; for (int gg = 0; gg < 5 && (int)U.tab != want; gg++) U.key(ui::UK_R); continue; }   /* t39ui4: 탭 맞추기 */
             if (tk.compare(0, 3, "go:") == 0) { for (size_t i = 0; i < U.games.size(); i++) if (U.games[i].id == tk.substr(3)) { int b = U.base_of((int)i); if (!U.row_in_tab(b)) U.tab = ui::Ui::TAB_ALL; U.rebuild_vis((int)i); } continue; }
             if (tk.compare(0, 4, "sel:") == 0) { U.sel = atoi(tk.c_str() + 4); continue; }   /* t44c: 시험 전용 - 선택 행 직접 지정 */
             if (tk == "entlang") { U.sel = (int)std::max<size_t>(U.vents(U.entg).size(), 1) + 1; continue; }   /* t44c: S_ENT 의 「언어」 행 */

@@ -22,7 +22,7 @@ inline void Ui::d_extra(Canvas & c) {
     std::vector<std::string> a = { T("실행 방법  >"), T("이 작품 설정  >"), phr_("lang_set"), fv, std::string(T("슬롯 규칙")) + ": " + ex_rule_label(*this, ex_rule_str), T("원본으로 초기화") };
     std::vector<bool> dm(a.size(), false); dm[4] = !ex_rule_cmd; items(c, 40, 44, 256, a, sel, 24, &dm);
     rbox(c, 320, 24, 304, 244, WH, phr_("인포메이션"));
-    if (gm) { std::string l[4] = { gm->disk[0], gm->disk[1], "", gm->boot_note }; for (int i = 0; i < 4; i++) if (!l[i].empty()) text(c, 344, 44 + i * 22, l[i], i == 3 ? CY : WH, K); }
+    if (gm) { std::string bn = gm->boot_note; if (bn.size() == 2 && bn[0] == '\x01') { bn = phr_("boot_fmt"); const size_t q = bn.find("{L}"); if (q != std::string::npos) bn.replace(q, 3, std::string(1, gm->boot_note[1])); } else if (!bn.empty()) bn = phr_(bn.c_str()); std::string l[4] = { gm->disk[0], gm->disk[1], "", bn }; for (int i = 0; i < 4; i++) if (!l[i].empty()) text(c, 344, 44 + i * 22, l[i], i == 3 ? CY : WH, K); }
     if (!save_note.empty() && ts_ms < save_note_until) { c.rect(336, 244, 280, 18, K); text(c, 344, 246, fit(save_note, 270), YL, K); }   /* t825: 저장함 한 줄 */
     static const char * dsc[] = { T("디스크·CD·자동 입력·글꼴 등 이 작품이 실행되는 방법을 보고 고칩니다."), T("화면·소리·조작·시스템을 이 작품만 따로 정합니다. (바꾼 줄은 노랑 ●)"), T("이 작품의 언어(글꼴 자동 선택)를 정합니다."), T("작품 목록에서 먼저 보이게 합니다."), T(".cmd 파일이 있을 때 디스크 배치를 .cmd 로 할지 game.ini 로 할지 고릅니다."), T("게임 안 세이브가 지워지고 디스크가 원본 상태로 돌아갑니다.") };
     desc(c, 276, 56, { phr_(dsc[sel >= 0 && sel < 6 ? sel : 0]) });

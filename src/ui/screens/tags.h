@@ -8,6 +8,9 @@ inline bool kh_factory_row(bool screen_page, int id, const Settings & s) {
     }
     switch (id) {
     case 1: return s.bgm == d.bgm;   case 2: return s.se == d.se;   case 36: return s.vo == d.vo;
+    case 70: return s.vol_fm == d.vol_fm;   case 71: return s.vol_ssg == d.vol_ssg;   case 72: return s.vol_ssgv == d.vol_ssgv;
+    case 73: return s.vol_rhy == d.vol_rhy;   case 74: return s.vol_adp == d.vol_adp;   case 75: return s.vol_p86 == d.vol_p86;
+    case 76: return s.vol_cd == d.vol_cd;   case 78: return s.fmresp == d.fmresp;   /* zz15 */   /* M15c */
     case 5: return s.bmult == d.bmult;   case 6: return s.bmode == d.bmode;   case 7: return s.bsound == d.bsound;
     case 8: return s.boot == d.boot;   case 9: return s.bosd == d.bosd;   case 10: return s.ovbtn == d.ovbtn;
     case 16: return s.dsnd == d.dsnd;   case 17: return s.dvol == d.dvol;   case 18: return s.cpuspd == d.cpuspd;

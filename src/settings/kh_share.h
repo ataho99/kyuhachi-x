@@ -21,7 +21,7 @@ inline bool is_disk_key(const std::string & k) {
     return k == "disk_a" || k == "disk_b" || k == "disk_c" || k == "disk_d" || k == "cd" || k == "demo"; }
 inline const std::vector<std::string> & keys() {   /* only these travel: no screen/sound/pad settings, no host paths */
     static const std::vector<std::string> k = { "label", "tpl", "boot", "disk_a", "disk_b", "disk_c", "disk_d", "cd", "demo", "swap",
-        "autoexec", "bootkeys", "font_kind", "font", "mouse", "install", "hdd_mb", "next", "dosexe", "dosargs", "pointer" };
+        "autoexec", "bootkeys", "font_kind", "font", "font_layout", "mouse", "install", "hdd_mb", "next", "dosexe", "dosargs", "pointer" };
     return k; }
 inline bool known_key(const std::string & k) { for (auto & x : keys()) if (x == k) return true; return false; }
 inline std::string flat(const std::string & s) { std::string o; for (char c : s) o += (c == '\n' || c == '\r') ? ' ' : c; return o; }

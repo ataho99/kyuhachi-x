@@ -1,0 +1,85 @@
+--- a/hardware/iohandler.cpp.bak_zz9	2026-12-03 18:59:28.657047300 +0900
++++ a/hardware/iohandler.cpp	2026-12-03 19:24:11.421199100 +0900
+@@ -61,6 +61,12 @@
+ static void IO_WriteSlowPath(Bitu port, Bitu val, Bitu iolen);
+ extern "C" int kh_probe_active(void) { return kh_probe_on; }
+ extern "C" void kh_probe_set(int on) { kh_probe_on = on ? 1 : 0; }
++/* zz9 fix2: cpu.cpp 는 LOG 가 무동작이라 INTCNT 출력은 여기서 (KH_ZZDIAG 안, 동작 불변) */
++extern "C" void kh_intcnt_emit(unsigned kind, unsigned ah, unsigned n) {
++    if (kind == 0u) LOG(LOG_MISC,LOG_DEBUG)("INTCNT int08=%u other=%u", ah, n);
++    else if (kind == 1u) LOG(LOG_MISC,LOG_DEBUG)("INTCNT int60 ah=%02x n=%u", ah, n);
++    else LOG(LOG_MISC,LOG_DEBUG)("INTCNT int7f ah=%02x n=%u", ah, n);
++}
+ extern "C" int kh_probe_port_ok(unsigned port) {
+     if (port >= 0x188u && port <= 0x18eu) return 1;
+     if (port >= 0xa460u && port <= 0xa46fu) return 1;
+@@ -75,6 +81,8 @@
+     if ((port & 0xfff0u) == 0x2cd0u) return 1;
+     if ((port & 0xfff0u) == 0x2ed0u) return 1;
+     if (port == 0xf46u) return 1;
++    if (port >= 0xf40u && port <= 0xf47u) return 1;   /* zz9: EVE PPZ8 기기식별·타이머 후보 */
++    if (port == 0xa66eu) return 1;                    /* zz9: EVE PMDPPZ */
+     if (port >= 0x148u && port <= 0x14fu) return 1;
+     return 0;
+ }
+@@ -94,12 +102,12 @@
+         else { m = 0; for (unsigned k = 1; k < 20u; k++) if (kh_pb_cnt[idx[k]] < kh_pb_cnt[idx[m]]) m = k; if (c <= kh_pb_cnt[idx[m]]) continue; idx[m] = s; j = m; }
+         while (j > 0u && kh_pb_cnt[idx[j]] > kh_pb_cnt[idx[j - 1u]]) { unsigned t = idx[j]; idx[j] = idx[j - 1u]; idx[j - 1u] = t; j--; }
+     }
+-    for (unsigned k = 0; k < n; k++) { unsigned key = kh_pb_key[idx[k]]; if (key & 0x1000000u) LOG(LOG_MISC,LOG_DEBUG)("PROBE sum port=%x val=-- n=%u", (key >> 8) & 0xffffu, kh_pb_cnt[idx[k]]); else LOG(LOG_MISC,LOG_DEBUG)("PROBE sum port=%x val=%x n=%u", (key >> 8) & 0xffffu, key & 0xffu, kh_pb_cnt[idx[k]]); }
++    for (unsigned k = 0; k < n; k++) { unsigned key = kh_pb_key[idx[k]]; if (key & 0x1000000u) LOG(LOG_MISC,LOG_DEBUG)("PROBE sum port=%x val=-- n=%u rw=%c", (key >> 8) & 0xffffu, kh_pb_cnt[idx[k]], (key & 0x2000000u) ? 'W' : 'R'); else LOG(LOG_MISC,LOG_DEBUG)("PROBE sum port=%x val=%x n=%u rw=%c", (key >> 8) & 0xffffu, key & 0xffu, kh_pb_cnt[idx[k]], (key & 0x2000000u) ? 'W' : 'R'); }
+     LOG(LOG_MISC,LOG_DEBUG)("PROBE summary total=%u dropped=%u", kh_pb_total, kh_pb_dropped);
+ }
+ extern "C" void kh_probe_log(unsigned rw, unsigned port, unsigned val) {
+     unsigned noval = (val & 0x100u) ? 1u : 0u;
+-    unsigned key = (((port & 0xffffu) << 8) | (val & 0xffu)) | (noval ? 0x1000000u : 0u);
++    unsigned key = (((port & 0xffffu) << 8) | (val & 0xffu)) | (noval ? 0x1000000u : 0u) | ((rw == (unsigned)'W') ? 0x2000000u : 0u); /* zz9: R/W 구분 */
+     unsigned h = (key * 2654435761u) & 255u;
+     unsigned s = 0; unsigned hit = 0;
+     for (unsigned i = 0; i < 256u; i++) {
+--- a/cpu/cpu.cpp.bak_zz9	2026-12-03 18:59:28.694769800 +0900
++++ a/cpu/cpu.cpp	2026-12-03 19:24:11.426247200 +0900
+@@ -1,3 +1,7 @@
++/* zz9: INTCNT — EVE 무음 진단. KH_ZZDIAG 기본 켬(iohandler.cpp 선례). 동작 불변. */
++#ifndef KH_ZZDIAG
++#define KH_ZZDIAG 1
++#endif
+ /*
+  *  Copyright (C) 2002-2021  The DOSBox Team
+  *
+@@ -1198,6 +1202,25 @@
+ 	}
+ }
+ 
++#ifdef KH_ZZDIAG /* zz9: INTCNT */
++extern "C" int kh_probe_active(void);
++extern "C" void kh_intcnt_emit(unsigned kind, unsigned ah, unsigned n);
++#include "pic.h"
++static unsigned kh_ic08 = 0, kh_ic60[256], kh_ic7f[256], kh_icoth = 0, kh_iclast = 0;
++static void kh_intcnt_dump(void) {
++    kh_intcnt_emit(0u, kh_ic08, kh_icoth);
++    for (unsigned a = 0; a < 256u; a++) if (kh_ic60[a]) kh_intcnt_emit(1u, a, kh_ic60[a]);
++    for (unsigned a = 0; a < 256u; a++) if (kh_ic7f[a]) kh_intcnt_emit(2u, a, kh_ic7f[a]);
++}
++static inline void kh_intcnt_note(Bitu num, unsigned ah) {
++    if (!kh_probe_active()) return;
++    if (num == 0x08u) kh_ic08++;
++    else if (num == 0x60u) kh_ic60[ah & 255u]++;
++    else if (num == 0x7fu) kh_ic7f[ah & 255u]++;
++    else { kh_icoth++; return; }
++    if ((unsigned)PIC_Ticks - kh_iclast >= 10000u) { kh_iclast = (unsigned)PIC_Ticks; kh_intcnt_dump(); }
++}
++#endif
+ uint8_t lastint;
+ void CPU_Interrupt(Bitu num,Bitu type,uint32_t oldeip) {
+     if (num == EXCEPTION_DB && (type&CPU_INT_EXCEPTION) == 0) {
+@@ -1205,6 +1228,9 @@
+       return;
+     }
+ 	lastint=(uint8_t)num;
++#ifdef KH_ZZDIAG
++	kh_intcnt_note(num, (unsigned)reg_ah);   /* zz9 */
++#endif
+ 	FillFlags();
+ #if C_DEBUG
+ # if C_HEAVY_DEBUG

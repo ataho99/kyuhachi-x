@@ -13,7 +13,7 @@ inline void Ui::mk_close() {
 inline void Ui::mk_rebake() {
     auto one = [&](int pu, ov::BmpFont & pv, fontbake::Info & inf) -> bool {
         std::vector<uint8_t> out; const std::vector<uint8_t> & bs = pu == 0 ? mk_base_g : mk_base_m;
-        if (!mk_b.bake(pu, mk.size, mk.thr, bs.size() == 524350 ? &bs : NULL, out, inf)) return false;
+        if (!mk_b.bake(pu, mk.size, mk.thr, bs.size() == 524350 ? &bs : NULL, out, inf, mk.lang, mk.lay == 1 ? 1 : 0)) return false;
         pv.d.swap(out); pv.ok = true; return true;
     };
     mk_pv.ok = false; mk_pv2.ok = false; bool ok = true;
@@ -64,7 +64,9 @@ inline void Ui::d_fontmk(Canvas & c) {
         text(c, 40, 52, fit(phr_("내 기기의 글꼴 파일(TTF · OTF)을 골라 이 앱에서 직접 구워 씁니다."), W_), WH, K);
         text(c, 40, 76, fit(phr_("구운 결과는 이 기기에만 저장됩니다."), W_), WH, K);
         text(c, 40, 100, fit(phr_("글꼴 라이선스는 사용자 책임입니다. 구운 파일을 배포하지 마세요."), W_), OR, K);
-        text(c, 40, 148, fit(phr_("○:파일 고르기, ×:뒤로"), W_), YL, K);
+        text(c, 40, 124, fit(phr_("원하는 모양의 글꼴은 직접 만들어 쓰세요"), W_), CY, K);   /* 4901 안내 */
+        text(c, 40, 148, fit(dkey(phr_("{○}:파일 고르기, {×}:뒤로")), W_), YL, K);
+        { Hit ht = { 34, 145, 572, 22, 0, 0 }; hits.push_back(ht); }   /* fontpick: 터치 탭 = ○ (gh_touch_feed가 hits에서 줄을 찾아 RETURN 합성. ext.h/pick.h와 같은 수동 등록) */
         if (!mk.msg.empty()) text(c, 40, 190, fit(mk.msg, W_), OR, K);
         helpline(c, phr_("○:파일 고르기, ×:뒤로")); return;
     }
@@ -74,12 +76,28 @@ inline void Ui::d_fontmk(Canvas & c) {
         const int pos = mk.purpose == 2 ? 0 : mk.purpose == 0 ? 1 : 2; rowlist(c, 40, 104, 560, 3, r, pos, 24);
         helpline(c, phr_("↑↓:선택, ○:다음, ×:뒤로")); return;
     }
+    if (mk.st == 4) {   /* 4901: 어느 글꼴을 만들까 */
+        text(c, 40, 48, fit(mk.disp, W_), YL, K); text(c, 40, 76, fit(phr_("어느 글꼴을 만들까요?"), W_), WH, K);
+        std::vector<std::string> r; r.push_back(std::string(mk.lang == 0 ? "● " : "  ") + phr_("한글 글꼴")); r.push_back(std::string(mk.lang == 1 ? "● " : "  ") + phr_("일본어 글꼴 (영문 공유)"));
+        rowlist(c, 40, 104, 560, 2, r, mk.lang, 24); if (!mk.msg.empty()) text(c, 40, 190, fit(mk.msg, W_), OR, K);
+        helpline(c, phr_("↑↓:선택, ○:다음, ×:뒤로")); return;
+    }
+    if (mk.st == 5) {   /* 4901: 한글 글꼴 타입 — 자동 판별 없이 직접 고름 */
+        text(c, 40, 48, fit(mk.disp, W_), YL, K); text(c, 40, 76, fit(phr_("한글 글꼴 타입"), W_), WH, K);
+        std::vector<std::string> r; r.push_back(std::string(mk.lay == 0 ? "● " : "  ") + phr_("A 타입 (요즘 배치)")); r.push_back(std::string(mk.lay == 1 ? "● " : "  ") + phr_("B 타입 (옛 한글패치 배치)")); r.push_back(std::string(mk.lay == 2 ? "● " : "  ") + phr_("A + B 둘 다 만들기"));
+        rowlist(c, 40, 104, 560, 3, r, mk.lay, 24); helpline(c, phr_("↑↓:선택, ○:다음, ×:뒤로")); return;
+    }
     if (mk.st == 3) {
         text(c, 40, 56, fit(mk.msg, W_), YL, K); text(c, 40, 100, fit(phr_("○:바로 적용, ×:닫기"), W_), WH, K);
         helpline(c, phr_("○:바로 적용, ×:닫기")); return;
     }
     const fontbake::Info & I = mk.info;
-    text(c, 40, 44, fit(mk.disp + "  -  " + (mk.purpose == 2 ? phr_("게임 + 메뉴 둘 다") : mk.purpose == 0 ? phr_("게임 한글 (16칸)") : phr_("메뉴 글꼴")), W_), YL, K);
+    const bool J_ = mk.lang == 1;   /* 4901: 미리보기 문장 — 일본어 글꼴은 일본어 문장 */
+    const std::string L1 = J_ ? std::string("ここまで来るとは立派だ。あいうえお ABC 123") : std::string(phr_("여기까지 오다니 훌륭하다. 가나다 ABC 123"));
+    const std::string L2 = J_ ? std::string("この先は危険だ。無理をするな、いいな？") : std::string(phr_("이 앞은 위험해. 무리하지 마, 알겠지?"));
+    const std::string L3 = J_ ? std::string("亜 愛 悪 安 暗 以 衣 位 偉 囲 威 尉 漢 字") : std::string(phr_("닭 읽 몫 넓 핥 않 곬 값 왜 웨 뙤 휑 쫓"));
+    const std::string TG_ = J_ ? std::string("  [日本語]") : (mk.lay == 1 ? std::string("  [B]") : mk.lay == 2 ? std::string("  [A+B]") : std::string("  [A]"));
+    text(c, 40, 44, fit(mk.disp + TG_ + "  -  " + (mk.purpose == 2 ? phr_("게임 + 메뉴 둘 다") : mk.purpose == 0 ? phr_("게임 한글 (16칸)") : phr_("메뉴 글꼴")), W_), YL, K);
     text(c, 40, 68, fit(std::string(phr_("크기")) + ": " + std::to_string(mk.size) + " < >      " + phr_("문턱") + ": " + std::to_string(mk.thr) + " \xE2\x86\x91\xE2\x86\x93", W_), WH, K);
     text(c, 40, 92, fit(std::string(phr_("한글 글자 수")) + ": " + std::to_string(I.hangul) + "     " + phr_("한글 상자") + ": " + std::to_string(I.bw) + "x" + std::to_string(I.bh), W_), CY, K);
     if (I.clip > 0) text(c, 40, 116, fit(std::string(phr_("칸 밖으로 잘린 글자")) + ": " + std::to_string(I.clip), W_), OR, K);
@@ -88,17 +106,17 @@ inline void Ui::d_fontmk(Canvas & c) {
         const std::string nm = "u_pv_" + std::to_string(full); adv_cache.erase(nm);
         const ov::BmpFont * sv = ov::g_menu_bmp; const int * sa_ = ov::g_menu_advp; const int sh_ = ov::g_menu_half, sf_ = ov::g_menu_full;
         ov::g_menu_bmp = &bm; ov::g_menu_advp = mf_adv(nm, &bm); ov::g_menu_half = mf_half(nm); ov::g_menu_full = mf_full(nm);
-        text(c, 40, y, phr_("설정 > 화면 효과 · 글꼴 · 소리 (Screen effects)"), WH, K); text(c, 40, y + 26, phr_("여기까지 오다니 훌륭하다. 가나다 ABC 123"), WH, K);
-        if (four) { text(c, 40, y + 52, phr_("닭 읽 몫 넓 핥 않 곬 값 왜 웨 뙤 휑 쫓"), WH, K); text(c, 40, y + 78, "Settings Sound BGM 0123 .,?!", WH, K); }
+        text(c, 40, y, phr_("설정 > 화면 효과 · 글꼴 · 소리 (Screen effects)"), WH, K); text(c, 40, y + 26, L1, WH, K);
+        if (four) { text(c, 40, y + 52, L3, WH, K); text(c, 40, y + 78, "Settings Sound BGM 0123 .,?!", WH, K); }
         ov::g_menu_bmp = sv; ov::g_menu_advp = sa_; ov::g_menu_half = sh_; ov::g_menu_full = sf_;
     };
     if (mk_pv.ok) {
         if (mk.purpose == 0) {
-            text_bmp(c, mk_pv, 40, y0, phr_("여기까지 오다니 훌륭하다. 가나다 ABC 123"), WH, K); text_bmp(c, mk_pv, 40, y0 + 26, phr_("이 앞은 위험해. 무리하지 마, 알겠지?"), WH, K);
-            text_bmp(c, mk_pv, 40, y0 + 52, phr_("닭 읽 몫 넓 핥 않 곬 값 왜 웨 뙤 휑 쫓"), WH, K); text_bmp(c, mk_pv, 40, y0 + 78, "The quick brown fox, 0123456789 .,?!", WH, K);
+            text_bmp(c, mk_pv, 40, y0, L1, WH, K); text_bmp(c, mk_pv, 40, y0 + 26, L2, WH, K);
+            text_bmp(c, mk_pv, 40, y0 + 52, L3, WH, K); text_bmp(c, mk_pv, 40, y0 + 78, "The quick brown fox, 0123456789 .,?!", WH, K);
         } else if (mk.purpose == 1) menu_prev(mk_pv, I.full, y0, true);
         else if (mk_pv2.ok) {
-            text_bmp(c, mk_pv, 40, y0, phr_("여기까지 오다니 훌륭하다. 가나다 ABC 123"), WH, K); text_bmp(c, mk_pv, 40, y0 + 26, phr_("닭 읽 몫 넓 핥 않 곬 값 왜 웨 뙤 휑 쫓"), WH, K);
+            text_bmp(c, mk_pv, 40, y0, L1, WH, K); text_bmp(c, mk_pv, 40, y0 + 26, L3, WH, K);
             menu_prev(mk_pv2, mk_info2.full, y0 + 62, false);
         }
         text(c, 40, 262, fit(phr_("기호·일본 문자는 기본 글꼴로 채웁니다."), W_), GY, K);
@@ -113,27 +131,60 @@ inline void Ui::k_fontmk(UKey k, Act & a) {
             std::string p; if (!env.fontmk_pick || !env.fontmk_pick(p)) return;
             const int rc = mk_b.open(p);
             if (rc == 1) { mk.msg = phr_("글꼴 파일을 읽을 수 없습니다"); return; }
-            if (rc == 2 || mk_b.hangul_have() < 2000) { mk.msg = phr_("한글 글자가 모자라는 글꼴입니다"); mk_b.close(); return; }
-            mk.path = p; mk.stem = fontbake::stem_of(p); mk.disp = env.acp_u8 ? env.acp_u8(fontbake::raw_stem(p)) : mk.stem; if (mk.disp.empty()) mk.disp = mk.stem; mk.msg.clear(); mk.purpose = 2; mk.st = 1;
+            if (rc == 2) { mk.msg = phr_("글꼴 파일을 읽을 수 없습니다"); mk_b.close(); return; }   /* 글자 수 검사는 언어를 고른 뒤(st 4) */
+            mk.path = p; mk.stem = fontbake::stem_of(p); mk.disp = env.acp_u8 ? env.acp_u8(fontbake::raw_stem(p)) : mk.stem; if (mk.disp.empty()) mk.disp = mk.stem; mk.msg.clear(); mk.purpose = 2; mk.lang = 0; mk.lay = 0; mk.st = 4;
         }
+        return;
+    }
+    if (mk.st == 4) {   /* 4901: 한글 / 일본어 */
+        if (k == UK_UP || k == UK_DOWN) { mk.lang = 1 - mk.lang; mk.msg.clear(); }
+        else if (k == UK_CANCEL) { mk.st = 0; mk.msg.clear(); mk_b.close(); }
+        else if (k == UK_OK) {
+            if (mk_b.have(mk.lang) < (mk.lang ? 2500 : 2000)) { mk.msg = mk.lang ? phr_("일본 글자가 모자라는 글꼴입니다") : phr_("한글 글자가 모자라는 글꼴입니다"); return; }
+            if (mk.lang == 1) {   /* 일본어 기본 글꼴 시트에서 빈 칸(기호·가나)을 채운다 — 없으면 채우지 않음 */
+                ov::BmpFont t; mk_base_g.clear(); for (auto & f : fonts) if (f.ok && f.name == "jp_default") { if (t.load(f.path)) mk_base_g = t.d; break; }
+                mk.lay = 0;
+            }
+            mk.msg.clear(); mk.purpose = 2; mk.st = 1;
+        }
+        return;
+    }
+    if (mk.st == 5) {   /* 4901: 한글 타입 A / B / 둘 다 */
+        if (k == UK_UP || k == UK_DOWN) mk.lay = (mk.lay + (k == UK_DOWN ? 1 : 2)) % 3;
+        else if (k == UK_CANCEL) mk.st = 1;
+        else if (k == UK_OK) { mk.thr = 110; mk.size = mk_b.auto_size(mk.thr, mk.lang, mk.lay == 1); mk_rebake(); mk.st = 2; }
         return;
     }
     if (mk.st == 1) {
         static const int ORD[3] = { 2, 0, 1 };
         if (k == UK_UP || k == UK_DOWN) { int pos = mk.purpose == 2 ? 0 : mk.purpose == 0 ? 1 : 2; pos = (pos + (k == UK_DOWN ? 1 : 2)) % 3; mk.purpose = ORD[pos]; }
-        else if (k == UK_CANCEL) { mk.st = 0; mk_b.close(); }
-        else if (k == UK_OK) { mk.thr = 110; mk.size = mk_b.auto_size(mk.thr); mk_rebake(); mk.st = 2; }
+        else if (k == UK_CANCEL) mk.st = 4;
+        else if (k == UK_OK) {
+            if (mk.lang == 0) mk.st = 5;   /* 한글만 타입을 고름 */
+            else { mk.thr = 110; mk.size = mk_b.auto_size(mk.thr, mk.lang, 0); mk_rebake(); mk.st = 2; }
+        }
         return;
     }
     if (mk.st == 2) {
         if (k == UK_LEFT || k == UK_RIGHT) { const int s = mk.size + (k == UK_RIGHT ? 1 : -1); if (s >= 10 && s <= 16) { mk.size = s; mk_rebake(); } }
         else if (k == UK_UP || k == UK_DOWN) { const int t = mk.thr + (k == UK_UP ? 10 : -10); if (t >= 40 && t <= 200) { mk.thr = t; mk_rebake(); } }
-        else if (k == UK_OK) mk_save();
-        else if (k == UK_CANCEL) mk.st = 1;
+        else if (k == UK_OK) {
+            if (mk.lay == 2) {   /* 4901: A + B 둘 다 — A 를 굽고 저장, B 를 다시 굽고 이름 끝에 b 를 붙여 저장. 적용 대상은 A */
+                const std::string st0 = mk.stem, dp0 = mk.disp;
+                mk.lay = 0; mk.disp = dp0 + " A"; mk_rebake(); mk_save();
+                if (mk.st == 3) {
+                    const std::string sa = mk.saved, sb = mk.saved2, ma = mk.msg;
+                    mk.lay = 1; mk.stem = st0 + "b"; mk.disp = dp0 + " B"; mk_rebake(); mk.st = 2; mk_save();
+                    mk.stem = st0; mk.disp = dp0; mk.lay = 2;
+                    if (mk.st == 3) { mk.saved = sa; mk.saved2 = sb; mk.msg = ma; }
+                } else { mk.stem = st0; mk.disp = dp0; mk.lay = 2; }
+            } else mk_save();
+        }
+        else if (k == UK_CANCEL) mk.st = mk.lang == 0 ? 5 : 1;
         return;
     }
     if (k == UK_OK) {
-        if (mk.purpose != 1) font_kr = mk.saved;
+        if (mk.purpose != 1) { if (mk.lang == 1) font_jp = mk.saved; else font_kr = mk.saved; }   /* 4901: 일본어 글꼴은 font_jp */
         if (mk.purpose != 0) { const std::string & mn = mk.purpose == 2 ? mk.saved2 : mk.saved; if (mf_have(mn)) { font_ui = mn; menu_font_apply(); } }
         dirty = true; save_now = true; a.t = A_APPLY; mk_close();
     } else if (k == UK_CANCEL) mk_close();

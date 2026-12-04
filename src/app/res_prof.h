@@ -87,7 +87,7 @@ static std::string gh_nofont_path(void) {
     if (fclose(f) != 0) ok = false; if (!ok) plat::remove_file(p.c_str()); else gh_log("blank font file created: %s", p.c_str());
     return p;
 }
-static std::string gh_default_font_path(void) { { std::string pm = gh_res_font_path("kr_mg15"); if (gh_font_bmp_ok(pm)) return pm; }   /* t855 (#1732): 게임 기본 한글 글꼴 = M갈무리 15 (kr_mg15) */
+static std::string gh_default_font_path(void) {    /* t855 (#1732): 게임 기본 한글 글꼴 = M갈무리 15 (kr_mg15) */
     std::string p = gh_res_font_path("kyuhachi_font"); if (gh_font_bmp_ok(p)) return p; std::string p0 = gh_res_font_path("pc98player_font"); if (gh_font_bmp_ok(p0)) return p0; std::string f; if (gh_any_font_bmp(&f)) return f; return gh_nofont_path(); }   /* t52g: 새 이름 → 옛 이름 → 아무 글꼴 */
 static bool gh_font_guard(void) { if (gh_any_font_bmp(NULL)) return true; gh_log("WARN: 글꼴 BMP 없음 -> 막지 않고 빈 글꼴로 시작 (%s\\res\\fonts) [#500]", gApp.exedir.c_str()); gApp.note = phr_("res/fonts 에 anex86 형식 글꼴 BMP 를 넣어 주세요"); gApp.note_until = SDL_GetTicks() + 8000u; return true; }   /* #500: 막는 건 디스크 이미지가 없을 때뿐 */
 static std::string gh_sha1_buf(const std::vector<uint8_t> & b) { prof::Sha1 s; if (!b.empty()) s.add(&b[0], b.size()); return s.hex(); }

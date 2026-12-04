@@ -1,0 +1,127 @@
+--- a/hardware/iohandler.cpp.bak_zz12	2026-12-03 22:37:54.546023800 +0900
++++ a/hardware/iohandler.cpp	2026-12-03 22:37:54.634711900 +0900
+@@ -176,6 +176,56 @@
+     }
+     for (v = 0; v < 256u; v++) { unsigned c = kh_ic60_get(v); if (c != kh_i60prev[v]) { LOG(LOG_MISC,LOG_DEBUG)("Z11 int60 ah=%02x d=%u tot=%u", v, c - kh_i60prev[v], c); kh_i60prev[v] = c; } }
+ }
++/* zz12: 전 포트 IN/OUT 진단 (iohandler 진입점 후크, 동작 불변) */
++#define KH_AP_MAX 2048
++static unsigned kh_ap_cnt[2][65536], kh_ap_prev[2][65536], kh_ap_last[2][65536];
++static unsigned char kh_ap_seen[2][65536], kh_ap_nchg[2][65536];
++static unsigned kh_ap_list[KH_AP_MAX], kh_ap_n = 0, kh_ap_over = 0, kh_s12_n = 0;
++static const unsigned kh_rd_port[8] = { 0x188u, 0x18au, 0x18cu, 0x18eu, 0xa460u, 0xa468u, 0x88u, 0x8au };
++static unsigned kh_rd_n[8];
++static unsigned kh_cs_seen[128], kh_cs_n = 0, kh_ap_lastcs = 0xffffffffu, kh_segent_n = 0;
++extern "C" void kh_allp(unsigned rw, unsigned port, unsigned val, unsigned iolen) {
++    unsigned r = (rw == (unsigned)'W') ? 1u : 0u, p = port & 0xffffu, k;
++    unsigned mask = (iolen == 1u) ? 0xffu : ((iolen == 2u) ? 0xffffu : 0xffffffffu);
++    unsigned v = val & mask, c = (unsigned)SegValue(cs), ip = (unsigned)reg_eip, t = (unsigned)PIC_Ticks;
++    int rc = r ? 'W' : 'R';
++    if (!kh_ap_seen[r][p]) {
++        kh_ap_seen[r][p] = 1;
++        if (kh_ap_n < KH_AP_MAX) kh_ap_list[kh_ap_n++] = (r << 16) | p; else kh_ap_over++;
++        LOG(LOG_MISC,LOG_DEBUG)("Z12 first port=%x rw=%c sz=%u val=%x t=%u cs:ip=%04x:%04x", p, rc, iolen, v, t, c, ip);
++    } else if (v != kh_ap_last[r][p]) {
++        if (kh_ap_nchg[r][p] < 8u) LOG(LOG_MISC,LOG_DEBUG)("Z12 chg port=%x rw=%c %x->%x n=%u t=%u cs:ip=%04x:%04x", p, rc, kh_ap_last[r][p], v, (unsigned)kh_ap_nchg[r][p] + 1u, t, c, ip);
++        if (kh_ap_nchg[r][p] < 255u) kh_ap_nchg[r][p]++;
++    }
++    kh_ap_cnt[r][p]++; kh_ap_last[r][p] = v;
++    if (!r) {
++        for (k = 0; k < 8u; k++) if (p == kh_rd_port[k]) {
++            if (kh_rd_n[k] < 64u) { kh_rd_n[k]++; LOG(LOG_MISC,LOG_DEBUG)("Z12 rd port=%x #%u sz=%u val=%x t=%u cs:ip=%04x:%04x", p, kh_rd_n[k], iolen, v, t, c, ip); }
++            break;
++        }
++    }
++    if (c != kh_ap_lastcs) {
++        kh_ap_lastcs = c;
++        if ((c == 0x1570u || c == 0x0848u) && kh_segent_n < 64u) { kh_segent_n++; LOG(LOG_MISC,LOG_DEBUG)("Z12 segenter cs:ip=%04x:%04x port=%x rw=%c t=%u", c, ip, p, rc, t); }
++    }
++    if (c == 0x1570u || c == 0x0848u) {
++        unsigned key = (c << 16) | (ip & 0xffffu), q;
++        for (q = 0; q < kh_cs_n; q++) if (kh_cs_seen[q] == key) break;
++        if (q == kh_cs_n && kh_cs_n < 128u) { kh_cs_seen[kh_cs_n++] = key; LOG(LOG_MISC,LOG_DEBUG)("Z12 segio cs:ip=%04x:%04x port=%x rw=%c sz=%u val=%x t=%u", c, ip, p, rc, iolen, v, t); }
++    }
++}
++static void kh_sec12(void) {
++    unsigned i, shown = 0, more = 0;
++    kh_s12_n++;
++    for (i = 0; i < kh_ap_n; i++) {
++        unsigned key = kh_ap_list[i], r = key >> 16, p = key & 0xffffu, c = kh_ap_cnt[r][p], d = c - kh_ap_prev[r][p];
++        if (!d) continue;
++        kh_ap_prev[r][p] = c;
++        if (shown < 160u) { shown++; LOG(LOG_MISC,LOG_DEBUG)("Z12 sec=%u p=%x %c d=%u tot=%u last=%x chg=%u", kh_s12_n, p, r ? 'W' : 'R', d, c, kh_ap_last[r][p], (unsigned)kh_ap_nchg[r][p]); }
++        else more++;
++    }
++    if (more) LOG(LOG_MISC,LOG_DEBUG)("Z12 sec=%u more=%u list=%u over=%u", kh_s12_n, more, kh_ap_n, kh_ap_over);
++}
+ static unsigned kh_sec_n = 0, kh_sec_prev[256], kh_iv_have = 0, kh_iv_off = 0, kh_iv_seg = 0;
+ static void kh_sec_event(Bitu) {
+     unsigned mode = 0, cntr = 0, cmax = 0, copen = 0, off, seg;
+@@ -196,6 +246,7 @@
+           else LOG(LOG_MISC,LOG_DEBUG)("PROBE sec port=%x val=%x n=%u rw=%c", (key >> 8) & 0xffffu, key & 0xffu, kh_pb_cnt[s], (key & 0x2000000u) ? 'W' : 'R'); }
+     }
+     kh_sec11();   /* zz11: */
++    kh_sec12();   /* zz12: */
+     if (kh_probe_on) PIC_AddEvent(kh_sec_event, 1000.0, 0);
+ }
+ #endif
+@@ -656,6 +707,9 @@
+ 	else {
+ 		IO_USEC_write_delay(0);
+ 		io_writehandlers[0][port](port,val,1);
++#ifdef KH_ZZDIAG
++		if (kh_probe_active()) kh_allp((unsigned)'W', (unsigned)port, (unsigned)val, 1);   /* zz12: */
++#endif
+ 	}
+ }
+ 
+@@ -667,6 +721,9 @@
+ 	else {
+ 		IO_USEC_write_delay(1);
+ 		io_writehandlers[1][port](port,val,2);
++#ifdef KH_ZZDIAG
++		if (kh_probe_active()) kh_allp((unsigned)'W', (unsigned)port, (unsigned)val, 2);   /* zz12: */
++#endif
+ 	}
+ }
+ 
+@@ -678,6 +735,9 @@
+ 	else {
+ 		IO_USEC_write_delay(2);
+ 		io_writehandlers[2][port](port,val,4);
++#ifdef KH_ZZDIAG
++		if (kh_probe_active()) kh_allp((unsigned)'W', (unsigned)port, (unsigned)val, 4);   /* zz12: */
++#endif
+ 	}
+ }
+ 
+@@ -689,6 +749,9 @@
+ 	else {
+ 		IO_USEC_read_delay(0);
+ 		retval = (uint8_t)io_readhandlers[0][port](port,1);
++#ifdef KH_ZZDIAG
++		if (kh_probe_active()) kh_allp((unsigned)'R', (unsigned)port, (unsigned)retval, 1);   /* zz12: */
++#endif
+ 	}
+ 	log_io(0, false, port, retval);
+ 	return retval;
+@@ -702,6 +765,9 @@
+ 	else {
+ 		IO_USEC_read_delay(1);
+ 		retval = (uint16_t)io_readhandlers[1][port](port,2);
++#ifdef KH_ZZDIAG
++		if (kh_probe_active()) kh_allp((unsigned)'R', (unsigned)port, (unsigned)retval, 2);   /* zz12: */
++#endif
+ 	}
+ 	log_io(1, false, port, retval);
+ 	return retval;
+@@ -715,6 +781,9 @@
+ 	else {
+ 		IO_USEC_read_delay(2);
+ 		retval = (uint32_t)io_readhandlers[2][port](port,4);
++#ifdef KH_ZZDIAG
++		if (kh_probe_active()) kh_allp((unsigned)'R', (unsigned)port, (unsigned)retval, 4);   /* zz12: */
++#endif
+ 	}
+ 	log_io(2, false, port, retval);
+ 	return retval;

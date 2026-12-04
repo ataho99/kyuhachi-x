@@ -1,0 +1,168 @@
+--- a/hardware/iohandler.cpp.bak_zz10	2026-12-03 20:29:17.554115400 +0900
++++ a/hardware/iohandler.cpp	2026-12-03 20:33:27.438458800 +0900
+@@ -38,6 +38,7 @@
+ #include <vector>
+ #include "kh_probe.h"
+ #include "pic.h"
++#include "mem.h"
+ 
+ extern bool pcibus_enable;
+ 
+@@ -60,7 +61,13 @@
+ static Bitu IO_ReadSlowPath(Bitu port, Bitu iolen);
+ static void IO_WriteSlowPath(Bitu port, Bitu val, Bitu iolen);
+ extern "C" int kh_probe_active(void) { return kh_probe_on; }
+-extern "C" void kh_probe_set(int on) { kh_probe_on = on ? 1 : 0; }
++extern "C" void kh_pit0_get(unsigned *mode, unsigned *cntr);   /* zz10: timer.cpp */
++extern "C" unsigned kh_irq0_get(void);                          /* zz10: pic.cpp */
++extern "C" unsigned kh_imr_get(void);                           /* zz10: pic.cpp */
++extern "C" unsigned kh_ic08_get(void);                          /* zz10: cpu.cpp */
++extern "C" void kh_cli_get(unsigned *maxus, unsigned *openms);  /* zz10: cpu.cpp */
++static void kh_sec_event(Bitu val);
++extern "C" void kh_probe_set(int on) { kh_probe_on = on ? 1 : 0; if (on) { PIC_RemoveEvents(kh_sec_event); PIC_AddEvent(kh_sec_event, 1000.0, 0); } }  /* zz10: 1초 타이머 재무장 */
+ /* zz9 fix2: cpu.cpp 는 LOG 가 무동작이라 INTCNT 출력은 여기서 (KH_ZZDIAG 안, 동작 불변) */
+ extern "C" void kh_intcnt_emit(unsigned kind, unsigned ah, unsigned n) {
+     if (kind == 0u) LOG(LOG_MISC,LOG_DEBUG)("INTCNT int08=%u other=%u", ah, n);
+@@ -81,6 +88,7 @@
+     if ((port & 0xfff0u) == 0x2cd0u) return 1;
+     if ((port & 0xfff0u) == 0x2ed0u) return 1;
+     if (port == 0xf46u) return 1;
++    if (port == 0x71u || port == 0x77u || port == 0x02u) return 1;   /* zz10: PIT ch0 모드/카운트 쓰기·PIC 마스터 마스크 쓰기 */
+     if (port >= 0xf40u && port <= 0xf47u) return 1;   /* zz9: EVE PPZ8 기기식별·타이머 후보 */
+     if (port == 0xa66eu) return 1;                    /* zz9: EVE PMDPPZ */
+     if (port >= 0x148u && port <= 0x14fu) return 1;
+@@ -92,6 +100,7 @@
+ static unsigned kh_pb_total = 0;
+ static unsigned kh_pb_dropped = 0;
+ static unsigned kh_pb_lastdump = 0;
++static unsigned kh_pf_key[64], kh_pf_n = 0;   /* zz10: 포트(R/W)별 첫 접근 */
+ extern "C" void kh_probe_dump(void) {
+     unsigned idx[20]; unsigned n = 0;
+     for (unsigned s = 0; s < 256u; s++) {
+@@ -117,6 +126,8 @@
+     }
+     if (!hit) { kh_pb_dropped++; return; }
+     kh_pb_cnt[s]++;
++    { unsigned pk = (port & 0xffffu) | ((rw == (unsigned)'W') ? 0x10000u : 0u); unsigned f; for (f = 0; f < kh_pf_n; f++) if (kh_pf_key[f] == pk) break;
++      if (f == kh_pf_n && kh_pf_n < 64u) { kh_pf_key[kh_pf_n++] = pk; LOG(LOG_MISC,LOG_DEBUG)("PROBE first port=%x rw=%c t=%u cs:ip=%04x:%04x", port & 0xffffu, (int)rw, (unsigned)PIC_Ticks, (unsigned)SegValue(cs), (unsigned)reg_eip); } }  /* zz10 */
+     if (kh_pb_total < 2000u && kh_pb_cnt[s] <= 8u) {
+         if (noval) LOG(LOG_MISC,LOG_DEBUG)("PROBE %c port=%x val=-- t=%u", (int)rw, port & 0xffffu, (unsigned)PIC_Ticks);
+         else LOG(LOG_MISC,LOG_DEBUG)("PROBE %c port=%x val=%x cs:ip=%04x:%04x t=%u", (int)rw, port & 0xffffu, val & 0xffu, (unsigned)SegValue(cs), (unsigned)reg_eip, (unsigned)PIC_Ticks);
+@@ -125,6 +136,29 @@
+     if ((unsigned)PIC_Ticks - kh_pb_lastdump >= 10000u) { kh_pb_lastdump = (unsigned)PIC_Ticks; kh_probe_dump(); }
+ }
+ #endif
++#ifdef KH_ZZDIAG /* zz10: 1초 타이머 진단 — I/O 호출과 무관하게 매 초 찍는다 */
++static unsigned kh_sec_n = 0, kh_sec_prev[256], kh_iv_have = 0, kh_iv_off = 0, kh_iv_seg = 0;
++static void kh_sec_event(Bitu) {
++    unsigned mode = 0, cntr = 0, cmax = 0, copen = 0, off, seg;
++    kh_sec_n++;
++    kh_pit0_get(&mode, &cntr); kh_cli_get(&cmax, &copen);
++    LOG(LOG_MISC,LOG_DEBUG)("Z10 sec=%u t=%u if=%u pit0_mode=%u pit0_cntr=%u imr=%02x irq0=%u int08=%u cli_max_us=%u cli_open_ms=%u",
++        kh_sec_n, (unsigned)PIC_Ticks, GETFLAG(IF) ? 1u : 0u, mode, cntr, kh_imr_get() & 0xffu, kh_irq0_get(), kh_ic08_get(), cmax, copen);
++    off = (unsigned)phys_readb(0x20) | ((unsigned)phys_readb(0x21) << 8);
++    seg = (unsigned)phys_readb(0x22) | ((unsigned)phys_readb(0x23) << 8);
++    if (!kh_iv_have || off != kh_iv_off || seg != kh_iv_seg) {
++        LOG(LOG_MISC,LOG_DEBUG)("Z10 IVT08 %s %04x:%04x -> %04x:%04x t=%u cs:ip=%04x:%04x", kh_iv_have ? "changed" : "first", kh_iv_seg, kh_iv_off, seg, off, (unsigned)PIC_Ticks, (unsigned)SegValue(cs), (unsigned)reg_eip);
++        kh_iv_have = 1; kh_iv_off = off; kh_iv_seg = seg;
++    }
++    for (unsigned s = 0; s < 256u; s++) {
++        if (!kh_pb_used[s] || kh_pb_cnt[s] == kh_sec_prev[s]) continue;
++        { unsigned key = kh_pb_key[s]; kh_sec_prev[s] = kh_pb_cnt[s];
++          if (key & 0x1000000u) LOG(LOG_MISC,LOG_DEBUG)("PROBE sec port=%x val=-- n=%u rw=%c", (key >> 8) & 0xffffu, kh_pb_cnt[s], (key & 0x2000000u) ? 'W' : 'R');
++          else LOG(LOG_MISC,LOG_DEBUG)("PROBE sec port=%x val=%x n=%u rw=%c", (key >> 8) & 0xffffu, key & 0xffu, kh_pb_cnt[s], (key & 0x2000000u) ? 'W' : 'R'); }
++    }
++    if (kh_probe_on) PIC_AddEvent(kh_sec_event, 1000.0, 0);
++}
++#endif
+ static IO_callout_vector IO_callouts[IO_callouts_max];
+ 
+ #if C_DEBUG
+--- a/cpu/cpu.cpp.bak_zz10	2026-12-03 20:29:17.592020500 +0900
++++ a/cpu/cpu.cpp	2026-12-03 20:33:27.442485900 +0900
+@@ -759,7 +759,19 @@
+ 	return true;
+ }
+ 
++#ifdef KH_ZZDIAG /* zz10: CLI 지속시간 — CLI/STI 명령만 추적(POPF/IRET 복원은 못 봄: 샘플 시 IF=1 이면 닫힘 처리) */
++extern "C" int kh_probe_active(void);
++static double kh_cli_t0 = -1.0; static unsigned kh_cli_maxus = 0;
++static inline void kh_cli_note(int cli) {
++    if (!kh_probe_active()) return;
++    if (cli) { if (kh_cli_t0 < 0.0 && GETFLAG(IF)) kh_cli_t0 = (double)PIC_FullIndex(); }
++    else if (kh_cli_t0 >= 0.0) { double d = ((double)PIC_FullIndex() - kh_cli_t0) * 1000.0; kh_cli_t0 = -1.0; if (d > 0.0 && (unsigned)d > kh_cli_maxus) kh_cli_maxus = (unsigned)d; }
++}
++#endif
+ bool CPU_CLI(void) {
++#ifdef KH_ZZDIAG
++	kh_cli_note(1);   /* zz10: */
++#endif
+ 	if (cpu.pmode && ((!GETFLAG(VM) && (GETFLAG_IOPL<cpu.cpl)) || (GETFLAG(VM) && (GETFLAG_IOPL<3)))) {
+ 		return CPU_PrepareException(EXCEPTION_GP,0);
+ 	} else {
+@@ -769,6 +781,9 @@
+ }
+ 
+ bool CPU_STI(void) {
++#ifdef KH_ZZDIAG
++	kh_cli_note(0);   /* zz10: */
++#endif
+ 	if (cpu.pmode && ((!GETFLAG(VM) && (GETFLAG_IOPL<cpu.cpl)) || (GETFLAG(VM) && (GETFLAG_IOPL<3)))) {
+ 		return CPU_PrepareException(EXCEPTION_GP,0);
+ 	} else {
+@@ -1221,6 +1236,13 @@
+     if ((unsigned)PIC_Ticks - kh_iclast >= 10000u) { kh_iclast = (unsigned)PIC_Ticks; kh_intcnt_dump(); }
+ }
+ #endif
++#ifdef KH_ZZDIAG /* zz10: 1초 타이머(iohandler.cpp)용 조회 함수 */
++extern "C" unsigned kh_ic08_get(void) { return kh_ic08; }
++extern "C" void kh_cli_get(unsigned *maxus, unsigned *openms) {
++    *maxus = kh_cli_maxus; kh_cli_maxus = 0; *openms = 0;
++    if (kh_cli_t0 >= 0.0) { if (GETFLAG(IF)) kh_cli_t0 = -1.0; else *openms = (unsigned)((double)PIC_FullIndex() - kh_cli_t0); }
++}
++#endif
+ uint8_t lastint;
+ void CPU_Interrupt(Bitu num,Bitu type,uint32_t oldeip) {
+     if (num == EXCEPTION_DB && (type&CPU_INT_EXCEPTION) == 0) {
+--- a/hardware/timer.cpp.bak_zz10	2026-12-03 20:29:17.633051700 +0900
++++ a/hardware/timer.cpp	2026-12-03 20:33:27.445573800 +0900
+@@ -746,6 +746,9 @@
+ 	return false;
+ }
+ 
++#ifdef KH_ZZDIAG /* zz10: PIT ch0 모드·카운트 조회 */
++extern "C" void kh_pit0_get(unsigned *mode, unsigned *cntr) { *mode = (unsigned)pit[0].mode; *cntr = (unsigned)pit[0].cntr; }
++#endif
+ static Bitu read_latch(Bitu port,Bitu /*iolen*/) {
+ //LOG(LOG_PIT,LOG_ERROR)("port read %X",port);
+ 
+--- a/hardware/pic.cpp.bak_zz10	2026-12-03 20:29:17.672290200 +0900
++++ a/hardware/pic.cpp	2026-12-03 20:33:27.449151700 +0900
+@@ -27,6 +27,12 @@
+ #include "timer.h"
+ #include "setup.h"
+ #include "control.h"
++#ifndef KH_ZZDIAG
++#define KH_ZZDIAG 1
++#endif
++#ifdef KH_ZZDIAG
++static unsigned kh_irq0_n = 0;   /* zz10: IRQ0 상승 횟수 */
++#endif
+ 
+ #if defined(_MSC_VER)
+ # pragma warning(disable:4244) /* const fmath::local::uint64_t to double possible loss of data */
+@@ -400,7 +406,14 @@
+ 
+ /* FIXME: This should be called something else that's true to the ISA bus, like PIC_PulseIRQ, not Activate IRQ.
+  *        ISA interrupts are edge triggered, not level triggered. */
++#ifdef KH_ZZDIAG /* zz10 */
++extern "C" unsigned kh_irq0_get(void) { return kh_irq0_n; }
++extern "C" unsigned kh_imr_get(void) { return master.imr; }
++#endif
+ void PIC_ActivateIRQ(Bitu irq) {
++#ifdef KH_ZZDIAG
++    if (irq == 0) kh_irq0_n++;   /* zz10 */
++#endif
+     /* Remember what was once IRQ 2 on PC/XT is IRQ 9 on PC/AT */
+     if (IS_PC98_ARCH) {
+         if (irq == 7) {
