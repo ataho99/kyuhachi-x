@@ -1,0 +1,28 @@
+--- a/hardware/snd_pc98/cbus/board86.c.bak_zz15	2026-12-04 06:05:59.558255200 +0900
++++ a/hardware/snd_pc98/cbus/board86.c	2026-12-04 06:25:39.835388800 +0900
+@@ -10,6 +10,7 @@
+ #include	"fmboard.h"
+ #include	"s98.h"
+ #include "../../kh_probe.h" /* M18 PROBE */
++int kh_fmresp = 0; /* zz15: FM 보드 응답 0 자동(zz14) 1 항상 ff 2 상태값(kh806) — 앱이 설정 */
+ static UINT8 kh_ext_a = 0, kh_ext_r = 0;
+ static void kh_ext_r29(REG8 dat);
+ static void kh_ext_resync(void);
+@@ -156,7 +157,7 @@
+ 		KH_PROBE('R', port, (REG8)(((fmtimer.status & 3) | (opn.adpcmmask & 8)) & 0x7f)); /* M18 PROBE 읽기 (18C 확장 경로) */
+ 		return((REG8)(((fmtimer.status & 3) | (opn.adpcmmask & 8)) & 0x7f));
+ 	}
+-	if (opn.addr == 0xff) { KH_PROBE('R', port, 0xff); return((REG8)0xff); } /* zz14: EVE 86 board detect (188=ff -> 18c=ff) */
++	if (kh_fmresp == 1 || (kh_fmresp == 0 && opn.addr == 0xff)) { KH_PROBE('R', port, 0xff); return((REG8)0xff); } /* zz14: EVE 86 board detect (188=ff -> 18c=ff) */
+ 	KH_PROBE('R', port, (REG8)(fmtimer.status & 3)); /* M18 PROBE 읽기 (18C 비확장 경로) */
+ 	return((REG8)(fmtimer.status & 3));
+ }
+@@ -301,7 +302,7 @@
+ 	if (opn.extend) {
+ 		return((REG8)(((fmtimer.status & 3) | adpcm_status(&adpcm)) & 0x7f));
+ 	}
+-	if (opn.addr == 0xff) { return((REG8)0xff); } /* zz14 */
++	if (kh_fmresp == 1 || (kh_fmresp == 0 && opn.addr == 0xff)) { return((REG8)0xff); } /* zz14 */
+ 	return((REG8)(fmtimer.status & 3));
+ }
+ 

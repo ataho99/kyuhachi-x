@@ -15,8 +15,9 @@ static inline std::string help_btn(std::string s) {
     return kh_lbl(s);
 }
 inline void Ui::d_help(Canvas & c) {   /* t52i (B2·B3): 조작 안내 = 한 장 표. 배속은 「입력 → 동작」 표 */
-    titlebar(c, phr_("조작 안내"));
-    rbox(c, 16, 24, 608, 344, WH, phr_("조작 안내"));
+    const bool pnl_ = in_game && c.xf() && g_ui_panel_fn && g_ui_panel_fn();   /* v076zn: 아래 화면 새 틀 */
+    if (!pnl_) { titlebar(c, phr_("조작 안내"));
+    rbox(c, 16, 24, 608, 344, WH, phr_("조작 안내")); }
     static const char * L[] = {
         phr_("패드    ○:결정(스페이스)  ×:취소(Esc)  □:빨리 넘김(CAPS)"),
         phr_("        △:메뉴(F12)  START:Enter  십자키/왼스틱:방향키"),
@@ -36,12 +37,13 @@ inline void Ui::d_help(Canvas & c) {   /* t52i (B2·B3): 조작 안내 = 한 장
     ln[7] = phr_("        터치: 메뉴 화면의 줄과 탭을 직접 눌러 고름");
     ln[8] = phr_("저장    메뉴(△)의 저장/불러오기 (슬롯 5칸)");
 #endif
+    if (pnl_) { std::vector<std::pair<std::string, uint32_t> > rl; for (int i = 0; i < 11; i++) { std::string t = help_btn(ln[i]); const size_t p = t.find_first_not_of(" "); if (p != std::string::npos && ln[i][0] == ' ' && !rl.empty()) rl.back().first += "  " + t.substr(p); else rl.push_back(std::make_pair(t, ln[i][0] != ' ' ? (uint32_t)CY : (uint32_t)WH)); } pb_read(*this, c, phr_("조작 안내"), rl, phr_("○ 또는 ×:돌아가기")); return; }
     for (int i = 0; i < 11; i++) text(c, 40, 46 + i * 28, help_btn(ln[i]), ln[i][0] != ' ' ? CY : WH, K);
     helpline(c, phr_("○ 또는 ×:돌아가기"));
 }
 inline void Ui::k_help(UKey k, Act & a) {
     do {
-        if (k == UK_OK || k == UK_CANCEL) go(S_SET, 4);
+        if (k == UK_OK || k == UK_CANCEL) { g_rdpg = 0; go(S_SET, 4); }
         break;
     } while (0);
 }

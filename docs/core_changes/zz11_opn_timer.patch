@@ -1,0 +1,150 @@
+--- a/hardware/iohandler.cpp.bak_zz11	2026-12-03 21:18:02.194583900 +0900
++++ a/hardware/iohandler.cpp	2026-12-03 21:18:02.359570300 +0900
+@@ -22,6 +22,7 @@
+ #endif
+ #include <assert.h>
+ #include <string.h>
++#include <stdio.h>
+ #include "control.h"
+ #include "dosbox.h"
+ #include "inout.h"
+@@ -137,6 +138,44 @@
+ }
+ #endif
+ #ifdef KH_ZZDIAG /* zz10: 1초 타이머 진단 — I/O 호출과 무관하게 매 초 찍는다 */
++/* zz11: 음원보드 타이머·IRQ 진단 */
++extern "C" unsigned kh_imrs_get(void);
++extern "C" unsigned kh_irqn_get(unsigned i);
++extern "C" unsigned kh_icv_get(unsigned v);
++extern "C" unsigned kh_ic60_get(unsigned ah);
++static unsigned kh_fmr_n[4], kh_fmr_last[4], kh_fmr_t0[4], kh_fmr_seen[4], kh_fm27_seen[8];
++static unsigned kh_fmev_n[2], kh_fmev_int[2], kh_fmev_first[2], kh_i60prev[256];
++static unsigned kh_iv14_have = 0, kh_iv14_off = 0, kh_iv14_seg = 0, kh_sec11_n = 0;
++extern "C" void kh_fm_note(unsigned reg, unsigned val) {
++    unsigned i = reg - 0x24u;
++    if (reg < 0x24u || reg > 0x27u) return;
++    kh_fmr_n[i]++; kh_fmr_last[i] = val & 0xffu;
++    if (!kh_fmr_seen[i]) { kh_fmr_seen[i] = 1u; kh_fmr_t0[i] = (unsigned)PIC_Ticks;
++        LOG(LOG_MISC,LOG_DEBUG)("Z11 fmreg first reg=%02x val=%02x t=%u cs:ip=%04x:%04x", reg, val & 0xffu, (unsigned)PIC_Ticks, (unsigned)SegValue(cs), (unsigned)reg_eip); }
++    if (reg == 0x27u) { unsigned v = val & 0xffu;
++        if (!(kh_fm27_seen[v >> 5] & (1u << (v & 31u)))) { kh_fm27_seen[v >> 5] |= (1u << (v & 31u));
++            LOG(LOG_MISC,LOG_DEBUG)("Z11 fmreg27 newval=%02x t=%u cs:ip=%04x:%04x", v, (unsigned)PIC_Ticks, (unsigned)SegValue(cs), (unsigned)reg_eip); } }
++}
++extern "C" void kh_fm_ev(unsigned n, unsigned intreq) {
++    n &= 1u; kh_fmev_n[n]++; if (intreq) kh_fmev_int[n]++;
++    if (!kh_fmev_first[n]) { kh_fmev_first[n] = 1u; LOG(LOG_MISC,LOG_DEBUG)("Z11 fmtimer %c first expiry t=%u intreq=%u", n ? 'B' : 'A', (unsigned)PIC_Ticks, intreq); }
++}
++static void kh_sec11(void) {
++    unsigned off, seg, v, k = 0; char buf[200]; unsigned imrs = kh_imrs_get() & 0xffu;
++    kh_sec11_n++;
++    buf[0] = 0;
++    for (v = 8; v < 0x18u; v++) { unsigned c = kh_icv_get(v); if (c && k < 150u) k += (unsigned)snprintf(buf + k, sizeof(buf) - k, " %02x=%u", v, c); }
++    LOG(LOG_MISC,LOG_DEBUG)("Z11 sec=%u r24=%u/%02x r25=%u/%02x r26=%u/%02x r27=%u/%02x ta=%u/%u tb=%u/%u irq12=%u irq0=%u imrS=%02x s4=%u vec:%s",
++        kh_sec11_n, kh_fmr_n[0], kh_fmr_last[0], kh_fmr_n[1], kh_fmr_last[1], kh_fmr_n[2], kh_fmr_last[2], kh_fmr_n[3], kh_fmr_last[3],
++        kh_fmev_n[0], kh_fmev_int[0], kh_fmev_n[1], kh_fmev_int[1], kh_irqn_get(12), kh_irqn_get(0), imrs, (imrs >> 4) & 1u, buf);
++    off = (unsigned)phys_readb(0x50) | ((unsigned)phys_readb(0x51) << 8);
++    seg = (unsigned)phys_readb(0x52) | ((unsigned)phys_readb(0x53) << 8);
++    if (!kh_iv14_have || off != kh_iv14_off || seg != kh_iv14_seg) {
++        LOG(LOG_MISC,LOG_DEBUG)("Z11 IVT14 %s %04x:%04x -> %04x:%04x t=%u cs:ip=%04x:%04x", kh_iv14_have ? "changed" : "first", kh_iv14_seg, kh_iv14_off, seg, off, (unsigned)PIC_Ticks, (unsigned)SegValue(cs), (unsigned)reg_eip);
++        kh_iv14_have = 1; kh_iv14_off = off; kh_iv14_seg = seg;
++    }
++    for (v = 0; v < 256u; v++) { unsigned c = kh_ic60_get(v); if (c != kh_i60prev[v]) { LOG(LOG_MISC,LOG_DEBUG)("Z11 int60 ah=%02x d=%u tot=%u", v, c - kh_i60prev[v], c); kh_i60prev[v] = c; } }
++}
+ static unsigned kh_sec_n = 0, kh_sec_prev[256], kh_iv_have = 0, kh_iv_off = 0, kh_iv_seg = 0;
+ static void kh_sec_event(Bitu) {
+     unsigned mode = 0, cntr = 0, cmax = 0, copen = 0, off, seg;
+@@ -156,6 +195,7 @@
+           if (key & 0x1000000u) LOG(LOG_MISC,LOG_DEBUG)("PROBE sec port=%x val=-- n=%u rw=%c", (key >> 8) & 0xffffu, kh_pb_cnt[s], (key & 0x2000000u) ? 'W' : 'R');
+           else LOG(LOG_MISC,LOG_DEBUG)("PROBE sec port=%x val=%x n=%u rw=%c", (key >> 8) & 0xffffu, key & 0xffu, kh_pb_cnt[s], (key & 0x2000000u) ? 'W' : 'R'); }
+     }
++    kh_sec11();   /* zz11: */
+     if (kh_probe_on) PIC_AddEvent(kh_sec_event, 1000.0, 0);
+ }
+ #endif
+--- a/cpu/cpu.cpp.bak_zz11	2026-12-03 21:18:02.155444100 +0900
++++ a/cpu/cpu.cpp	2026-12-03 21:18:02.363645000 +0900
+@@ -1222,6 +1222,7 @@
+ extern "C" void kh_intcnt_emit(unsigned kind, unsigned ah, unsigned n);
+ #include "pic.h"
+ static unsigned kh_ic08 = 0, kh_ic60[256], kh_ic7f[256], kh_icoth = 0, kh_iclast = 0;
++static unsigned kh_icv[24];   /* zz11: INT 08~17h 진입 수 */
+ static void kh_intcnt_dump(void) {
+     kh_intcnt_emit(0u, kh_ic08, kh_icoth);
+     for (unsigned a = 0; a < 256u; a++) if (kh_ic60[a]) kh_intcnt_emit(1u, a, kh_ic60[a]);
+@@ -1229,6 +1230,7 @@
+ }
+ static inline void kh_intcnt_note(Bitu num, unsigned ah) {
+     if (!kh_probe_active()) return;
++    if (num >= 8u && num < 0x20u) { if (num < 0x18u) kh_icv[num - 8u]++; }   /* zz11: */
+     if (num == 0x08u) kh_ic08++;
+     else if (num == 0x60u) kh_ic60[ah & 255u]++;
+     else if (num == 0x7fu) kh_ic7f[ah & 255u]++;
+@@ -1238,6 +1240,8 @@
+ #endif
+ #ifdef KH_ZZDIAG /* zz10: 1초 타이머(iohandler.cpp)용 조회 함수 */
+ extern "C" unsigned kh_ic08_get(void) { return kh_ic08; }
++extern "C" unsigned kh_icv_get(unsigned v) { return (v >= 8u && v < 0x18u) ? kh_icv[v - 8u] : 0u; }   /* zz11: */
++extern "C" unsigned kh_ic60_get(unsigned ah) { return kh_ic60[ah & 255u]; }   /* zz11: */
+ extern "C" void kh_cli_get(unsigned *maxus, unsigned *openms) {
+     *maxus = kh_cli_maxus; kh_cli_maxus = 0; *openms = 0;
+     if (kh_cli_t0 >= 0.0) { if (GETFLAG(IF)) kh_cli_t0 = -1.0; else *openms = (unsigned)((double)PIC_FullIndex() - kh_cli_t0); }
+--- a/hardware/pic.cpp.bak_zz11	2026-12-03 21:18:02.115206600 +0900
++++ a/hardware/pic.cpp	2026-12-03 21:18:02.368396800 +0900
+@@ -32,6 +32,7 @@
+ #endif
+ #ifdef KH_ZZDIAG
+ static unsigned kh_irq0_n = 0;   /* zz10: IRQ0 상승 횟수 */
++static unsigned kh_irqn[16];   /* zz11: IRQ별 상승 횟수 */
+ #endif
+ 
+ #if defined(_MSC_VER)
+@@ -409,10 +410,13 @@
+ #ifdef KH_ZZDIAG /* zz10 */
+ extern "C" unsigned kh_irq0_get(void) { return kh_irq0_n; }
+ extern "C" unsigned kh_imr_get(void) { return master.imr; }
++extern "C" unsigned kh_imrs_get(void) { return slave.imr; }   /* zz11: */
++extern "C" unsigned kh_irqn_get(unsigned i) { return i < 16u ? kh_irqn[i] : 0u; }   /* zz11: */
+ #endif
+ void PIC_ActivateIRQ(Bitu irq) {
+ #ifdef KH_ZZDIAG
+     if (irq == 0) kh_irq0_n++;   /* zz10 */
++    if (irq < 16u) kh_irqn[irq]++;   /* zz11: */
+ #endif
+     /* Remember what was once IRQ 2 on PC/XT is IRQ 9 on PC/AT */
+     if (IS_PC98_ARCH) {
+--- a/hardware/snd_pc98/sound/fmtimer.c.bak_zz11	2026-12-03 21:18:02.074538500 +0900
++++ a/hardware/snd_pc98/sound/fmtimer.c	2026-12-03 21:18:02.373611200 +0900
+@@ -8,6 +8,9 @@
+ 
+ 
+ /* DOSBox-X replacement for nevents here */
++/* zz11: 진단 훅 (iohandler.cpp 정의, 동작 불변) */
++void kh_fm_note(unsigned reg, unsigned val);
++void kh_fm_ev(unsigned n, unsigned intreq);
+ static unsigned char nevent_is_set[2] = {0,0};
+ 
+ enum {
+@@ -126,6 +129,7 @@
+ //			TRACEOUT(("fm int-A"));
+ 		}
+ 
++		kh_fm_ev(0u, (unsigned)intreq); /* zz11: */
+ 		set_fmtimeraevent(FALSE);
+ //	}
+ }
+@@ -145,6 +149,7 @@
+ //			TRACEOUT(("fm int-B"));
+ 		}
+ 
++		kh_fm_ev(1u, (unsigned)intreq); /* zz11: */
+ 		set_fmtimerbevent(FALSE);
+ //	}
+ }
+@@ -159,6 +164,7 @@
+ }
+ 
+ void fmtimer_setreg(UINT reg, REG8 value) {
++	kh_fm_note((unsigned)reg, (unsigned)value); /* zz11: */
+ 
+ //	TRACEOUT(("fm %x %x [%.4x:%.4x]", reg, value, CPU_CS, CPU_IP));
+ 

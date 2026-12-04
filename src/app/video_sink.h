@@ -117,7 +117,7 @@ static void gh_win_apply(int m, bool osd) {   /* m>0: 배율 · m==0: 사용자 
     }
     gApp.wm_dirty = true; gApp.wm_last = SDL_GetTicks(); gApp.ui_.dirty = true;
     gh_log("WINDOW size %dx%d mult=%d (max x%d)", w, h, gApp.ui_.wmult, gApp.ui_.wmax);
-    if (osd) { char b[64]; if (m > 0) snprintf(b, sizeof b, "창 x%d (%dx%d)", m, w, h); else snprintf(b, sizeof b, "창 사용자 지정 (%dx%d)", w, h); gh_osd(b); }
+    if (osd) { char b[64]; if (m > 0) snprintf(b, sizeof b, phr_("창 x%d (%dx%d)"), m, w, h); else snprintf(b, sizeof b, phr_("창 사용자 지정 (%dx%d)"), w, h); gh_osd(b); }
 }
 static void gh_titlebar_event(const SDL_Event * e);   /* t52a (#54/#55) */
 static int SDLCALL gh_ev_watch(void *, SDL_Event * e) {
@@ -302,6 +302,12 @@ static int SDLCALL gl_thread(void *) {
         if (gApp.ovl_new) { std::swap(gApp.ovl, gApp.ovl_gl); ovw = gApp.ovl_w; ovh = gApp.ovl_h; ov_has = gApp.ovl_has; gApp.ovl_new = false; ov_dirty = true; }
 
         SDL_UnlockMutex(gApp.fb_mtx);
+        {   /* v076zw #4811: 런처(게임 안 도는 구간)에서 새 프레임·오버레이·크기 변화가 없으면 그리기·스왑을 건너뛴다(주사율 60~120 번 → 실제 새 프레임 때만). 위 화면 외 아래 화면 갱신(khd_gl_hook)은 그대로 부른다. 게임 중·효과 켜짐·스크린샷 요청 땐 예전처럼 매번 그린다 */
+            static int ldw_ = 0, ldh_ = 0; static bool ldrawn_ = false;
+            const bool anim_ = gApp.beamv > 0.0f || gApp.breathv > 0.0f || gApp.glowpv > 0.0f || gApp.persms > 0;
+            if (ldrawn_ && !nf && !ov_dirty && !gApp.boot_tick && !gApp.shot_req && !anim_ && dw == ldw_ && dh == ldh_) { khd_gl_hook(); SDL_Delay(4); continue; }
+            ldw_ = dw; ldh_ = dh; ldrawn_ = true;
+        }
         glViewport(0, 0, dw, dh); glClearColor(0, 0, 0, 1); glClear(GL_COLOR_BUFFER_BIT);
         int sx = 0, sy = 0, srw = 0, srh = 0;
         if (cw > 0 && ch > 0 && gApp.rbuf.size() >= (size_t)cw * ch) {
@@ -454,7 +460,7 @@ static int SDLCALL gl_thread(void *) {
             gApp.shot_w = rwd; gApp.shot_h = rht;
             gApp.shot_req = 0;
         }
-        SDL_GL_SwapWindow(gApp.win); khd_gl_hook();
+        { static uint64_t pv_ = 0; static bool mo_ = false; static unsigned mc_ = 0; static int gn_ = 0; const double fq_ = (double)SDL_GetPerformanceFrequency(); const uint64_t s0_ = SDL_GetPerformanceCounter(); SDL_GL_SwapWindow(gApp.win); const uint64_t s1_ = SDL_GetPerformanceCounter(); khd_gl_hook(); const uint64_t s2_ = SDL_GetPerformanceCounter(); if (mo_ && !gApp.menu_open) mc_ = SDL_GetTicks(); mo_ = gApp.menu_open; if ((gApp.menu_open || (mc_ && SDL_GetTicks() - mc_ < 1000u)) && gn_ < 6000) { gn_++; gh_log("GL upper swap=%.1f hook=%.1f dt=%.1f new=%d", (double)(s1_ - s0_) * 1000.0 / fq_, (double)(s2_ - s1_) * 1000.0 / fq_, pv_ ? (double)(s0_ - pv_) * 1000.0 / fq_ : 0.0, gApp.pub_new ? 1 : 0); } pv_ = s0_; }   /* v076zm 진단 */
         if (!gApp.vsync) SDL_Delay(8);
     }
     SDL_GL_MakeCurrent(gApp.win, NULL);

@@ -20,6 +20,24 @@ import java.io.OutputStream;
 public class KhActivity extends SDLActivity {
     private static final String TAG = "KhActivity";
 
+    // v076zc #4028: 물리 뒤로가기(키보드 계열 장치) = 앱 종료 대신 SDL 키(AC_BACK)로 넘겨 게임 중 메뉴를 열고 닫는다. 패드(게임패드·조이스틱 소스)에서 온 뒤로가기는 그대로 둔다(패드 B 는 게임 입력)
+    @Override
+    public boolean dispatchKeyEvent(android.view.KeyEvent ev) {
+        if (ev.getKeyCode() == android.view.KeyEvent.KEYCODE_BACK) {
+            final int src = ev.getSource();
+            final boolean pad = (src & android.view.InputDevice.SOURCE_GAMEPAD) == android.view.InputDevice.SOURCE_GAMEPAD || (src & android.view.InputDevice.SOURCE_JOYSTICK) == android.view.InputDevice.SOURCE_JOYSTICK;
+            if (!pad) {
+                if (ev.getAction() == android.view.KeyEvent.ACTION_DOWN && ev.getRepeatCount() == 0) SDLActivity.onNativeKeyDown(android.view.KeyEvent.KEYCODE_BACK);
+                else if (ev.getAction() == android.view.KeyEvent.ACTION_UP) SDLActivity.onNativeKeyUp(android.view.KeyEvent.KEYCODE_BACK);
+                return true;
+            }
+        }
+        return super.dispatchKeyEvent(ev);
+    }
+
+    @Override
+    public void onBackPressed() { /* v076zc: 뒤로가기로는 앱이 꺼지지 않는다(게임 중 메뉴로 처리) */ }
+
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         try {

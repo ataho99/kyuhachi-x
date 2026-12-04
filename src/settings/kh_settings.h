@@ -17,13 +17,16 @@ struct Settings {
     int bgm = 8;        /* 0..8 */
     int se = 8;         /* 0..8 */
     int vo = 8;         /* t831: 음성·PCM(PCM86·ADPCM) 0..8 - 옛 설정은 읽을 때 옛 se 값을 이어받는다 */
+    int vol_fm = 100, vol_ssg = 100, vol_ssgv = 100;   /* M15c (#4998): 통로 입구 게인 0..100, 기본 100 */
+    int vol_rhy = 100, vol_adp = 100, vol_p86 = 100, vol_cd = 100;   /* M15c: 리듬·ADPCM·PCM86·CD */
+    unsigned ch_seen = 0;   /* M15c: 걸린 통로 마스크 bit0..6 (0 FM 1 SSG 2 SSG음성 3 리듬 4 ADPCM 5 PCM86 6 CD) */
     int device = 0;     /* 0 기본 장치 */
     int pad = 0;        /* 0 일본식 ○결정 */
     int bmult = 1;      /* 0..4 = x2 x3 x4 x6 x8 */
     int bmode = 2;      /* 0 홀드 1 토글 2 둘 다 */
     int boot = 0;       /* 0 켬 1 끔 */
     int bosd = 1;       /* 배속 표시(오른쪽 위 ▶▶) 0 끔 1 켬 */
-    int fpsd = 0; int cpucore = 1;   /* v076y: 작품별 CPU 코어 0 호환 1 빠름(개별 비트 31). 전역 값은 android.ini cpucore(ov::g_cpucore) */
+    int fpsd = 0; int cpucore = 1; int fmresp = 0; /* zz15: FM 보드 응답 0 자동 1 항상 ff 2 상태값 (개별 비트 48) */   /* v076y: 작품별 CPU 코어 0 호환 1 빠름(개별 비트 31). 전역 값은 android.ini cpucore(ov::g_cpucore) */
     int cpuspd = 0;   /* t665: 0 표준 1 빠름 2 매우빠름 3 최대 */       /* FPS / speed display 0 off 1 on (ini key fpsdisp) */
     int stk_l = 0, stk_r = 2, dz_l = 0, dz_r = 0, stk_sp = 2;   /* #624: stick role 0 off 1 d-pad 2 mouse (left default off, right default mouse); deadzone level 0 default .. 3 largest; mouse speed 1 slow .. 3 fast */
     int bgfx = 1, bgspd = 0, bgbri = 1;   /* kx-bg: menu background effect (global only): 0 off 1 stars 2 twinkle 3 warp 4 noise 5-12 bars,sine,liss,tunnel,rain,speed,plasma,moire / speed / brightness */
@@ -57,6 +60,7 @@ struct Settings {
     int topctl = -1;      /* v076c #3851: 위 화면 조작 표시 -1 자동 0 끔 1 켬 (전역 전용) */
     int appicon = 0;      /* v076c #3852: 앱 아이콘 0 B(베이지·기본) 1 A(검정) — 안드로이드·전역 전용 */
     int padmode = 0;      /* v076k: 아래 화면 배치 전환 0 배치1 1 배치2(키보드 없음) — 안드로이드·전역 전용 */
+    int kbswap = 0;       /* v076zq #4102-28/29: 키보드·트랙패드 위아래 0 키 위(트랙패드 아래, 기본) 1 트랙패드 위 */
     int padlayout = 0;    /* v076e: 아래 화면 배치 0 트랙패드 있음(기본) 1 없음 — 안드로이드·전역 전용 */
     int padbtn = 2;     // virtual pad in the side bands: 0 off, 1 on, 2 auto (on with a touch screen and no real pad)
     int bsound = 2;     /* r017 배속 중 소리: 0 끔 1 빠르게(음높이 상승) 2 음높이 유지 */
@@ -67,6 +71,7 @@ struct Settings {
     int hvol = 3;     /* t667: 0..8(기본 3) */
     int vibe = 1;   /* t794: 진동 0 끔 1 켬(전역 전용) */
     int vibe_pct = 100;   /* t798: 진동 세기 20..300 %(기본 100 = 지금 세기, 전역 전용) */
+    int zzdiag = 0;   /* v076zz14: 진단 로그 0 끔(기본) 1 켬(전역 전용, 설정>진단 화면에서 바꿈) */
     int mclick = 1;   /* E1R: 0 끔 1 켬(기본 켬, 전역 전용) */
     int touchfx = 1;   /* kx-touch: 터치 표시 0 끔 1 도트(기본 켬, 전역 전용) */
     int backpos = 0;   /* kx-touch: 뒤로 화살표 위치 0 좌상 1 우상 2 좌하 3 우하 4 숨김(전역 전용) */
@@ -108,7 +113,9 @@ static void ini_put(FILE * f, const Settings & s) {
     fprintf(f, "pwrseq=%d\nhddhum=%d\nhvol=%d\n", s.pwrseq, s.hddhum, s.hvol);   /* t667 */
     fprintf(f, "vibe=%d\n", s.vibe);   /* t794 */
     fprintf(f, "vibe_pct=%d\n", s.vibe_pct);   /* t798 */
-    fprintf(f, "vo=%d\n", s.vo);   /* t831: 음성·PCM (se 바로 뒤가 아니어도 읽을 때 se→vo 복사 뒤에 덮어쓴다) */
+    fprintf(f, "zzdiag=%d\n", s.zzdiag);   /* v076zz14 */
+    fprintf(f, "vo=%d\n", s.vo);
+    fprintf(f, "vol_fm=%d\nvol_ssg=%d\nvol_ssgv=%d\nvol_rhy=%d\nvol_adp=%d\nvol_p86=%d\nvol_cd=%d\n", s.vol_fm, s.vol_ssg, s.vol_ssgv, s.vol_rhy, s.vol_adp, s.vol_p86, s.vol_cd); fprintf(f, "fmresp=%d\n", s.fmresp);   /* M15c / zz15 */   /* t831: 음성·PCM (se 바로 뒤가 아니어도 읽을 때 se→vo 복사 뒤에 덮어쓴다) */
     fprintf(f, "mclick=%d\n", s.mclick);   /* E1R */
     fprintf(f, "touchfx=%d\ntfxsz=%d\ntfxmouse=%d\ntmouse=%d\n", s.touchfx, s.tfxsz, s.tfxmouse, s.tmouse);   /* kx-touch */
     fprintf(f, "backpos=%d\n", s.backpos);   /* kx-touch */
@@ -116,7 +123,7 @@ static void ini_put(FILE * f, const Settings & s) {
     fprintf(f, "ovpos_mode=%d\novpos_edge=%d\n", s.ovpos_mode, s.ovpos_edge);   /* E2R */
     fprintf(f, "ovpos_align=%d\novpos_free=%d\n", s.ovpos_align, s.ovpos_free);   /* E2R */
     fprintf(f, "ovsize=%d\novalpha=%d\novauto=%d\nvpos=%d\n", s.ovsize, s.ovalpha, s.ovauto, s.vpos);   /* t848 */
-    fprintf(f, "vofs=%d\ntopctl=%d\nappicon=%d\npadlayout=%d\npadmode=%d\n", s.vofs, s.topctl, s.appicon, s.padlayout, s.padmode);   /* v076c */
+    fprintf(f, "vofs=%d\ntopctl=%d\nappicon=%d\npadlayout=%d\npadmode=%d\nkbswap=%d\n", s.vofs, s.topctl, s.appicon, s.padlayout, s.padmode, s.kbswap);   /* v076c */
     fprintf(f, "touchbar=%d\n", s.touchbar);   /* t860 */
     fprintf(f, "touchmode=%d\n", s.touchmode); fprintf(f, "touchdir=%d\n", s.touchdir); fprintf(f, "touchdir2=%d\n", s.touchdir2); fprintf(f, "tstick=%d\n", s.tstick); fprintf(f, "tmmode=%d\n", s.tmmode); fprintf(f, "taccel=%d\n", s.taccel); fprintf(f, "tsens=%d\n", s.tsens); fprintf(f, "trclick=%d\n", s.trclick);   /* t862a/b */
     fprintf(f, "fpsdisp=%d\n", s.fpsd ? 1 : 0);   /* 0 도 쓴다: 작품 구역은 전역 값을 먼저 복사하므로 줄이 없으면 전역 켬이 새어 든다 */
@@ -131,7 +138,15 @@ static void ini_put_masked(FILE * f, const Settings & s, unsigned long long m) {
     if (m & (1u << 6)) fprintf(f, "mask=%d\n", s.mask);
     if (m & (1u << 7)) fprintf(f, "bgm=%d\n", s.bgm);
     if (m & (1u << 8)) fprintf(f, "se=%d\n", s.se);
-    if (m & (1u << 29)) fprintf(f, "vo=%d\n", s.vo);   /* t831 */
+    if (m & (1u << 29)) fprintf(f, "vo=%d\n", s.vo);
+    if (m & (1ull << 40)) fprintf(f, "vol_fm=%d\n", s.vol_fm);
+    if (m & (1ull << 41)) fprintf(f, "vol_ssg=%d\n", s.vol_ssg);
+    if (m & (1ull << 42)) fprintf(f, "vol_ssgv=%d\n", s.vol_ssgv); if (m & (1ull << 48)) fprintf(f, "fmresp=%d\n", s.fmresp);
+    if (m & (1ull << 43)) fprintf(f, "vol_rhy=%d\n", s.vol_rhy);
+    if (m & (1ull << 44)) fprintf(f, "vol_adp=%d\n", s.vol_adp);
+    if (m & (1ull << 45)) fprintf(f, "vol_p86=%d\n", s.vol_p86);
+    if (m & (1ull << 46)) fprintf(f, "vol_cd=%d\n", s.vol_cd);
+    if (m & (1ull << 47)) fprintf(f, "ch_seen=%d\n", (int)s.ch_seen);   /* M15c */   /* t831 */
     if (m & (1u << 9)) fprintf(f, "pad=%d\n", s.pad);
     if (m & (1u << 10)) fprintf(f, "bmult=%d\n", s.bmult);
     if (m & (1u << 11)) fprintf(f, "bmode=%d\n", s.bmode);
@@ -154,7 +169,7 @@ static void ini_put_masked(FILE * f, const Settings & s, unsigned long long m) {
     if (m & (1u << 25)) fprintf(f, "cpuspd=%d\n", s.cpuspd); if (m & (1u << 31)) fprintf(f, "cpucore=%d\n", s.cpucore);   /* 0 도 쓴다 (T252) */
     if (m & (1u << 30)) fprintf(f, "vofs=%d\n", s.vofs); if (m & (1ull << 32)) fprintf(f, "ovpos_mode=%d\n", s.ovpos_mode ? 1 : 0); if (m & (1ull << 33)) fprintf(f, "ovpos_edge=%d\n", s.ovpos_edge); if (m & (1ull << 34)) fprintf(f, "ovpos_align=%d\n", s.ovpos_align); if (m & (1ull << 35)) fprintf(f, "ovpos_free=%d\n", s.ovpos_free); if (m & (1ull << 36)) fprintf(f, "ovsize=%d\n", s.ovsize); if (m & (1ull << 37)) fprintf(f, "ovalpha=%d\n", s.ovalpha); if (m & (1ull << 38)) fprintf(f, "ovauto=%d\n", s.ovauto ? 1 : 0); if (m & (1ull << 39)) fprintf(f, "vpos=%d\n", s.vpos);   /* v076z: 0 도 쓴다 */   /* v076c #3841: 0 도 쓴다(전역이 0 이 아닐 때 이 작품만 0) */
 }
-static bool ini_set(Settings & s, const std::string & k, int v) {   if (k == "cpucore") { s.cpucore = v ? 1 : 0; return true; }
+static bool ini_set(Settings & s, const std::string & k, int v) {   if (k == "fmresp") { s.fmresp = v < 0 ? 0 : v > 2 ? 2 : v; return true; }   if (k == "cpucore") { s.cpucore = v ? 1 : 0; return true; }
     if (k == "bgfx") { s.bgfx = v < 0 ? 0 : v > 12 ? 12 : v; return true; }
     if (k == "bgspd") { s.bgspd = v < 0 ? 0 : v > 2 ? 2 : v; return true; }
     if (k == "bgbri") { s.bgbri = v < 0 ? 0 : v > 2 ? 2 : v; return true; }
@@ -165,7 +180,16 @@ static bool ini_set(Settings & s, const std::string & k, int v) {   if (k == "cp
     if (k == "hddhum") { s.hddhum = v < 0 ? 0 : v > 2 ? 2 : v; return true; }
     if (k == "hvol") { s.hvol = v < 0 ? 0 : v > 8 ? 8 : v; return true; }
     if (k == "vibe") { s.vibe = v ? 1 : 0; return true; }   /* t794 */
+    if (k == "vol_fm") { s.vol_fm = v < 0 ? 0 : v > 100 ? 100 : v; return true; }   /* M15c */
+    if (k == "vol_ssg") { s.vol_ssg = v < 0 ? 0 : v > 100 ? 100 : v; return true; }
+    if (k == "vol_ssgv") { s.vol_ssgv = v < 0 ? 0 : v > 100 ? 100 : v; return true; }
+    if (k == "vol_rhy") { s.vol_rhy = v < 0 ? 0 : v > 100 ? 100 : v; return true; }
+    if (k == "vol_adp") { s.vol_adp = v < 0 ? 0 : v > 100 ? 100 : v; return true; }
+    if (k == "vol_p86") { s.vol_p86 = v < 0 ? 0 : v > 100 ? 100 : v; return true; }
+    if (k == "vol_cd") { s.vol_cd = v < 0 ? 0 : v > 100 ? 100 : v; return true; }
+    if (k == "ch_seen") { s.ch_seen = (unsigned)(v < 0 ? 0 : v > 127 ? 127 : v); return true; }
     if (k == "vibe_pct") { s.vibe_pct = v < 20 ? 20 : v > 300 ? 300 : v; return true; }   /* t798 */
+    if (k == "zzdiag") { s.zzdiag = v ? 1 : 0; return true; }   /* v076zz14 */
     if (k == "mclick") { s.mclick = v ? 1 : 0; return true; }   /* E1R */
     if (k == "touchfx") { s.touchfx = v < 0 ? 0 : v > 3 ? 3 : v; return true; }   /* kx-touch */
     if (k == "backpos") { s.backpos = v < 0 ? 0 : v > 4 ? 4 : v; return true; }   /* kx-touch */
@@ -208,7 +232,8 @@ static bool ini_set(Settings & s, const std::string & k, int v) {   if (k == "cp
     if (k == "topctl") { s.topctl = v < 0 ? -1 : v > 0 ? 1 : 0; return true; }   /* v076c #3851 */
     if (k == "appicon") { s.appicon = v ? 1 : 0; return true; }   /* v076c 3852 */
     if (k == "padlayout") { s.padlayout = v ? 1 : 0; return true; }
-    if (k == "padmode") { s.padmode = v ? 1 : 0; return true; }   /* v076k */   /* v076e */
+    if (k == "kbswap") { s.kbswap = v ? 1 : 0; return true; }   /* v076zq */
+    if (k == "padmode") { s.padmode = (v >= 1 && v <= 2) ? (int)v : 0; return true; }   /* v076k */   /* v076e */
     else return false;
     return true;
 }

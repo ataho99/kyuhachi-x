@@ -80,6 +80,7 @@ struct Env {   /* 호스트(또는 하니스)가 채우는 입출력 */
     std::function<int()> padkind;   /* 0 그 밖 1 Xbox 2 PlayStation 3 Retroid(닌텐도 배치) */
     std::function<bool(int, const std::string &, const std::string &, std::vector<FileItem> &)> exelist;   /* 2b: (작품, 디스크 이름·경로, 이미지 안 폴더, 목록 = 하위 폴더 + 실행 파일) */
     std::function<std::string(int, const std::string &)> diag;   /* 정리안 §7: 진단 (op 0 진동 시험 · 2 컨트롤러 정보 · 3 전체 로그, 사용자 응답) → 본문 */ std::function<std::string(const std::string &)> diag_save;   /* 진단 로그 파일 저장 → 경로(실패 = 빈 문자열) */
+    std::function<std::string()> diag_logpath;   /* v076zz14: 지금 쓰는 로그 파일 경로(진단 화면 한 줄 표시용, 실패 = 빈 문자열) */
     std::function<std::vector<std::string>()> padkeys; std::function<int(int, int, long long, std::string &)> cheat;   /* kx-cheat: (op, idx, value, io) -> result; see app/kh_cheat.h */   /* 고를 수 있는 키 이름(저장용, 소문자) */
 };
 struct UiGame {
@@ -91,7 +92,7 @@ struct UiGame {
     std::vector<uint32_t> thmb; int tw_ = 0, th_ = 0;  /* 마지막 저장 THMB (0x00RRGGBB) */
     SlotInfo slot[5]; int lastslot = -1;   /* 1b: 5칸 = 0 자동 · 1 퀵 · 2~4 일반 1~3 */
     /* r017: 판정·출처·실행 불가 */
-    char grade = '-'; std::string judge, metasrc, block, jshort, dosnote; bool autoreg = false; bool nosrc = false;   /* nosrc: 원본이 없어 실행 대신 목록 정리로 보낸다 (#144-2) */
+    char grade = '-'; std::string judge, metasrc, block, jshort, dosnote; bool autoreg = false; bool nosrc = false; bool gone_hide = false;   /* nosrc: 원본이 없어 실행 대신 목록 정리로 보낸다 (#144-2) */
     std::string title_db, title_user;   /* t49a (#809): DB·game.ini 제목 / 사용자 지정 표시 제목(user.ini [game] title_user=, 비면 없음) */
     std::string lang_exp;   /* t44a (#494): 사용자 지정 언어(user.ini [game] lang=) - ko/jp, 비면 자동 */
     std::string more;   /* r019: 함께 있는 이미지(같은 작품의 다른 이미지) 목록 */
@@ -101,6 +102,7 @@ struct UiGame {
     /* t39 */
     std::string lang, short_t, dir, imgdir, variant_of, fgroup, gfont, defent;   /* lang ko|jp|빈값(미분류) · short= · 폴더 · 이미지 폴더 · 변형이면 기반 id · 글꼴 묶음(전용=custom) · 전용 글꼴 이름 · 기본 항목 */
     int base = -1; bool fav = false, need_install = false; long long last_run = 0; int order_n = 0;   /* base = 변형이면 기반 작품 index */
+    std::string title_ko, title_en, title_fb, short_ko, plang;   /* v076zu 4102-47: 앱 언어별 제목 · 한글 줄임말 원본 · 패치 언어(빈칸=원판) */
     std::vector<UiEnt> ents;
 };
 

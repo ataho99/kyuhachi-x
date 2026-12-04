@@ -67,7 +67,7 @@ static const Support g_table[] = {
     { F_ISO,   "ISO/CD (CD001)", ".iso .cue .ccd .img", "CD - 부팅 불가/설치 전용(지시 #237)" },
     { F_DIM,   "DIM(X68k)", ".dim",            "PC-98 용 아님(참고)" },
 };
-inline const char * fmt_name(Fmt f) { for (auto & s : g_table) if (s.f == f) return s.name; return f == F_NOTIMG ? "이미지 아님" : "알 수 없음"; }
+inline const char * fmt_name(Fmt f) { for (auto & s : g_table) if (s.f == f) return s.name; return f == F_NOTIMG ? khtr::tr("이미지 아님") : khtr::tr("알 수 없음"); }
 inline const char * fmt_how(Fmt f) { for (auto & s : g_table) if (s.f == f) return s.how; return ""; }
 inline bool fmt_supported(Fmt f) { return f == F_FDI || f == F_HDI || f == F_NHD || f == F_RAWFD || f == F_RAWHD || f == F_D88 || f == F_NFD0 || f == F_NFD1; }   /* r017: D88/NFD 링크 (imagedisk_d88/nfd.obj) */
 
@@ -658,7 +658,7 @@ inline bool apply_ini_section(Profile & p, const std::map<std::string, std::stri
     if (g.find("ignore") != g.end()) p.ignore = split_list(get("ignore"));
     if (!get("install_required").empty()) p.install_required = get("install_required") == "1";
     if (!get("note").empty()) p.note = get("note");
-    for (const char * k : { "slot_rule", "cd_ide", "cd", "bootkeys", "autoexec", "entry", "next", "next_label", "dosmode", "cycles", "font", "font_kind", "extra", "keys", "never_map", "mouse", "joystick", "sound", "order", "label_a", "label_b", "label_c", "label_d", "container_sha1", "demo", "label_demo", "company", "year", "genre", "patch", "devices", "auto", "grade", "judge", "metasrc", "srcdir", "nk_gid", "block", "jshort", "nk_flags", "nk_media", "sig", "auto_note", "curated", "label", "hide", "tpl", "base", "lang", "variant_of", "variant_label", "install", "hdd_mb", "hdd_name", "font_file", "swap_first", "entry_order", "short", "font_group", "fav_note", "dosexe", "dosargs", "dosdev", "cdletter", "slowcpu", "evdiv", "linekey", "linegain" }) if (g.find(k) != g.end()) p.kv[k] = get(k);
+    for (const char * k : { "slot_rule", "cd_ide", "cd", "bootkeys", "autoexec", "entry", "next", "next_label", "dosmode", "cycles", "font", "font_kind", "font_layout", "extra", "keys", "never_map", "mouse", "joystick", "sound", "order", "label_a", "label_b", "label_c", "label_d", "container_sha1", "demo", "label_demo", "company", "year", "genre", "patch", "devices", "auto", "grade", "judge", "metasrc", "srcdir", "nk_gid", "block", "jshort", "nk_flags", "nk_media", "sig", "auto_note", "curated", "label", "hide", "tpl", "base", "lang", "variant_of", "variant_label", "install", "hdd_mb", "hdd_name", "font_file", "swap_first", "entry_order", "short", "font_group", "fav_note", "dosexe", "dosargs", "dosdev", "cdletter", "slowcpu", "evdiv", "linekey", "linegain" }) if (g.find(k) != g.end()) p.kv[k] = get(k);
     { auto c = p.kv.find("cd"); if (c != p.kv.end() && c->second == "-") p.kv.erase(c); }
     return any;
 }
@@ -683,6 +683,7 @@ inline const DbGame * db_find(const std::vector<DbGame> & db, const std::vector<
 }
 
 /* 빌드 3 (#547): 목록 구분 — lang=ko|jp(gamedb 의 sha1 일치 항목 또는 사용자 지정)가 있을 때만 그것, 나머지는 추측하지 않고 빈 값(미분류) */
+inline bool & kh_font_first_jp() { static bool v = false; return v; }   /* 4890: 첫 실행에서 시스템 언어가 영어·일본어일 때 true(settings.ini font_first=jp). 한국어/기존 설치 = false */
 inline std::string eff_lang(const Profile & p) {
     auto g = [&](const char * k) -> std::string { auto it = p.kv.find(k); return it == p.kv.end() ? std::string() : it->second; };
     std::string l = g("lang"); if (l == "ko" || l == "jp") return l;
@@ -787,7 +788,8 @@ inline Profile resolve(const std::string & dir, const std::vector<ImgInfo> & img
         /* t44a (#494): 사용자 「언어」(lang=ko/jp)는 저장된 font_kind 보다 먼저 본다 — font= 가 없을 때만. 자동 감지는 lang 이 비고 font_kind 도 비었을 때의 기본값 */
         if (!hf) { std::string l0 = p.kv.count("lang") ? p.kv["lang"] : std::string(); if (l0 == "jp") { p.kv["font_kind"] = "jp"; p.kv["font_kind_src"] = "user"; } else if (l0 == "ko") { p.kv["font_kind"] = "kr"; p.kv["font_kind_src"] = "user"; }
           else if (!hk) { if (lg == "ko") { p.kv["font_kind"] = "kr"; p.kv["font_kind_src"] = "list"; }
-          else if (l0.empty() && (p.kv.count("dosfd") || p.src == "자동" || (p.kv.count("sha1s") && !p.kv.count("dbid")))) { p.kv["font_kind"] = "jp"; p.kv["font_kind_src"] = "auto"; } } }   /* t43c (#330-2): 자동·자동등록 + lang 미지정 + 한글 증거 없음 = 일본어 원판 → jp_default */   /* t39ui3: lang 이 명시되지 않은 항목은 옛 동작(번들 한글 글꼴) 유지 - 이관 전 데이터가 일본어 글꼴로 바뀌지 않게 */
+          else if (l0.empty() && (p.kv.count("dosfd") || p.src == "자동" || (p.kv.count("sha1s") && !p.kv.count("dbid")))) { p.kv["font_kind"] = "jp"; p.kv["font_kind_src"] = "auto"; }
+          else if (l0.empty() && kh_font_first_jp()) { p.kv["font_kind"] = "jp"; p.kv["font_kind_src"] = "first"; } } }   /* 4890: 첫 실행 언어가 영어·일본어면 한글 증거 없는 항목의 글꼴 기본 = 일본어 원판(font=·font_kind=·lang= 가 있으면 그것이 먼저) */   /* t43c (#330-2): 자동·자동등록 + lang 미지정 + 한글 증거 없음 = 일본어 원판 → jp_default */   /* t39ui3: lang 이 명시되지 않은 항목은 옛 동작(번들 한글 글꼴) 유지 - 이관 전 데이터가 일본어 글꼴로 바뀌지 않게 */
     }
     st.step(p, "계산(언어·글꼴 기본, 해시→파일명)"); st.emit(p);   /* t48a (#614 ③) */
     return p;
@@ -821,7 +823,7 @@ inline bool ini_write(const std::string & path, const Ini & ini, const std::vect
     if (backup) { FILE * t = fopen(path.c_str(), "rb"); if (t) { fclose(t); std::string bk = path + ".bak"; FILE * b = fopen(bk.c_str(), "rb"); if (b) fclose(b); else { FILE * in = fopen(path.c_str(), "rb"); FILE * out = fopen(bk.c_str(), "wb"); if (in && out) { char buf[4096]; size_t n; while ((n = fread(buf, 1, sizeof buf, in)) > 0) fwrite(buf, 1, n, out); } if (in) fclose(in); if (out) fclose(out); } } }
     std::string tmp = path + ".tmp"; FILE * f = fopen(tmp.c_str(), "wb"); if (!f) return false;
     if (header && *header) fprintf(f, "%s\n", header);
-    static const char * const pk[] = { "label", "tpl", "base", "entry", "entry_order", "lang", "disk_a", "disk_b", "disk_c", "disk_d", "cd", "boot", "demo", "swap", "swap_first", "bootkeys", "autoexec", "install", "hdd_mb", "hdd_name", "font", "font_kind", "font_file", "mouse", "hide", "dosexe", "dosargs" };
+    static const char * const pk[] = { "label", "tpl", "base", "entry", "entry_order", "lang", "disk_a", "disk_b", "disk_c", "disk_d", "cd", "boot", "demo", "swap", "swap_first", "bootkeys", "autoexec", "install", "hdd_mb", "hdd_name", "font", "font_kind", "font_layout", "font_file", "mouse", "hide", "dosexe", "dosargs" };
     for (auto & sct : order) {
         auto it = ini.find(sct); if (it == ini.end()) continue;
         fprintf(f, "\n[%s]\n", sct.c_str()); std::set<std::string> done;

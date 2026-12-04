@@ -158,7 +158,7 @@ static bool gh_inwin_cycle(void) {
     gApp.inw_kind = kind; gApp.inw_menu_pick = false;
     try {
         gh_inwin_stat(kind == 2 ? "전환 시작(메인 메뉴)" : "전환 시작(다음 단계)");
-        gh_log("INWIN rms 이전 구간 samples=%llu rms=%.2f", gensei_out_n, gensei_out_n ? sqrt(gensei_out_sumsq / (double)gensei_out_n) : 0.0);
+        if (gApp.ui_.g.zzdiag) gh_log("INWIN rms 이전 구간 samples=%llu rms=%.2f", gensei_out_n, gensei_out_n ? sqrt(gensei_out_sumsq / (double)gensei_out_n) : 0.0);   /* v076zz14-5257: OUTRMS 계열 — 끔이면 0줄(아래 sumsq/n 리셋은 전환 동작이라 유지) */
         { unsigned nw = SDL_GetTicks(); if (gApp.boot_tick) gApp.inj_base += nw - gApp.boot_tick; gApp.inj_stamp = nw | 1u; gApp.boot_tick = 0; }   /* 시험 inject 시계는 전환을 건너 이어 간다(제품 동작 무관) */
         gh_play_commit(); if (!gApp.headless) ui::settings_save(gApp.ui_, gApp.cfgpath);
         kbov::release_all(); fflush(NULL);   /* 디스크 작업 사본에 쓰던 내용을 먼저 내보낸다(새 연결이 같은 파일을 다시 열기 때문) */

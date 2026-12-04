@@ -7,6 +7,7 @@
 #include <string>
 #include <vector>
 #include "platform/plat_fs.h" /* S3: platform layer */
+#include "settings/kh_tr.h"   /* 5264: err 한글의 번역망(khtr→phr_) 연결 */
 
 namespace zp {
 
@@ -29,14 +30,14 @@ inline uint64_t r64(const uint8_t * p) { return (uint64_t)r32(p) | ((uint64_t)r3
 
 /* 중앙 디렉터리를 읽는다 (압축은 풀지 않는다 — 이름·크기·CRC32 만) */
 inline bool open(const std::string & path, Zip & z, std::string * err = NULL) {
-    z = Zip(); z.path = path; FILE * f = fopen(path.c_str(), "rb"); if (!f) { if (err) *err = "열 수 없음"; return false; }
+    z = Zip(); z.path = path; FILE * f = fopen(path.c_str(), "rb"); if (!f) { if (err) *err = khtr::tr("열 수 없음"); return false; }
     fseek(f, 0, SEEK_END);
     uint64_t fs = plat::tell64(f);
-    z.fsize = fs; if (fs < 22) { fclose(f); if (err) *err = "zip 이 아님"; return false; }
+    z.fsize = fs; if (fs < 22) { fclose(f); if (err) *err = khtr::tr("zip 이 아님"); return false; }
     size_t tail = (size_t)(fs < 70000 ? fs : 70000); std::vector<uint8_t> t(tail); seek64(f, fs - tail);
-    if (fread(t.data(), 1, tail, f) != tail) { fclose(f); if (err) *err = "읽기 실패"; return false; }
+    if (fread(t.data(), 1, tail, f) != tail) { fclose(f); if (err) *err = khtr::tr("읽기 실패"); return false; }
     long eocd = -1; for (long i = (long)tail - 22; i >= 0; i--) if (r32(&t[i]) == 0x06054b50u) { eocd = i; break; }
-    if (eocd < 0) { fclose(f); if (err) *err = "zip 이 아님"; return false; }
+    if (eocd < 0) { fclose(f); if (err) *err = khtr::tr("zip 이 아님"); return false; }
     uint64_t total = r16(&t[eocd + 10]), cdsz = r32(&t[eocd + 12]), cdoff = r32(&t[eocd + 16]);
     if (total == 0xFFFF || cdsz == 0xFFFFFFFFu || cdoff == 0xFFFFFFFFu) {   /* ZIP64 */
         long loc = eocd - 20; if (loc >= 0 && r32(&t[loc]) == 0x07064b50u) {
@@ -44,8 +45,8 @@ inline bool open(const std::string & path, Zip & z, std::string * err = NULL) {
             if (fread(h, 1, 56, f) == 56 && r32(h) == 0x06064b50u) { total = r64(h + 32); cdsz = r64(h + 40); cdoff = r64(h + 48); }
         }
     }
-    if (cdoff + cdsz > fs || cdsz > (256u << 20)) { fclose(f); if (err) *err = "중앙 디렉터리 이상"; return false; }
-    std::vector<uint8_t> cd((size_t)cdsz); seek64(f, cdoff); if (cdsz && fread(cd.data(), 1, (size_t)cdsz, f) != (size_t)cdsz) { fclose(f); if (err) *err = "읽기 실패"; return false; }
+    if (cdoff + cdsz > fs || cdsz > (256u << 20)) { fclose(f); if (err) *err = khtr::tr("중앙 디렉터리 이상"); return false; }
+    std::vector<uint8_t> cd((size_t)cdsz); seek64(f, cdoff); if (cdsz && fread(cd.data(), 1, (size_t)cdsz, f) != (size_t)cdsz) { fclose(f); if (err) *err = khtr::tr("읽기 실패"); return false; }
     fclose(f);
     size_t p = 0;
     for (uint64_t i = 0; i < total && p + 46 <= cd.size(); i++) {
@@ -142,19 +143,19 @@ inline bool inflate_raw(const uint8_t * src, size_t n, std::vector<uint8_t> & ou
 
 /* 한 항목을 풀어 out 에 담는다. CRC32·크기를 확인한다. 실패하면 err 에 사유. */
 inline bool extract(const Zip & z, const Entry & e, std::vector<uint8_t> & out, std::string & err, uint64_t maxsize = (768ull << 20)) {
-    if (e.usize > maxsize || e.csize > maxsize) { err = "항목이 너무 큼"; return false; }
-    if (e.flags & 1) { err = "암호가 걸린 zip"; return false; }
-    FILE * f = fopen(z.path.c_str(), "rb"); if (!f) { err = "열 수 없음"; return false; }
+    if (e.usize > maxsize || e.csize > maxsize) { err = khtr::tr("항목이 너무 큼"); return false; }
+    if (e.flags & 1) { err = khtr::tr("암호가 걸린 zip"); return false; }
+    FILE * f = fopen(z.path.c_str(), "rb"); if (!f) { err = khtr::tr("열 수 없음"); return false; }
     uint8_t h[30]; seek64(f, e.lho);
-    if (fread(h, 1, 30, f) != 30 || r32(h) != 0x04034b50u) { fclose(f); err = "지역 머리 이상"; return false; }
+    if (fread(h, 1, 30, f) != 30 || r32(h) != 0x04034b50u) { fclose(f); err = khtr::tr("지역 머리 이상"); return false; }
     uint64_t data = e.lho + 30 + r16(h + 26) + r16(h + 28); seek64(f, data);
-    std::vector<uint8_t> raw((size_t)e.csize); if (e.csize && fread(raw.data(), 1, (size_t)e.csize, f) != (size_t)e.csize) { fclose(f); err = "읽기 실패"; return false; }
+    std::vector<uint8_t> raw((size_t)e.csize); if (e.csize && fread(raw.data(), 1, (size_t)e.csize, f) != (size_t)e.csize) { fclose(f); err = khtr::tr("읽기 실패"); return false; }
     fclose(f);
     if (e.method == 0) out = raw;
-    else if (e.method == 8) { if (!inflate_raw(raw.data(), raw.size(), out, e.usize)) { err = "압축 해제 실패"; return false; } }
-    else { err = "지원하지 않는 zip 압축 방식(" + std::to_string(e.method) + ")"; return false; }
-    if (out.size() != e.usize) { err = "크기 불일치"; return false; }
-    if (crc32_update(0, out.data(), out.size()) != e.crc) { err = "CRC32 불일치"; return false; }
+    else if (e.method == 8) { if (!inflate_raw(raw.data(), raw.size(), out, e.usize)) { err = khtr::tr("압축 해제 실패"); return false; } }
+    else { err = std::string(khtr::tr("지원하지 않는 zip 압축 방식(")) + std::to_string(e.method) + ")"; return false; }
+    if (out.size() != e.usize) { err = khtr::tr("크기 불일치"); return false; }
+    if (crc32_update(0, out.data(), out.size()) != e.crc) { err = khtr::tr("CRC32 불일치"); return false; }
     return true;
 }
 

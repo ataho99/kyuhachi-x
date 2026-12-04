@@ -22,6 +22,8 @@ static const char * fpt(int i) {
     case 18: return phr_("↑↓:선택  ○·탭:고르기/해제(폴더는 열기)  X·Y:고르기  ×:위로  맨 위 「선택 등록」으로 마침");   /* B2 */
     case 19: return phr_("고른 파일이 없습니다");                          /* B2 (예약 — 지금은 쓰지 않음) */
     case 20: return phr_("작품을 등록하는 중입니다...");                   /* B2 */
+    case 21: return phr_("글꼴 파일 고르기");                           /* fontpick: 글꼴 모드 상자 제목 */
+    case 22: return phr_("(글꼴 파일·하위 폴더 없음)");                 /* fontpick: 글꼴 모드 빈 폴더 */
     default: return "";
     }
 }

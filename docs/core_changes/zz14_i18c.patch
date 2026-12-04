@@ -1,0 +1,18 @@
+--- a/hardware/snd_pc98/cbus/board86.c.bak_zz14	2026-12-04 00:22:25.384702900 +0900
++++ a/hardware/snd_pc98/cbus/board86.c	2026-12-04 00:22:25.517987200 +0900
+@@ -156,6 +156,7 @@
+ 		KH_PROBE('R', port, (REG8)(((fmtimer.status & 3) | (opn.adpcmmask & 8)) & 0x7f)); /* M18 PROBE 읽기 (18C 확장 경로) */
+ 		return((REG8)(((fmtimer.status & 3) | (opn.adpcmmask & 8)) & 0x7f));
+ 	}
++	if (opn.addr == 0xff) { KH_PROBE('R', port, 0xff); return((REG8)0xff); } /* zz14: EVE 86 board detect (188=ff -> 18c=ff) */
+ 	KH_PROBE('R', port, (REG8)(fmtimer.status & 3)); /* M18 PROBE 읽기 (18C 비확장 경로) */
+ 	return((REG8)(fmtimer.status & 3));
+ }
+@@ -300,6 +301,7 @@
+ 	if (opn.extend) {
+ 		return((REG8)(((fmtimer.status & 3) | adpcm_status(&adpcm)) & 0x7f));
+ 	}
++	if (opn.addr == 0xff) { return((REG8)0xff); } /* zz14 */
+ 	return((REG8)(fmtimer.status & 3));
+ }
+ 

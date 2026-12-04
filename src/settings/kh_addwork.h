@@ -410,9 +410,11 @@ inline Result register_core(Ctx & c, const Work & w, const std::string & sig, co
         size_t nk_ = 0; std::string kid; for (auto & i : imgs) { auto h = c.hashidx.find(i.sha1); if (!i.sha1.empty() && h != c.hashidx.end()) { nk_++; kid = h->second; } }
         if (nk_ == imgs.size()) { R.st = Result::EXISTS; R.id = kid; R.note = std::string(khtr::tr("같은 이미지가 이미 등록됨")) + " → " + kid; if (!dry) { ini_patch(join(join(c.games_dir, kid), "game.ini"), { { "sigs", sig, 1 } }); c.reg[sig] = kid; } return R; }
     }
-    static const std::vector<prof::DbGame> none; prof::Profile q = prof::resolve("", imgs, c.db ? *c.db : none, w.name);
+    static const std::vector<prof::DbGame> none; khtr::raw() = true;   /* zz19 (5269): 저장할 판정 문구는 한글 원문 */
+    prof::Profile q = prof::resolve("", imgs, c.db ? *c.db : none, w.name);
     bool curated = q.src == "DB";
     nk::Result r; if (c.nk && c.nk->loaded) r = nk::match(*c.nk, imgs, w.name);
+    khtr::raw() = false;
     std::string title = pretty(w.name), year, maker, msrc, genre;
     const nk::Game * g = (r.game >= 0 && (r.grade == 'A' || r.grade == 'B')) ? &c.nk->g[r.game] : NULL;
     if (curated && !q.title.empty()) title = q.title;
@@ -439,7 +441,9 @@ inline Result register_core(Ctx & c, const Work & w, const std::string & sig, co
             return R;
         }
     }
+    khtr::raw() = true;
     std::string jshort = curated ? std::string(khtr::tr("확인됨 (DB 일치)")) : r.shortt, judge = curated ? khtr::fmt(khtr::tr("DB 일치 - %s"), (q.title.empty() ? q.reason : q.title).c_str()) : r.text;
+    khtr::raw() = false;
     R.judge = judge; R.title = title; R.grade = curated ? "A" : std::string(1, r.grade); R.jshort = jshort; R.metasrc = msrc; R.year = year; R.maker = maker;
     {   /* kx-dedup: same srcdir + same file names = patch update. swap images in place, keep id. */
         bool part = false; std::string tgt = find_same_source(c, srcpath, imgs, &part);
