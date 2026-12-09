@@ -53,9 +53,12 @@
 #include "ui/screens/osk.h"
 #include "ui/screens/exepick.h"
 #include "ui/screens/touch.h"   /* t859-K: S_TOUCH */
+#include "ui/screens/mplay.h"   /* K-088: S_MPLAY MIDI 플레이어 */
 
 inline void Ui::draw(Canvas & c) {
     c.shim = !in_game && g.shim != 0 && !c.xf();
+    ov::g_flat = (g.menuflat >= 1) && scr != S_OSK && !tmini;   /* K-092: 플랫 모양. K-092b: 1 플랫·2 플랫(가운데) 모두 상자 없음. 화면 키보드·작은 창·아래 화면은 그대로 */
+    ov::g_center = (g.menuflat == 2) && scr != S_OSK && !tmini;   /* K-092b: 가운데 모드 */
     g_shim.mode = g.shim; g_shim.amp = g.shim_amp; g_shim.spd = g.shim_spd; g_shim.glow = g.shim_glow; g_shim.col = g.shim_col; g_shim.ms = ts_ms;
     if (c.shim) g_shim_mask.assign((size_t)c.PW() * c.PH(), 0);
     draw_body(c);
@@ -72,7 +75,9 @@ inline ov::PanelXf Ui::draw_panel_xf(std::vector<uint32_t> & out, int pw, int ph
         Canvas f = { out.data(), (int)ceilf((float)pw / X.k) + 2, (int)ceilf((float)ph / X.k) + 2 }; f.pw = pw; f.ph = ph; f.k = X.k; f.n = X.n; f.ox = 0; f.oy = 0; f.bgfill = true;
         bgx::draw(f, g, ts_ms, fxe);
     }
+    ov::g_panel_lower = true;   /* K-093: 아래 화면 = S_MPLAY 하단판(실기기·헤드리스 mplaypanel 공통) */
     draw(c);
+    ov::g_panel_lower = false;
     if (!bw.empty()) ov::osd_draw(c, bw, false, 336);
     if (!osd.empty()) ov::osd_draw(c, osd, true);
     if (X.arrow) ov::draw_back_arrow(out.data(), pw, ph, X.ax, X.ay, X.an);
@@ -111,16 +116,17 @@ inline void Ui::draw_body(Canvas & c) {
     case S_EXEPICK: d_exepick(c); break;
     case S_PAD: d_pad(c); break; case S_PADKEY: d_padkey(c); break; case S_HOT: d_hot(c); break; case S_EXT: d_ext(c); break; case S_KBPICK: d_kbpick(c); break; case S_SET: d_set(c); break; case S_GKB: d_gkb(c); break;
     case S_TOUCH: d_touch(c); break;   /* t859-K */
+    case S_MPLAY: d_mplay(c); break;   /* K-088 */
     case S_SHARE: d_share(c); break; case S_SHIMP: d_shimp(c); break; case S_SHPREV: d_shprev(c); break; case S_SHIM: d_shim(c); break;
     }
-    {   /* kx-touch: 좌상단 ← (취소). 안드로이드는 항상, 윈도는 시험용으로 KH_BACKARROW 가 있을 때만. 메인 화면에는 그리지 않는다(게임 시작 팝업 = S_START 에는 그린다) */
+    {   /* K-097 추가3: 왼쪽 위 뒤로(⇦)는 back_arrow_on() 중앙 판정(기본 숨김·마지막 입력 터치일 때만). 메인 제외·nobk·helpdev==2 는 함수 안 */
 #if defined(__ANDROID__)
         const bool sb = true;
 #else
         static const bool sb = getenv("KH_BACKARROW") != NULL;
 #endif
         int bx0 = 0, by0 = 0;   /* kx-touch: thick outline-only arrow (interior transparent) with a faint glow; position = setting backpos */
-        if (sb && scr != S_MAIN && !ov::g_khd_nobk && back_xy(bx0, by0)) {
+        if (sb && back_arrow_on() && back_xy(bx0, by0)) {
             auto in = [](int x, int y) { const int dy = y < 14 ? 14 - y : y - 14; return (x >= 0 && x < 14 && dy <= x) || (x >= 13 && x < 34 && dy <= 5); };
             const int ox = bx0 + 6, oy = by0 + 2;
             for (int y = -3; y < 31; y++) for (int x = -3; x < 38; x++) {

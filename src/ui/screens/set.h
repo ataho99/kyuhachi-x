@@ -1,4 +1,5 @@
 #pragma once
+#include "ui/screens/center.h"
 /* screens/set.h -- build 5b-1: settings hub (screen / sound / control / system) and the in-game keyboard submenu. */
 /* 메뉴 정리안 1안: 설정 = 전역 기본값 허브 (화면·소리·조작·시스템·셰이더 + 진단·조작 안내·정보). 「이 작품 설정」(범위 고정)에서는 앞 4줄만 */
 inline void Ui::d_set(Canvas & c) {
@@ -11,6 +12,27 @@ inline void Ui::d_set(Canvas & c) {
     }
     titlebar(c, "");
     const bool wk = scope_lock && scope == 1;
+    if (center_on(c)) {   /* K-092b 플랫(가운데): 허브 한 열 화면 중앙 */
+        std::vector<std::string> m = { T("화면"), T("소리"), T("조작"), T("시스템") };
+        if (!wk) { m.push_back(T("조작 안내")); m.push_back(T("정보·라이선스")); }
+        const int X = 170, W = 300;
+        for (size_t i = 0; i < m.size(); i++) {
+            int yy = 90 + (int)i * 28; int bh = 22, by = yy - 3;
+            { Hit ht = { X - 6, by, W, bh, (int)i, sel }; hits.push_back(ht); }
+            bool sl = (int)i == sel;
+            if (sl) text(c, X - 16, yy, "\xE2\x96\xB6", YL, NOBG);
+            c.clip(X, by, W - 12, bh);
+            if (sl) text(c, X, yy, m[i], YL, NOBG);
+            else text(c, X, yy, fit(m[i], W - 12), center092b::CN_NAME, NOBG);
+            c.unclip();
+        }
+        static const char * md[] = { "set_d0", "set_d1", "set_d2" };
+        const int si = sel >= 0 && sel < (int)m.size() ? sel : 0;
+        std::string info = si == 3 ? std::string(T("시스템: 시작 화면·언어·CPU 속도·배속·앱 아이콘·글꼴·진단")) : si >= 4 ? std::string(si == 4 ? T("조작 방법 안내를 봅니다.") : T("버전·라이선스를 봅니다.")) : std::string(phr_(md[si]));
+        center092c::cdesc(c, info, center092c::CN_DESC_Y);
+        center092b::chelp(c, T("↑↓:선택  ○:결정"));
+        return;
+    }
     rbox(c, 16, 24, 288, 224, WH, wk ? T("이 작품 설정") : phr_("set_title"));
     std::vector<std::string> m = { T("화면"), T("소리"), T("조작"), T("시스템") };   /* #1478: 허브 6줄 (앞 4줄 = 설정 페이지, 뒤 2줄 = 조작 안내·정보) */
     if (!wk) { m.push_back(T("조작 안내")); m.push_back(T("정보·라이선스")); }

@@ -1,4 +1,5 @@
 #pragma once
+#include "ui/screens/center.h"
 /* screens/yn.h -- S8c: S_YN screen. Code moved unchanged from kh_ui.h (members of struct Ui, defined out of line). */
 inline void Ui::d_yn(Canvas & c, Scr under) {
     if (yn_frames < 1000000) yn_frames++;   /* t854: 입력 잠금용 프레임 수 */
@@ -10,7 +11,7 @@ inline void Ui::d_yn(Canvas & c, Scr under) {
         std::vector<std::string> L; for (int i = 0; i < 3; i++) if (!yn_msg[i].empty()) { const std::vector<std::string> w = wrap_words(yn_msg[i], (RW - 2 * mg - 24) / 3); for (size_t j = 0; j < w.size(); j++) L.push_back(w[j]); }
         if (L.size() > 6) L.resize(6);
         const int lh = 54, y0 = RX >= 0 ? 150 : 150; for (size_t i = 0; i < L.size(); i++) put_(L[i], 3, RX + RW / 2, y0 + (int)i * lh, RW - 2 * mg, (int)i + 1 == (int)L.size() ? YL : WH, NOBG);
-        const char * al = phr_("yn_a_run"); if (yn_act == YN_MAINMENU) al = phr_("pg_main"); else if (yn_act == YN_DELSLOT || yn_act == YN_DELETE || yn_act == YN_PREDEL) al = phr_("yn_a_del"); else if (yn_act == YN_INDIVRESET || yn_act == YN_INDIVALL || yn_act == YN_DISKRESET || yn_act == YN_RESET) al = phr_("yn_a_reset");
+        const char * al = phr_("yn_a_run"); if (yn_act == YN_MAINMENU) al = phr_("pg_main"); else if (yn_act == YN_RESTART) al = phr_("pg_restart"); else if (yn_act == YN_DELSLOT || yn_act == YN_DELETE || yn_act == YN_PREDEL) al = phr_("yn_a_del"); else if (yn_act == YN_INDIVRESET || yn_act == YN_INDIVALL || yn_act == YN_DISKRESET || yn_act == YN_RESET) al = phr_("yn_a_reset");
         hits.clear(); ov::g_chit.clear();
         for (int b = 0; b < 2; b++) {
             const int idx = b == 0 ? 1 : 0; const bool on = ynsel == idx && g_curvis; const int X0 = RX + mg + b * (c2 + gp);
@@ -27,7 +28,8 @@ inline void Ui::d_yn(Canvas & c, Scr under) {
     choices(c, cx0, by + 100, q, 2, ynsel, WH, false);
     hits.clear(); ov::g_chit.clear();   /* 4: 확인창 터치 - 예/아니오 두 칸만 받는다(뒤 화면 줄은 막음). 탭 = 위/아래 키 + 결정 */
     for (int i = 0, hx = cx0; i < 2; i++) { Hit ht = { hx - 2, by + 97, tw(q[i]) + 12, 24, i, ynsel }; hits.push_back(ht); hx += tw(q[i]) + 16; }
-    helpline(c, phr_("←→:선택, ○:결정, ×:아니오"));
+    if (center_on(c)) center092b::chelp(c, T("←→:선택  ○:결정"));
+    else helpline(c, phr_("←→:선택, ○:결정, ×:아니오"));
 }
 inline void Ui::k_yn(UKey k, Act & a) {
     do {

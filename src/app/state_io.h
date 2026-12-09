@@ -257,7 +257,28 @@ static void gh_apply_volume(const ui::Settings & s) {
       kh_ch_gain_set(KH_CH_CD, s.vol_cd); kh_fmresp = s.fmresp;
 #ifdef KH_USE_FLUIDSYNTH
       kh_midi_vol_set(s.vol_midi);   /* K-011b: K-009 게임별 MIDI 게인 0..100 (기본 100 = 기존과 동일, 양쪽 백엔드) */
-      kh_midi_apply_game(s.midi_synth);   /* K-066: 게임별 MIDI 음원 (GM 기본, MT-32는 ROM 있을 때만 전환) */
+      kh_midi_apply_game(s.midi_synth);   /* K-066: 게임별 MIDI 음원 (GM 기본, MT-32/CM-32L은 ROM 있을 때만 전환). K-083: 0/1/2, K-075 잠금 경로 유지 */
+      { /* K-078: MT-32 선택 확인용. 요청값·결과·ROM 폴백 문구·ready — 값이 바뀔 때만 게임 로그 1줄. */
+        static int k78_req = -9, k78_cur = -9, k78_rdy = -9;
+        static char k78_note[256] = { 0 };
+        static char k78_open[768] = { 0 };
+        int cur = kh_midi_current();
+        int rdy = kh_midi_ready_sel();
+        const char *nn = kh_midi_no_rom_note();
+        char nb[256];
+        snprintf(nb, sizeof nb, "%s", nn ? nn : "-");
+        if (s.midi_synth != k78_req || cur != k78_cur || rdy != k78_rdy || strcmp(nb, k78_note) != 0) {
+          k78_req = s.midi_synth; k78_cur = cur; k78_rdy = rdy;
+          snprintf(k78_note, sizeof k78_note, "%s", nb);
+          gh_log("K078 apply req=%d cur=%d ready=%d note=%s", s.midi_synth, cur, rdy, nb);
+        }
+#ifdef KH_USE_MT32
+        { const char *oi = kh_mt32_last_open_info();   /* K-078 (나): 열기 성공 요약 게임 로그 복사 */
+          if (oi && oi[0] && strcmp(oi, k78_open) != 0) {
+            snprintf(k78_open, sizeof k78_open, "%s", oi);
+            gh_log("K078 mt32open %s", oi); } }
+#endif
+      }
 #endif
       }   /* CD 실효 게인은 아래 CDAUDIO SetVolume 경로 */
     adpcm_setvol(nv); adpcm_update(adpcm); pcm86gen_setvol(nv);
@@ -266,13 +287,13 @@ static void gh_apply_volume(const ui::Settings & s) {
 static void gh_apply_settings(const ui::Settings & s, bool vol) {
     kh_stk_set(s.stk_l, s.stk_r, s.dz_l, s.dz_r, s.stk_sp);   /* #619/#620/#624 */
     kbov::apply_pos(s.ovpos_mode, s.ovpos_edge, s.ovpos_align, s.ovpos_free);   /* E2R */
-    kbov::g_ov_size = s.ovsize; kbov::g_ov_alpha = s.ovalpha; kbov::g_ov_auto = s.ovauto != 0; kbov::g_dirty = true; gApp.vpos = s.vpos; gApp.vofs = s.vofs; kbov::g_topctl = s.topctl; kbov::g_padlayout = s.padlayout; kbov::g_padmode = s.padmode; kbov::g_kbswap = s.kbswap;
+    kbov::g_ov_size = s.ovsize; kbov::g_ov_alpha = s.ovalpha; kbov::g_ov_auto = s.ovauto != 0; kbov::g_dirty = true; gApp.vpos = s.vpos; gApp.vofs = s.vofs; kbov::g_topctl = s.topctl; kbov::g_padlayout = s.padlayout; kbov::g_padmode = s.padmode; kbov::g_kbswap = s.kbswap; kbov::g_cpage = s.cpage;
     if (kbov::g_k39_used) kbov::k39_apply();   /* K-039: 배치 버튼을 쓴 뒤엔 설정 다시 읽기(볼륨 등)도 세션의 k39 배치를 유지(저장 없음) */
 #if defined(__ANDROID__)
     { static int ai_last_ = -1; if (ai_last_ != s.appicon) { ai_last_ = s.appicon; kha_set_icon_c(s.appicon); } }   /* v076c 3852 */
 #endif   /* t848 · v076c #3841 */
     gApp.bosd_on = s.bosd != 0; gApp.fps_on = s.fpsd != 0; kbov::g_btn_on = kbov::g_cli_btn >= 0 ? kbov::g_cli_btn != 0 : s.kbbtn != 0; kbov::g_ov_on = kbov::g_cli_ov >= 0 ? kbov::g_cli_ov != 0 : s.ovbtn != 0; vpad::g_mode = vpad::g_cli >= 0 ? vpad::g_cli : s.padbtn; gApp.kbshader = gApp.cli_kbsh >= 0 ? gApp.cli_kbsh : (s.kbshader != 0 ? 1 : 0);
-    gApp.fit = gApp.menu43 ? (int)FIT_43 : s.ratio; { bool fxany = s.scan > 0 || s.mask > 0 || s.bleed > 0 || s.glow > 0 || s.curve > 0 || s.phos != 0; gApp.shader = fxany ? SH_CRT : (s.shader == 2 ? SH_NEAREST : SH_SHARP); gApp.nearv = (s.shader == 2) ? 1.0f : 0.0f; gApp.sharpv = 0.0f;   /* t856: sharper 삭제 */   /* t48c: 효과가 하나라도 켜져 있으면 효과 셰이더(밑 그림은 uNear), 아니면 sharp/nearest 셰이더 */
+    gApp.fit = gApp.menu43 ? (s.menu_ar == 1 ? (int)FIT_43 : (int)FIT_1610) : s.ratio;   /* K-103: 시작 메뉴 화면비도 메뉴 화면비(menu_ar) 따름. 게임 화면 비율(ratio)은 게임 시작 때만 적용 */ { bool fxany = s.scan > 0 || s.mask > 0 || s.bleed > 0 || s.glow > 0 || s.curve > 0 || s.phos != 0; gApp.shader = fxany ? SH_CRT : (s.shader == 2 ? SH_NEAREST : SH_SHARP); gApp.nearv = (s.shader == 2) ? 1.0f : 0.0f; gApp.sharpv = 0.0f;   /* t856: sharper 삭제 */   /* t48c: 효과가 하나라도 켜져 있으면 효과 셰이더(밑 그림은 uNear), 아니면 sharp/nearest 셰이더 */
       static int lfx = -1; int kfx = (s.scan << 0) | (s.mask << 4) | (s.bleed << 8) | (s.glow << 12) | (s.curve << 16) | ((s.shader == 2 ? 1 : s.shader == 3 ? 2 : 0) << 20); kfx ^= (int)((unsigned)s.phos * 2654435761u); if (kfx != lfx)   /* #S1: phos 가 12비트가 되어 << 21 이 int 를 넘으므로 해시로 */ { lfx = kfx; gh_log("FX filter=%s scan=%d mask=%d rgb=%d glow=%d curve=%d -> shader=%d phos=%d", s.shader == 2 ? "nearest" : s.shader == 3 ? "sharper" : "sharp", s.scan, s.mask, s.bleed, s.glow, s.curve, (int)gApp.shader, s.phos); } }
     { static int lk = -1; if (lk != (int)gApp.kbshader) { lk = (int)gApp.kbshader; gh_log("KBSHADER %d (0=오버레이 평면 합성, 1=셰이더 적용) cli=%d", (int)gApp.kbshader, gApp.cli_kbsh); } }
     gApp.curve = s.curve_f(); gApp.scanv = s.scan > 0 ? 2.0f + (float)s.scan : 0.0f; gApp.maskv = s.mask_f(); gApp.bleedv = s.bleed_f(); gApp.glowv = s.glow_f();

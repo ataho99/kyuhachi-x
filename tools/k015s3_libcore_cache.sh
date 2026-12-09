@@ -58,6 +58,7 @@ k015s3_save() {
   for f in "$B"/obj/*.o; do
     [ -f "$f" ] || continue
     base=$(basename "$f")
+    case "$base" in khm32__*) skip=$((skip+1)); continue;; esac # K-087: munt는 전용 content-key 캐시로 분리 (libcore 저장에서 제외, K-081 SKIP 재발 방지)
     case " $K015S3_NONCORE " in *" $base "*) skip=$((skip+1)); continue;; esac
     cp "$f" "$T/" && kept=$((kept+1))
   done

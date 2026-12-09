@@ -75,10 +75,11 @@ static int g_padmode = 0;   /* v076k: 아래 화면 배치 0 = 배치1(키보드
 static int g_padlayout = 0;   /* v076e: 아래 화면 배치 0 트랙패드 있음 1 없음 (설정 반영은 state_io.h) */
 static int g_kset = 0;   /* K-039: 아래 화면 세트 0=A(풀배열+트랙패드·L/R) 1=B(간단 2줄) 2=C(예전 풀배열). 배치 버튼 짧게 누름으로 순환. 런타임만(저장 없음) */
 static int g_kswap[3] = { 0, 0, 0 };   /* K-039: 세트별 위·아래 스왑 기억. A=kswap[0]→kbswap, B=kswap[1]→키 위/아래 뒤집기, C=kswap[2]→kbswap(키 위/아래 앵커) */
-static int g_k39_used = 0;   /* K-039: 배치 버튼을 한 번이라도 눌렀으면 1 — 이후 설정 다시 읽어도 k39 배치를 되살림(state_io.h) */
+static int g_k39_used = 0;   /* K-039: 배치 버튼을 한 번이라도 눌렀으면 1 — 이후 설정 다시 읽어도 k39 배치를 유지(저장 없음) */
+static int g_cpage = 0;   /* K-095: C 두 판 중 보이는 판 0=1판 1=2판. 설정에 저장해 다음 실행에도 유지 */
 static inline void k39_apply(void) {   /* K-039: (kset,kswap) → (padmode,kbswap). 호출 뒤 kd::g_dirty=true 필요(호출처가) */
     if (g_kset == 1) { g_padmode = 1; g_kbswap = 1; }   /* B: K-025 2줄. 위/아래 뒤집기는 calc_layout 이 g_kset/g_kswap[1] 로 직접 */
-    else if (g_kset == 2) { g_padmode = 3; g_kbswap = g_kswap[2] ? 1 : 0; }   /* C: 키보드만(예전 풀배열). 스왑=키 위/아래 앵커 */
+    else if (g_kset == 2) { g_padmode = 3; g_kbswap = g_kswap[2] ? 1 : 0; }   /* K-097: C = 초창기 풀배열(위)+트랙패드·L/R(아래). 스왑=위·아래 뒤집기(A와 같은 의미). K-095 두 판은 kd::kC_twopage 로 꺼 둠 */
     else { g_padmode = 0; g_kbswap = g_kswap[0] ? 1 : 0; }   /* A: 풀배열+트랙패드·L/R. 스왑=kbswap(키 위↔패드 위) */
 }
 static bool (*g_hwin_fn)(void) = 0;    /* v076c: 패드·물리 키보드가 연결돼 있는가 */

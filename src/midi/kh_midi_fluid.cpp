@@ -552,6 +552,13 @@ void kh_midi_log_count(void) {
 #endif
 }
 
+/* K-078: 입구 계수 읽기(메인 스레드 10초 틱용). 로그를 찍지 않고 값만 돌려준다. */
+void kh_fluid_counters(unsigned long *bytes, unsigned long *noteon) {
+    std::lock_guard<std::recursive_mutex> lk(g_mu); /* K-075 */
+    if (bytes) *bytes = g_midi_bytes;
+    if (noteon) *noteon = g_midi_noteon;
+}
+
 int kh_fluid_ready(void) {
     std::lock_guard<std::recursive_mutex> lk(g_mu); /* K-075 */
     return (g_synth != NULL) ? FLUID_OK : FLUID_FAILED;

@@ -1,4 +1,5 @@
 #pragma once
+#include "ui/screens/center.h"
 /* screens/quit.h -- S8a: S_QUIT screen. v076ze #4052·#4062: 아래 화면 전용 확인창(#4029 시안) = 「게임을 끝낼까요?」 + 취소/끝내기(빨강) 2버튼, 안내줄 없음. 위 화면 조작판이 없을 땐 기존 3선택. */
 inline void Ui::d_quit(Canvas & c) {
     if (in_game && c.xf() && g_ui_panel_fn && g_ui_panel_fn()) {
@@ -25,7 +26,8 @@ inline void Ui::d_quit(Canvas & c) {
     hits.clear(); ov::g_chit.clear();   /* kx-touch: 두 칸 탭 = 위/아래 키(칸 이동) + 결정 */
     for (int i = 0, hx = bx + ((bw - cw) >> 1) + 4; i < 2; i++) {
         Hit ht = { hx - 2, by + 67, tw(q[i]) + 12, 24, i, quitsel }; hits.push_back(ht); hx += tw(q[i]) + 16; }
-    helpline(c, phr_("←→:선택, ○:결정, ×:취소"));
+    if (center_on(c)) center092b::chelp(c, T("←→:선택  ○:결정"));
+    else helpline(c, phr_("←→:선택, ○:결정, ×:취소"));
 }
 inline void Ui::k_quit(UKey k, Act & a) {
         const bool pm_ = in_game && g_ui_panel_fn && g_ui_panel_fn() && g_pause_full;   /* 아래 화면 2버튼: 0=끝내기(오른쪽) 2=취소(왼쪽) */
@@ -33,5 +35,5 @@ inline void Ui::k_quit(UKey k, Act & a) {
         else {
         if ((k == UK_LEFT || k == UK_UP) && quitsel > 0) quitsel--; if ((k == UK_RIGHT || k == UK_DOWN) && quitsel < 1) quitsel++; }   /* kx-touch: 탭이 보내는 키 · K-060b #12: 2택 */
         if (k == UK_CANCEL) { if (in_game) go(S_GAME, 10); else scr = S_MAIN; }   /* K-060b #15: GAME 행 +1 */
-        if (k == UK_OK) { if (quitsel == 0) { if (in_game) go(S_GAME, 10); else scr = S_MAIN; } else { a.t = A_QUIT; a.arg = 1; } }   /* K-060b #12: 2택(취소·끝내기, 기본=취소) · #15: GAME 행 +1 */
+        if (k == UK_OK) { const bool quit_ = pm_ ? (quitsel == 0) : (quitsel != 0); if (quit_) { a.t = A_QUIT; a.arg = 1; } else { if (in_game) go(S_GAME, 10); else scr = S_MAIN; } }   /* K-079: 아래 화면 0=끝내기(오른쪽)·2=취소(왼쪽) — pm_ 이면 0=끝내기, 아니면 기존(0=취소·1=끝내기) · K-060b #12 · #15: GAME 행 +1 */
 }

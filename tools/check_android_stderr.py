@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 # check_android_stderr.py -- K-038f: src 하위에서 안드 가드 밖 stderr/stdout 직접 호출 검사.
+# K-093b: #ifdef/#ifndef 중 __ANDROID__ 미언급 조건문은 apos=None(허용 근거 아님).
 # 용법: python3 check_android_stderr.py <src디렉토리> [-v]
 #   fprintf(stderr|stdout), fputs(...stderr|stdout), fwrite(...stderr|stdout),
 #   perror(, printf( 직접 호출 중 #ifdef __ANDROID__ 가드 밖(또는 #else 안이 아닌 곳)에
@@ -63,14 +64,18 @@ def check_file(path):
     # apos: 이 조건문의 #if 쪽이 __ANDROID__ 정의 때 참인가 (언급 없으면 None)
     # 허용 = 어느 층이든 (apos True + branch else) 또는 (apos False + branch if)
     stack = []
+    in_block = False  # K-093b: /* */ 블록 주석 안은 코드가 아님(줄을 넘을 수 있음)
     for ln, raw in enumerate(lines, 1):
         m = DIR_RE.match(raw)
         if m:
             kw, expr = m.group(1), m.group(2)
             if kw == "ifdef":
-                stack.append({"apos": ("__ANDROID__" in expr), "branch": "if"})
+                # K-093b: __ANDROID__를 언급하지 않는 조건문은 안드 판별 근거가 아님(None).
+                # (이전에는 #ifdef FOO를 apos=False로 쌓아 그 안 전체를 「안드 밖」으로 허용해
+                # kh_midi.cpp의 #ifdef KH_USE_FLUIDSYNTH 안 fprintf 3건을 놓쳤다.)
+                stack.append({"apos": (True if "__ANDROID__" in expr else None), "branch": "if"})
             elif kw == "ifndef":
-                stack.append({"apos": not ("__ANDROID__" in expr), "branch": "if"})
+                stack.append({"apos": (False if "__ANDROID__" in expr else None), "branch": "if"})
             elif kw == "if":
                 if "__ANDROID__" in expr:
                     stack.append({"apos": not NEG_RE.search(expr), "branch": "if"})
@@ -101,6 +106,24 @@ def check_file(path):
         if allowed:
             continue
         code = strip_strings(raw)
+        # K-093b: 블록 주석 제거 (문자열 제거 뒤라 주석처럼 보이는 문자열은 이미 공백).
+        # // 분할보다 먼저 해야 /* ... // ... */ 안의 //에 속지 않는다.
+        if in_block:
+            e = code.find("*/")
+            if e < 0:
+                continue  # 주석 안 한 줄 전체 스킵 (#ifdef 줄도 없으니 스택 영향 없음)
+            code = code[e + 2:]
+            in_block = False
+        while True:
+            s = code.find("/*")
+            if s < 0:
+                break
+            e = code.find("*/", s + 2)
+            if e < 0:
+                code = code[:s]
+                in_block = True
+                break
+            code = code[:s] + " " + code[e + 2:]
         code = code.split("//")[0]
         for name, rx in PATS:
             mm = rx.search(code)

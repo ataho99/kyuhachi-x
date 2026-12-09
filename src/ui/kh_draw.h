@@ -21,6 +21,12 @@ namespace ov {
 /* ---- 색 (0x00RRGGBB) */
 enum : uint32_t { K = 0x000000, WH = 0xFFFFFF, CY = 0x00FFFF, YL = 0xFFFF00, OR = 0xFFA000, GY = 0x666666, GR = 0x00FF00, RD = 0xFF0000, NOBG = 0xFF000000u };
 
+/* K-092: 플랫 모양. true 면 위 메뉴(변환 없는 기본 캔버스)에서 외곽선·칸 테두리·버튼 상자·칸 배경을 그리지 않고 글자+화살표만 남긴다.
+ * 아래 화면(변환 캔버스 c.xf())·공통 틀 캡처(g_pbcap)에서는 항상 false 로 본다(flat_on). 화면 키보드·작은 창은 그리는 쪽에서 끈다.
+ * K-092b: 가운데 모드. menuflat==2 면 flat 과 같이 상자 없음 + 항목들을 화면 가운데 한 덩어리로 모은다. */
+static bool g_flat = false;
+static bool g_center = false;
+
 struct ShimCfg { int mode = 0, amp = 4, spd = 3, glow = 6, col = 0, ms = 0; };
 static ShimCfg g_shim;
 static std::vector<uint8_t> g_shim_mask;   /* 1 = dot drawn by shimmered text this frame (glow source) */
@@ -187,7 +193,7 @@ static void tri_right(Canvas & c, int x, int y, uint32_t fg, uint32_t bg) {
     for (int j = 2; j < 14; j++) { int half = j < 8 ? j - 1 : 14 - j; int len = half * 2; if (len > 12) len = 12; c.grect(x, y, 2, j, len > 0 ? len : 1, 1, fg); }
 }
 /* t851: 넘침 검사 — --uitest 의 ovf 토큰이 켜면, 클립 없이 그린 글자가 화면 밖 또는 지정 상자(ovf_box) 밖으로 나가면 센다 (FAIL 조건) */
-static bool g_ovf_on = false; static int g_ovf_n = 0; static bool g_ovf_box = false; static int g_ovf_x0 = 0, g_ovf_y0 = 0, g_ovf_x1 = 0, g_ovf_y1 = 0; static std::string g_ovf_first;
+static bool g_ovf_on = false; static int g_ovf_n = 0; static int g_center_ellipsis = 0; static bool g_ovf_box = false; static int g_ovf_x0 = 0, g_ovf_y0 = 0, g_ovf_x1 = 0, g_ovf_y1 = 0; static std::string g_ovf_first;
 static bool g_pos_on = false; static std::vector<std::string> g_pos;   /* t855 틀 고정 시험: 상자(B) · 라벨(L = 청록 글자) 시작 좌표 기록 */
 static void ovf_box(int x, int y, int w, int h) { if (g_pos_on) { char b_[64]; snprintf(b_, sizeof b_, "B %d %d %d %d", x, y, w, h); g_pos.push_back(b_); } g_ovf_box = true; g_ovf_x0 = x; g_ovf_y0 = y; g_ovf_x1 = x + w; g_ovf_y1 = y + h; }
 static void ovf_nobox() { g_ovf_box = false; }
@@ -208,6 +214,10 @@ static bool menu_cell(Canvas & c, int cx, int y, int col, int row, int w, uint32
 /* v076zg: 설정 화면(S_CONF·S_SCREEN) 기존 그리기를 안 보이는 캔버스에 한 번 돌려 줄 이름·값을 받는 장치 */
 struct PBCap { bool on = false, got = false; std::vector<std::string> names; std::vector<int> ys; int isel = -1, base = 0; std::map<int, std::string> val, tv, num; std::map<int, double> bar; std::string title; };   /* v076zn: bar = 막대 값(0..1), num = 막대 옆 숫자 글자 */
 static PBCap * g_pbcap = NULL;
+/* K-092: 이 캔버스에 플랫을 적용하는가. 아래 화면(변환)·공통 틀 캡처 중에는 그리지 않는다 */
+inline bool flat_on(const Canvas & c) { return g_flat && !c.xf() && !(g_pbcap && g_pbcap->on); }
+/* K-092b: 가운데 모드를 적용하는가. flat_on 포함(상자 없음) + 좌표 가운데. 그리기와 hit 가 같은 좌표를 쓰게 각 화면의 가운데 그리기에서만 본다 */
+inline bool center_on(const Canvas & c) { return g_center && !c.xf() && !(g_pbcap && g_pbcap->on); }
 /* 텍스트 그리기. 반각 8px, 전각 16px. 폭 반환. bg=NOBG 면 투명. */
 static int text(Canvas & c, int x, int y, const char * s, uint32_t fg, uint32_t bg = NOBG) {
     if (g_pbcap && g_pbcap->on && x >= 338 && x <= 352 && s[0]) g_pbcap->tv[y] = s;
@@ -257,6 +267,10 @@ static int text_bmp(Canvas & c, const BmpFont & f, int x, int y, const std::stri
 }
 static std::string fit(const std::string & s, int maxw);
 static void rbox(Canvas & c, int x, int y, int w, int h, uint32_t col, const char * title) {
+    if (flat_on(c)) {   /* K-095: 플랫 머리글을 상자 위로 — 내용과 한 줄 띄워 겹침 없음. 기본(상자) 모양은 그대로 */
+        if (title && *title) text(c, x + 8, y - 12, title, WH, NOBG);
+        return;
+    }
     /* kx-nova: 상자 안쪽은 비워 둔다(배경 효과가 비침). 글자·선택 막대·테두리는 그대로 불투명. 상자 안쪽 점은 바깥의 70% 밝기 */
     if (c.bgfill) c.darken(x + 1, y + 1, x + w - 1, y + h - 1);
     c.rect(x + 3, y, w - 6, 1, col); c.rect(x + 3, y + h - 1, w - 6, 1, col); c.rect(x, y + 3, 1, h - 6, col); c.rect(x + w - 1, y + 3, 1, h - 6, col);
@@ -265,7 +279,12 @@ static void rbox(Canvas & c, int x, int y, int w, int h, uint32_t col, const cha
     if (title && *title) { std::string tt = title; if (tw(tt) + 8 > w - 16) tt = fit(tt, w - 16 - 8);   /* t39: 상자 제목이 상자 폭을 넘으면 안전망으로 줄인다 */
         int t = tw(tt) + 8; int tx = x + ((w - t) >> 1); c.rect(tx, y - 1, t, 3, K); text(c, tx + 4, y - 8, tt, WH, K); }
 }
-static void fillbox(Canvas & c, int x, int y, int w, int h, uint32_t bg, uint32_t col, const char * title) { c.rect(x, y, w, h, bg); rbox(c, x, y, w, h, col, title); }
+static void fillbox(Canvas & c, int x, int y, int w, int h, uint32_t bg, uint32_t col, const char * title) {
+    if (flat_on(c)) {   /* K-095: 플랫 머리글을 상자 위로 — 내용과 한 줄 띄워 겹침 없음 */
+        if (title && *title) text(c, x + 8, y - 12, title, WH, NOBG);
+        return;
+    }
+    c.rect(x, y, w, h, bg); rbox(c, x, y, w, h, col, title); }
 
 /* ---- 막대: 왼쪽 라벨 · 트랙(눈금) · 마커 · 오른쪽 라벨. v = 0..1 */
 static std::string g_row_val;   /* 정리안 A안: 지금 고른 줄의 값 글자(「저장함: 이름=값」 한 줄용) - choices/barv 가 고른 줄을 그릴 때 적어 둔다 */
@@ -296,7 +315,10 @@ static int choices(Canvas & c, int x, int y, const char * const * arr, int n, in
         const std::string s_ = cut_ ? fit(arr[i], std::max(16, tw(arr[i]) * room_ / sw_)) : std::string(arr[i]);
         int w = tw(s_.c_str()) + pad_;
         { ChHit q = { cx - hp_, y - 2, w, 20, i, n, cur }; g_chit.push_back(q); }
-        if (i == cur) { c.rect(cx - hp_, y - 2, w, 20, WH); text(c, cx, y, s_.c_str(), K, WH); }
+        if (flat_on(c)) {   /* K-092 플랫: 버튼 상자 없음. 고른 값만 노랑 글자로 */
+            text(c, cx, y, s_.c_str(), i == cur ? YL : fg, NOBG);
+        }
+        else if (i == cur) { c.rect(cx - hp_, y - 2, w, 20, WH); text(c, cx, y, s_.c_str(), K, WH); }
         else text(c, cx, y, s_.c_str(), fg, K);
         cx += w + gap_;
     }
@@ -308,7 +330,10 @@ static int choicesd(Canvas & c, int x, int y, const char * const * arr, int n, i
     int cx = x;
     for (int i = 0; i < n; i++) {
         int w = tw(arr[i]) + 8; bool d = (dimmask >> i) & 1u;
-        if (i == cur) { c.rect(cx - 4, y - 2, w, 20, d ? GY : WH); text(c, cx, y, arr[i], K, d ? GY : WH); }
+        if (flat_on(c)) {   /* K-092 플랫: 버튼 상자 없음 */
+            text(c, cx, y, arr[i], i == cur ? YL : (d ? GY : fg), NOBG);
+        }
+        else if (i == cur) { c.rect(cx - 4, y - 2, w, 20, d ? GY : WH); text(c, cx, y, arr[i], K, d ? GY : WH); }
         else text(c, cx, y, arr[i], d ? GY : fg, K);
         cx += w + 8;
     }
@@ -333,6 +358,7 @@ static void fncells(Canvas & c, const char * const * it, int n) {
 
 /* ---- 맨 아랫줄(A안): 노란 글자 한 줄. t49a (#812): 마지막 입력 장치(패드/키보드)에 맞춰 기호↔키 이름을 이 한 곳에서 번역하고, 구분자를 줄이며, 폭을 넘으면 두 줄로 나눈다 */
 static bool g_khd_nobk = false;   /* v076r: 아래 화면 메뉴가 뒤로 버튼 줄을 따로 가질 때 이미지 안 화살표를 그리지 않음 */
+static bool g_panel_lower = false;   /* K-093: draw_panel_xf(아래 화면) 그리는 동안만 true — S_MPLAY는 폴더·곡·버튼 하단판을 그린다 */
 static bool g_curvis = true;                     /* v076zn: 커서(선택 칠함) 보임 — 키·패드·스틱 입력이 오면 켜고, 터치로 열거나 탭하면 끈다(안내줄 장치 표기 g_helpdev 와 별개) */
 static int g_helpdev = 0;                       /* 0 = 패드 기호, 1 = 키보드 키 이름 (마지막 입력 장치; 마우스는 바꾸지 않음) */
 static bool g_pause_full = false;                /* v076zd #4033 6b: 아래 화면 일시정지 격자가 패널 전체 높이를 쓸 때 true(터치 y 를 400 으로 눌러 환산) */
@@ -523,11 +549,17 @@ static void blit_fit(Canvas & c, const uint32_t * src, int sw, int sh, int dx, i
     blit_scaled(c, src, sw, sh, dx + (dw - fw) / 2, dy + (dh - fh) / 2, fw, fh);
 }
 /* 표본 그림(저장 캡처가 없을 때): 코드로 그린 PC-98풍 화면 한 장 */
-static void sample_picture(Canvas & c, int dx, int dy, int dw, int dh) {
+static void sample_picture(Canvas & c, int dx, int dy, int dw, int dh, bool sq = false) {
     c.rect(dx, dy, dw, dh, 0x000077);
     for (int y = 0; y < dh; y += 8) c.rect(dx, dy + y, dw, 1, 0x0000FF);
-    c.rect(dx + dw / 8, dy + dh / 5, dw * 3 / 4, dh * 3 / 5, 0x005500);
-    c.rect(dx + dw / 8 + 4, dy + dh / 5 + 4, dw * 3 / 4 - 8, dh * 3 / 5 - 8, K);
+    if (!sq) {
+        c.rect(dx + dw / 8, dy + dh / 5, dw * 3 / 4, dh * 3 / 5, 0x005500);
+        c.rect(dx + dw / 8 + 4, dy + dh / 5 + 4, dw * 3 / 4 - 8, dh * 3 / 5 - 8, K);
+    } else {
+        const int ix = dx + dw / 10, iw = dw * 4 / 5;
+        c.rect(ix, dy + dh / 5, iw, dh * 3 / 5, 0x005500);
+        c.rect(ix + 4, dy + dh / 5 + 4, iw - 8, dh * 3 / 5 - 8, K);
+    }
     text(c, dx + dw / 2 - 28, dy + dh / 2 - 8, "SAMPLE", WH, K);
 }
 

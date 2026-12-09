@@ -7,6 +7,11 @@
 #include "midi/kh_midi.h"   /* K-066: dispatcher (test-only) */
 #endif
 #endif
+#include "menu_sq.h"   /* K-103: mst 판별 캡처(밴드/직행 합성)용 */
+#include "midi/kh_smf.h"   /* K-088: player SMF parser (product + test) */
+#include "midi/kh_mplay.h"   /* K-088: player engine (product + test) */
+/* K-088: player song scan (defined below, used by the menu loop). */
+static void gh_mplay_scan(void);
 /* ---- r012: 작품을 고르기 전 UI 루프. true = 게임 시작(out_id), false = 끝내기 */
 static bool gh_shot_to(const std::string & path) {
     snprintf(gApp.shot_path, sizeof gApp.shot_path, "%s", path.c_str()); gApp.shot_w = gApp.shot_h = 0; gApp.shot_crop = 0; gApp.shot_req = 1;
@@ -16,9 +21,9 @@ static bool gh_shot_to(const std::string & path) {
 static bool gh_menushot_tick(ui::Ui & U) {   /* true = 시험 끝(메뉴를 닫는다) */
     static unsigned t0 = 0; if (!t0) t0 = SDL_GetTicks(); unsigned t = SDL_GetTicks() - t0; static int st = 0;
     std::string dir = gApp.outdir.empty() ? gApp.exedir : gApp.outdir;
-    if (st == 0 && t >= 2500) { st = 1; gh_log("T52F menu main scr=%d cur=%d game_ratio=%d fit=%d menu43=%d", (int)U.scr, U.cur, U.effective(U.cur).ratio, (int)gApp.fit, (int)gApp.menu43); gh_shot_to(dir + "\\menu_main.png"); }
+    if (st == 0 && t >= 2500) { st = 1; gh_log("T52F menu main scr=%d cur=%d game_ratio=%d fit=%d menu43=%d menu_ar=%d sq=%d", (int)U.scr, U.cur, U.effective(U.cur).ratio, (int)gApp.fit, (int)gApp.menu43, (int)U.g.menu_ar, (int)gh_menu_sq()); gh_shot_to(dir + "\\menu_main.png"); }
     else if (st == 1 && t >= 3500) { st = 2; U.mainsel = 1; U.key(ui::UK_OK); }
-    else if (st == 2 && t >= 5000) { st = 3; gh_log("T52F menu list scr=%d cur=%d game_ratio=%d fit=%d menu43=%d", (int)U.scr, U.cur, U.effective(U.cur).ratio, (int)gApp.fit, (int)gApp.menu43); gh_shot_to(dir + "\\menu_list.png"); }
+    else if (st == 2 && t >= 5000) { st = 3; gh_log("T52F menu list scr=%d cur=%d game_ratio=%d fit=%d menu43=%d menu_ar=%d sq=%d", (int)U.scr, U.cur, U.effective(U.cur).ratio, (int)gApp.fit, (int)gApp.menu43, (int)U.g.menu_ar, (int)gh_menu_sq()); gh_shot_to(dir + "\\menu_list.png"); }
     else if (st == 3 && t >= 6000) return true;
     return false;
 }
@@ -54,12 +59,42 @@ static void gh_xtest_poll(ui::Ui & U) {
           { ov::XfScope xs_(xc); U.draw(xc); } const std::string px_ = gh_xtest_base() + "/xtest_xf_" + nm_[k] + ".png"; gh_png(px_.c_str(), xb_.data(), 1240, 1080); gh_log("XTEST xf %s", px_.c_str()); }
         { static const int PS_[3][2] = { { 1240, 1080 }, { 1920, 1080 }, { 1080, 1240 } }; static std::vector<uint32_t> pb_;   /* v076w: 아래 화면 메뉴 3 크기 x (화살표 표시) + 1240x1080 설정 화살표 숨김 1장 */
           for (int s_ = 0; s_ < 3; s_++) for (int a_ = 0; a_ < 2; a_++) { if (a_ == 1 && !(s_ == 0 && k == 1)) continue;
-            ov::g_khd_nobk = true; const ov::PanelXf X_ = U.draw_panel_xf(pb_, PS_[s_][0], PS_[s_][1], a_ == 0, std::string(), std::string());
+            ov::g_khd_nobk = true; const ov::PanelXf X_ = U.draw_panel_xf(pb_, PS_[s_][0], PS_[s_][1], a_ == 0 && U.back_arrow_on(), std::string(), std::string());   /* K-097 추가3: 시험 강제 표시도 중앙 판정을 지난다 */
             char nb_[96]; snprintf(nb_, sizeof nb_, "/xtest_p%dx%d%s_%s.png", PS_[s_][0], PS_[s_][1], a_ ? "_noarrow" : "", nm_[k]);
             const std::string pq_ = gh_xtest_base() + nb_; gh_png(pq_.c_str(), pb_.data(), PS_[s_][0], PS_[s_][1]); gh_log("XTEST p %s k=%.4f n=%d ox=%d oy=%d", pq_.c_str(), X_.k, X_.n, X_.ox, X_.oy); ov::g_khd_nobk = false; } }
     }
     U.scr = sv_scr; U.back = sv_back; U.sel = sv_sel; U.conf_grp = sv_grp; U.scope = sv_scope; U.scope_lock = sv_lock; U.slotsel = sv_slotsel; U.in_game = sv_ig; U.tmini = sv_tm;
     gh_log("XTEST 끝");
+}
+/* K-104: 런처 idle 무력화 방지 — 무변화 때 쉬게. 안드 가속도계(SENSOR_DELAY_GAME,
+ * SDLSurface.java onSensorChanged→onNativeAccel→JOYAXISMOTION 약 50Hz) 같은
+ * 스트림성 이벤트가 매번 g_idle_f 를 0 으로 되돌리면 2fps idle(K-102, 아래 루프)이
+ * 발동하지 않고 메뉴가 상시 full-rate draw+publish → GL 스레드도 스킵
+ * (video_sink.h:308) 없이 돌아 첫 화면 CPU 약 26% (토르 K102a 실측).
+ * false 를 돌려주는 이벤트도 계속 처리하되 idle 계수만 건드리지 않는다(입력 깨움
+ * 100ms 유지: WaitEventTimeout 100ms + 실제 입력은 항상 true). 드래그
+ * (FINGERMOTION)는 gh_touch_feed 가 합성 키 이벤트를 큐에 넣어 깨우므로 제외해도
+ * 조작 유지. 게임 실행 중 경로·소리 재생 경로 불변(런처 메뉴 루프만). */
+/* K-106: 쉬는 중에도 별은 원래 속도로 — 무변화면 그리기 주기를 별 때문에만
+ * 20fps(50ms)로 올린다. 값은 이 상수 한 곳에만 둔다. 실기 CPU 가 20% 를 넘으면
+ * 15fps(66~67ms)로 바꿀 것. 「별 끄기」(Settings bgfx==0, src/settings/kh_settings.h:38)
+ * 상태는 지금처럼 2fps(500ms) 유지 — 새로 만들지 않는다. */
+static const unsigned KH_MENU_IDLE_BG_MS = 50u;   /* K-106: idle draw interval when bgfx>0 */
+static bool gh_menu_ev_wakes(const SDL_Event & e) {
+    switch (e.type) {
+    case SDL_MOUSEMOTION: case SDL_FINGERMOTION:
+    case SDL_JOYAXISMOTION: case SDL_JOYHATMOTION: case SDL_JOYBALLMOTION:
+    case SDL_CONTROLLERAXISMOTION:
+    case SDL_SYSWMEVENT:
+#if SDL_VERSION_ATLEAST(2, 0, 4)
+    case SDL_AUDIODEVICEADDED: case SDL_AUDIODEVICEREMOVED:
+#endif
+#ifdef SDL_SENSORUPDATE
+    case SDL_SENSORUPDATE:
+#endif
+        return false;
+    default: return true;
+    }
 }
 static bool gh_ui_main_(std::string & out_id) {
     static unsigned g_k37_menu_t0_ = 0;   /* K-037: 메뉴 루프 진입 시각 — 첫 그림에서 T37 로그 */
@@ -110,7 +145,7 @@ static bool gh_ui_main_(std::string & out_id) {
         { static unsigned wt0 = SDL_GetTicks(); static bool wshot = false; if (!wshot && gApp.kbt_click_ms && !gApp.kbt_seq.empty() && gApp.kbt_seq[0] == "WINSHOT" && SDL_GetTicks() - wt0 >= gApp.kbt_click_ms) { wshot = true; gh_winshot(false); } }   /* t852: 시험 - 메뉴 루프에서 --kbclick "초:WINSHOT" 을 직접 처리(키 시험 틱은 메뉴 루프에서 안 돈다) */
         SDL_Event e;
         static unsigned g_idle_f = 0;   /* v076zv #4799: 입력이 없는 프레임 수 — 가만히 있으면 30fps 로 내려 CPU·합성 부담을 줄인다 */
-        while (SDL_PollEvent(&e)) { g_idle_f = 0;
+        while (SDL_PollEvent(&e)) { if (gh_menu_ev_wakes(e)) g_idle_f = 0;   /* K-104: 스트림성(축·모션·센서·오디오·SYSWM) 이벤트는 idle 계수 유지(처리는 그대로) */
             if (gh_evpre(e, 0)) continue;
             if (e.type == SDL_QUIT) return false;
             if (e.type == SDL_TEXTINPUT) { U.text_in(e.text.text); continue; }
@@ -159,14 +194,26 @@ static bool gh_ui_main_(std::string & out_id) {
         gh_wm_poll();
         if (U.scr != ui::S_SCREEN) gh_apply_settings(U.effective(U.cur), false);
         gApp.cur_game = U.cur;
+        if (U.scr == ui::S_MPLAY && !U.mp_done) {   /* K-088: 입장 1회 — 목록 주사 + 장치·신스 */
+            U.mp_done = true;
+            gh_mplay_scan();
+            U.mplay_scan();
+            /* K-093c: 안드 SDL2는 오디오 장치를 한 번에 하나만 연다(gh_audio.h).
+             * 메뉴 효과음 공유 장치(gau)가 열려 있으면 플레이어 장치가 안 열린다
+             * (윈도는 동시 개방이라 재현 안 됨). 게임 믹서 진입(t742)과 같이
+             * 먼저 닫는다(다음 효과음에 lazy 재개). */
+            gau::close_all();
+            { std::string er; if (!khmp::enter(er)) gh_log("uikeys: MPLAY enter fail %s", er.c_str()); }
+        }
+        khmp::poll(SDL_GetTicks());   /* K-088: 재생 중이면 due 이벤트 먹임(정지 상태면 no-op) */
         if (U.lang_chg) gh_lang_apply_now(U);   /* K-037: 문구만 갈아끼움(DB·목록 재로딩 없음) · t52g (#133) 후속 */
         if (gApp.menushot && !gApp.headless && gApp.win && gh_menushot_tick(U)) return false;   /* t52f 시험 */
-        gh_xtest_poll(U); U.fs_now = gh_fs_now(); U.ts_ms = (int)SDL_GetTicks(); U.now_s = (long long)time(NULL); U.draw(c);
-        if (g_k37_menu_t0_) { gh_log("T37 menu first frame %ums", SDL_GetTicks() - g_k37_menu_t0_); g_k37_menu_t0_ = 0; }   /* K-037 */
+        gh_xtest_poll(U); { const bool busy0_ = (gApp.note_until && SDL_GetTicks() < gApp.note_until) || U.scr != ui::S_MAIN && U.scr != ui::S_PICK; const bool testm_ = gApp.headless || gApp.menushot; static unsigned lastpub_ = 0; const unsigned now0_ = SDL_GetTicks(); const unsigned idle_ms_ = (U.g.bgfx > 0 ? KH_MENU_IDLE_BG_MS : 500u); const bool want_ = busy0_ || testm_ || g_idle_f <= 10u || now0_ - lastpub_ >= idle_ms_; if (!want_) { SDL_Event we0_; if (SDL_WaitEventTimeout(&we0_, 100)) SDL_PushEvent(&we0_); } else { lastpub_ = now0_; U.fs_now = gh_fs_now(); U.ts_ms = (int)SDL_GetTicks(); U.now_s = (long long)time(NULL); U.draw(c);
+        if (g_k37_menu_t0_) { gh_log("T37 menu first frame %ums", SDL_GetTicks() - g_k37_menu_t0_); g_k37_menu_t0_ = 0; }
         if (gApp.note_until && SDL_GetTicks() < gApp.note_until)
             ov::osd_draw(c, gApp.note, false, 336);
-        pwr::menu_fade_apply(buf, 640, 400);   /* C10: 0.3s */
-        gh_publish(buf, 640, 400); { const bool busy_ = (gApp.note_until && SDL_GetTicks() < gApp.note_until) || U.scr != ui::S_MAIN && U.scr != ui::S_PICK; if (busy_) g_idle_f = 0; else if (g_idle_f < 1000000u) g_idle_f++; SDL_Delay(g_idle_f > 120u ? 33 : 16); }   /* v076zv #4799: 메인·작품 선택에서 2초(120프레임) 입력 없으면 33ms (비 효과 갱신은 원래 30fps) */
+        pwr::menu_fade_apply(buf, 640, 400);
+        gh_publish(buf, 640, 400); if (busy0_ || testm_) SDL_Delay(16); else if (g_idle_f <= 10u) SDL_Delay(16); else SDL_Delay(100); } if (!busy0_ && g_idle_f < 1000000u) g_idle_f++; }   /* K-102: idle menu draw+publish + 100ms event wait (input wake<=100ms). busy/test 16ms unchanged. K-106: bgfx>0이면 20fps(KH_MENU_IDLE_BG_MS), bgfx==0이면 2fps heartbeat 그대로. */
         if (g_zn_pend) { g_zn_pend = false; gh_zn_clean("첫 화면 뒤"); }   /* v076zr #4102-34: 첫 화면을 그린 직후 시작 정리 한 번(게임 중엔 다시 안 돎) */
     }
 }
@@ -279,6 +326,7 @@ static void gh_miditest_feed(const std::string & path) {
  *   gm|<smf>|<wav>              GM(fluid) backend
  *   dsp|<smf>|<wav>             dispatcher with GM selected (MT32 build only)
  *   mt32|<smf>|<romdir>|<wav>   dispatcher MT-32 (falls back to GM, MT32 build only)
+ *   cm32l|<smf>|<romdir>|<wav>  dispatcher CM-32L (K-083, missing -> GM, no silent swap)
  * Render rate is forced to 48000 on every backend before begin so runs are
  * comparable; event timing uses the same rate. */
 static void gh_k66cap(const std::string &spec) {
@@ -286,7 +334,7 @@ static void gh_k66cap(const std::string &spec) {
     if (p1 == std::string::npos) { gh_log("uikeys: K66CAP bad spec %s", spec.c_str()); return; }
     std::string be = spec.substr(0, p1), rest = spec.substr(p1 + 1), smf, rom, wav;
     size_t p2 = rest.find('|');
-    if (be == "mt32") {
+    if (be == "mt32" || be == "cm32l") {
         size_t p3 = (p2 == std::string::npos) ? std::string::npos : rest.find('|', p2 + 1);
         if (p2 == std::string::npos || p3 == std::string::npos) { gh_log("uikeys: K66CAP bad spec %s", spec.c_str()); return; }
         smf = rest.substr(0, p2); rom = rest.substr(p2 + 1, p3 - p2 - 1); wav = rest.substr(p3 + 1);
@@ -313,19 +361,20 @@ static void gh_k66cap(const std::string &spec) {
                           pcm, st);
         kh_mpu401_end();
 #ifdef KH_USE_MT32
-    } else if (be == "dsp" || be == "mt32") {
+    } else if (be == "dsp" || be == "mt32" || be == "cm32l") {
         kh_midi_vol_set(100);
         kh_midi_set_rate(rate);
         kh_mpu401_begin_arg ba;
         ba.resolved = 1; ba.sf_name = ""; ba.sf_dir = ""; ba.rate = 0;
-        int want = (be == "mt32") ? KH_SYNTH_MT32 : KH_SYNTH_GM;
+        int want = (be == "mt32") ? KH_SYNTH_MT32 : (be == "cm32l") ? KH_SYNTH_CM32L : KH_SYNTH_GM;
         kh_midi_begin_sel(want, &ba, rom.empty() ? NULL : rom.c_str());
         if (kh_midi_ready_sel() != 0) { gh_log("uikeys: K66CAP %s open fail", be.c_str()); kh_midi_end_sel(); return; }
         ok = kh_tc_render(song, rate,
                           [](const unsigned char *m, unsigned long n) { return kh_midi_data_sel(m, n); },
                           [](int16_t *o, int n) { return kh_midi_render_add_stereo(o, n); },
                           pcm, st);
-        if (be == "mt32" && kh_midi_current() != KH_SYNTH_MT32) fellback = " fallback=GM";
+        if ((be == "mt32" || be == "cm32l") && kh_midi_current() != KH_SYNTH_MT32) fellback = " fallback=GM";
+        if ((be == "mt32" || be == "cm32l") && kh_midi_current() != KH_SYNTH_MT32) fellback = " fallback=GM";
         const char *nn = kh_midi_no_rom_note();
         if (nn) kh_midi_log_count_sel();
         kh_midi_end_sel();
@@ -339,6 +388,37 @@ static void gh_k66cap(const std::string &spec) {
            st.rms, st.rmsL, st.rmsR, st.peak, wav.c_str(), wok ? "WROTE" : "WRITEFAIL");
 }
 #endif
+/* K-089: 플레이어 폴더 주사. 루트(mp_root: mp_musdir 있으면 그곳만,
+ * 아니면 settings.ini 폴더\music + exe 옆\music 중 목록이 나오는 첫 곳) + 상대(mp_rel).
+ * U.mplay_rescan()이 실제 목록을 채운다. U.mp_n에 곡 수. */
+static void gh_mplay_scan(void) {
+    ui::Ui & U = gApp.ui_;
+    if (U.mp_root.empty()) {
+        std::vector<std::string> ds;
+        if (!U.mp_musdir.empty()) ds.push_back(U.mp_musdir);
+        else {
+            ds.push_back(gh_xtest_base() + "/music");
+            ds.push_back(gApp.exedir + "\\music");
+        }
+        U.mp_root = ds[0];
+        for (size_t di = 0; di < ds.size(); di++) {
+            if (!U.env.list_dir) break;
+            std::vector<ui::FileItem> fs = U.env.list_dir(ds[di]);
+            if (!fs.empty()) { U.mp_root = ds[di]; break; }
+        }
+    }
+    U.mplay_rescan();
+    U.mp_n = khmp::song_count();
+    int bad = 0;
+    for (int i = 0; i < U.mp_n; i++) if (!khmp::g.songs[(size_t)i].ok) bad++;
+    gh_log("uikeys: MPLAYSCAN root=%s rel=%s dirs=%d songs=%d bad=%d", U.mp_root.c_str(), U.mp_rel.c_str(), khmp::dir_count(), U.mp_n, bad);
+    for (int i = 0; i < khmp::dir_count(); i++)
+        gh_log("uikeys: MPLAYSCAN dir [%s]", khmp::dir_name(i).c_str());
+    for (int i = 0; i < U.mp_n; i++)
+        gh_log("uikeys: MPLAYSCAN [%d] %s %s conv=[%s] err=[%s]", i, khmp::g.songs[(size_t)i].ok ? "ok" : "BROKEN",
+               khmp::g.songs[(size_t)i].name.c_str(), khmp::g.songs[(size_t)i].conv.c_str(),
+               khmp::g.songs[(size_t)i].ok ? "" : khmp::g.songs[(size_t)i].err.c_str());
+}
 static void gh_uitest(void) {
     const unsigned ut0_ = SDL_GetTicks();   /* K-037: 헤드리스 메뉴 진입 단계 ms */
     ui::Ui & U = gApp.ui_; static uint32_t buf[640 * 400]; ov::Canvas c = { buf, 640, 400 }; int n = 0;
@@ -406,10 +486,16 @@ static void gh_uitest(void) {
                 const bool on = tk.compare(0, 6, "crton:") == 0; std::string pv = tk.substr(tk.find(':') + 1); int clv = -1; { size_t c2 = pv.find(':'); if (c2 != std::string::npos) { clv = atoi(pv.c_str() + c2 + 1); pv.resize(c2); } } static uint32_t snap_[640 * 400]; if (!on) { U.draw(c); memcpy(snap_, buf, sizeof snap_); }
                 gh_crt_frame(buf, on, (float)atof(pv.c_str()), snap_, clv); char pp[700]; snprintf(pp, sizeof pp, "%s\\ui_%02d_%s_%s.png", gApp.uitest_dir.c_str(), ++n, on ? "crton" : "crtoff", pv.c_str()); gh_png(pp, buf, 640, 400); continue; }
             if (tk.compare(0, 5, "text:") == 0) { U.text_in(tk.substr(5)); continue; }
-            if (tk.compare(0, 4, "dev:") == 0) { ov::g_helpdev = (tk.substr(4) == "kbd") ? 1 : 0; continue; }   /* t49a 시험 전용: 조작 설명 표기 장치 지정 (pad / kbd) */
+            if (tk.compare(0, 4, "dev:") == 0) { ov::g_helpdev = (tk.substr(4) == "touch") ? 2 : ((tk.substr(4) == "kbd") ? 1 : 0); gh_log("uikeys: DEV %s helpdev=%d", tk.substr(4).c_str(), ov::g_helpdev); continue; }   /* t49a 시험 전용: 조작 설명 표기 장치 지정 (pad / kbd) · K-097 추가3: touch=2(손가락 입력 상태와 동일) */
             if (tk.compare(0, 11, "stagelabel:") == 0) { std::string sl = tk.substr(11); for (auto & ch3 : sl) if (ch3 == '_') ch3 = ' '; U.stage_next_label = sl; continue; }   /* t49a 시험 전용: 일시정지 메뉴의 「다음 단계」 줄 켜기 (_ = 공백) */
             if (tk.compare(0, 3, "hk:") == 0) { U.hk_script(tk.substr(3)); continue; }   /* t48b 시험 전용: 한글 키보드 키 누르기 열 */
             if (tk.compare(0, 4, "tap:") == 0) { int vx = 0, vy = 0; sscanf(tk.c_str() + 4, "%d,%d", &vx, &vy); bool hit = U.pointer(vx, vy); gh_log("uikeys: tap %d,%d hit=%d", vx, vy, hit ? 1 : 0); continue; }
+            if (tk == "hitdump") { for (size_t hi = 0; hi < U.hits.size(); hi++) { const ui::Ui::Hit & h = U.hits[hi]; gh_log("uikeys: HIT x=%d y=%d w=%d h=%d i=%d sel=%d", h.x, h.y, h.w, h.h, h.i, h.sel); } for (size_t ci = 0; ci < ov::g_chit.size(); ci++) { const ov::ChHit & ch = ov::g_chit[ci]; gh_log("uikeys: CHIT x=%d y=%d w=%d h=%d idx=%d cur=%d", ch.x, ch.y, ch.w, ch.h, ch.idx, ch.cur); } gh_log("uikeys: HITDUMP n=%d c=%d scr=%d sel=%d", (int)U.hits.size(), (int)ov::g_chit.size(), (int)U.scr, U.sel); continue; }
+            if (tk.compare(0, 6, "mflat:") == 0) { int v = atoi(tk.c_str() + 6); if (v < 0) v = 0; if (v > 2) v = 2; U.g.menuflat = v; U.dirty = true; gh_log("uikeys: MFLAT %d", v); continue; }   /* K-092c 시험 전용: 모양 직접 지정 */
+            if (tk.compare(0, 4, "mar:") == 0) { int v = atoi(tk.c_str() + 4) ? 1 : 0; U.g.menu_ar = v; U.dirty = true; gh_log("uikeys: K103 MAR %d (0=1610 direct 1=43 band)", v); continue; }   /* K-103 판별 캡처 토큰: 메뉴 화면비 직접 지정 */
+            if (tk.compare(0, 6, "toast:") == 0) { std::string tn_ = tk.substr(6); for (size_t qq_ = 0; qq_ < tn_.size(); qq_++) if (tn_[qq_] == '_') tn_[qq_] = ' '; U.save_note = tn_; U.save_note_until = U.ts_ms + 250000; U.save_note_pend = 0; gh_log("uikeys: TOAST on"); continue; }   /* K-092c 시험 전용: 저장 알림 강제 표시 */
+            if (tk == "elldump") { gh_log("uikeys: CENTER_ELLIPSIS n=%d", ov::g_center_ellipsis); continue; }   /* K-092c: 가운데 잘림(…) 카운터 */
+            if (tk == "ellreset") { ov::g_center_ellipsis = 0; continue; }   /* K-092b: 가운데 hit 시험용 (그리기와 같은 좌표인지 로그로 확인) */
             if (tk == "hkdump") { gh_log("uikeys: HKDUMP buf='%s' cur='%s' han=%d shift=%d sel=%d,%d osk_hg=%d scr=%d", U.osk_buf.c_str(), hg::cur_text(U.hc.cur).c_str(), U.hc.han ? 1 : 0, U.osk_shift ? 1 : 0, U.osk_r, U.osk_c, U.osk_hg ? 1 : 0, (int)U.scr); continue; }
             if (tk.compare(0, 8, "newname:") == 0) { std::string gid = tk.substr(8); for (size_t i = 0; i < U.games.size(); i++) if (U.games[i].id == gid) { ent::Kv kv; for (auto & ee : U.games[i].ents) if (!ee.pseudo && ee.vgi < 0) { kv = ee.kv; break; } U.cur = (int)i; U.entg = (int)i; U.begin_new_from_kv((int)i, kv, "새 방법"); break; } continue; }   /* t48b 시험 전용: 새 실행 방법 편집 화면으로 */
             if (tk.compare(0, 8, "entdump:") == 0) { std::string gid = tk.substr(8); for (size_t i = 0; i < U.games.size(); i++) if (U.games[i].id == gid) { for (auto & ee : U.games[i].ents) { std::string hx; for (unsigned char ch2 : ee.name) { char b2[4]; snprintf(b2, sizeof b2, "%02X", ch2); hx += b2; } gh_log("uikeys: ENTS %s name='%s' pseudo=%d hex=%s", gid.c_str(), ee.name.c_str(), ee.pseudo ? 1 : 0, hx.c_str()); } } continue; }
@@ -421,7 +507,7 @@ static void gh_uitest(void) {
             if (tk == "reload") { gh_reload_games(); gh_log("uikeys: 목록 다시 만듦 (entry_req='%s')", prof::g_entry_req.c_str()); continue; }
             if (tk == "blkdump") { if (U.pick >= 0 && U.pick < (int)U.vis.size()) { int gi = U.vis[U.pick]; gh_log("uikeys: BLKDUMP row=%s row_old_games_gi_block='%s' row_by_id_block='%s' cur=%s cur_by_id_block='%s' cur_games_cur_block='%s' sel_entry='%s' scr=%d", U.games[gi].id.c_str(), U.games[gi].block.c_str(), U.blk_row(gi).c_str(), U.game() ? U.game()->id.c_str() : "", U.blk_cur().c_str(), U.game() ? U.game()->block.c_str() : "", U.sel_entry.c_str(), (int)U.scr); } continue; }
 if (tk == "blocks") { for (auto & gg : U.games) gh_log("uikeys: BLOCKS %s block='%s'", gg.id.c_str(), gg.block.c_str()); continue; }
-            if (tk.compare(0, 5, "main:") == 0) { const std::string mn = tk.substr(5); U.in_game = false; U.scr = ui::S_MAIN; U.mainsel = mn == "start" ? 0 : mn == "pick" ? 1 : mn == "set" ? 2 : mn == "quit" ? 3 : 0; continue; }   /* 5b-3: main row by name */
+            if (tk.compare(0, 5, "main:") == 0) { const std::string mn = tk.substr(5); U.in_game = false; U.scr = ui::S_MAIN; U.mainsel = mn == "start" ? 0 : mn == "pick" ? 1 : mn == "tool" ? 2 : mn == "set" ? 3 : mn == "quit" ? 4 : 0; continue; }   /* 5b-3: main row by name (K-098: tool=2) */
             if (tk == "extraopen") { U.go(ui::S_EXTRA, 0); continue; }
             if (tk == "extrastate") { std::string rs2; for (int id2 : U.extra_ids()) rs2 += std::to_string(id2) + " "; const int fb = U.base_of(U.cur); const int fav2 = (fb >= 0 && fb < (int)U.games.size()) ? (U.games[fb].fav ? 1 : 0) : -1;
                 gh_log("uikeys: EXTRASTATE scr=%d sub=%d sel=%d n=%d fav=%d ids[%s]", (int)U.scr, U.extra_sub, U.sel, U.nitems(), fav2, rs2.c_str()); continue; }
@@ -448,7 +534,8 @@ if (tk == "blocks") { for (auto & gg : U.games) gh_log("uikeys: BLOCKS %s block=
                 gh_log("uikeys: PREDUMP %s scr=%d scope=%d np=%d pre_i=%d pos=%d ovm=%x eff[%d,%d,%d,%d,%d,%d,%d] presets=%s", tk.c_str() + 8, (int)U.scr, U.scope, (int)U.presets.size(), U.pre_i, U.pre_pos(), (pci >= 0 && pci < (int)ui::Ui::MAXG) ? U.ovm[pci] : 0u, pe.ratio, pe.shader, pe.curve, pe.bleed, pe.glow, pe.scan, pe.mask, pl.c_str()); continue; }
             if (tk == "save") { std::string sp = gApp.uitest_dir + "\\settings_uikeys.ini"; ui::settings_save(U, sp); gh_log("uikeys: 설정 저장 %s (bleed=%d)", sp.c_str(), U.g.bleed); continue; }   /* t42: 저장 시험 */
             if (tk == "ingame") { U.in_game = true; U.scr = ui::S_GAME; U.sel = 0; continue; }   /* t39ui4: 게임 중 메뉴로 진입 */
-            if (tk.compare(0, 4, "tab:") == 0) { std::string t = tk.substr(4); int want = t == "fav" ? 1 : t == "rec" ? 2 : (t == "pat" || t == "ko") ? 3 : t == "tool" ? 4 : 0; for (int gg = 0; gg < 5 && (int)U.tab != want; gg++) U.key(ui::UK_R); continue; }   /* t39ui4: 탭 맞추기 */   /* K-049: tool */
+            if (tk.compare(0, 4, "mst:") == 0) { std::string nm = tk.substr(4); static uint32_t dm_[640 * 400]; { ov::Canvas dc = { dm_, 640, 400 }; ov::sample_picture(dc, 0, 0, 640, 400); } static uint32_t mo_[640 * 400]; if (U.g.menu_ar == 1) msq::compose(U, mo_, dm_, false); else msq::compose_1610(U, mo_, dm_, false); char pp[700]; snprintf(pp, sizeof pp, "%s\\ui_%02d_%s.png", gApp.uitest_dir.c_str(), ++n, nm.c_str()); gh_png(pp, mo_, 640, 400); gh_log("uikeys: MST %s mar=%d (band/direct composed 640x400)", nm.c_str(), U.g.menu_ar); continue; }   /* K-103: 게임 중 메뉴 합성 판별 캡처(뒤 그림=표본, 앞=지금 화면). 4:3판=가운데 띠, 16:10판=직행 */
+            if (tk.compare(0, 4, "tab:") == 0) { std::string t = tk.substr(4); int want = t == "fav" ? 1 : t == "rec" ? 2 : (t == "pat" || t == "ko") ? 3 : t == "tool" ? 4 : 0; if (want == 4) { U.tab = 4; U.rebuild_vis(U.cur); continue; } for (int gg = 0; gg < 5 && (int)U.tab != want; gg++) U.key(ui::UK_R); continue; }   /* t39ui4: 탭 맞추기 (K-098: tool은 직접 지정, 4탭 순환) */   /* K-049: tool */
             if (tk.compare(0, 3, "go:") == 0) { for (size_t i = 0; i < U.games.size(); i++) if (U.games[i].id == tk.substr(3)) { int b = U.base_of((int)i); if (!U.row_in_tab(b)) U.tab = ui::Ui::TAB_ALL; U.rebuild_vis((int)i); } continue; }
             if (tk.compare(0, 4, "sel:") == 0) { U.sel = atoi(tk.c_str() + 4); continue; }   /* t44c: 시험 전용 - 선택 행 직접 지정 */
             if (tk == "entlang") { U.sel = (int)std::max<size_t>(U.vents(U.entg).size(), 1) + 1; continue; }   /* t44c: S_ENT 의 「언어」 행 */
@@ -517,7 +604,7 @@ if (tk == "blocks") { for (auto & gg : U.games) gh_log("uikeys: BLOCKS %s block=
                 const int ci = U.cur; const bool ok = ci >= 0 && ci < (int)U.games.size();
                 const ui::Settings ef = ok ? U.effective(ci) : U.g;
                 std::string ov = "-"; if (ok) { auto it = U.games[ci].ov.find("midi_synth"); if (it != U.games[ci].ov.end()) ov = it->second; }
-                gh_log("uikeys: SYNTHDUMP %s id=%s eff=%d(%s) ov[midi_synth]=%s ovm52=%d has_rom=%d", tk.c_str() + 10, ok ? U.games[ci].id.c_str() : "-", ef.midi_synth, ef.midi_synth ? "MT-32" : "GM", ov.c_str(), (ok && (U.ovm[ci] & (1ull << 52))) ? 1 : 0, ui::midi_has_rom("midi_roms") ? 1 : 0); continue; }
+                gh_log("uikeys: SYNTHDUMP %s id=%s eff=%d(%s) ov[midi_synth]=%s ovm52=%d has_rom=%d", tk.c_str() + 10, ok ? U.games[ci].id.c_str() : "-", ef.midi_synth, ef.midi_synth == 2 ? "CM-32L" : ef.midi_synth == 1 ? "MT-32" : "GM", ov.c_str(), (ok && (U.ovm[ci] & (1ull << 52))) ? 1 : 0, ui::midi_has_rom("midi_roms") ? 1 : 0); continue; }
             if (tk == "extscr") { U.scr = ui::S_EXT; U.sel = 0; U.ext_wait = false; continue; }   /* test only: extra-buttons tab */
             if (tk.compare(0, 6, "xbadd:") == 0) { int fs = -1; for (int xi = 0; xi < 8 && fs < 0; xi++) if (U.xb_get(xi).empty()) fs = xi; if (fs >= 0) U.gpad[std::string("btn_xreg") + std::to_string(fs)] = tk.substr(6); if (U.env.pad_cap) { int z = 0; bool zb = false; U.env.pad_cap(3, z, zb); } continue; }   /* test only: register an extra button */
             if (tk.compare(0, 9, "miditest:") == 0) {   /* K-049: SMF control feed (test only) */
@@ -533,6 +620,393 @@ if (tk == "blocks") { for (auto & gg : U.games) gh_log("uikeys: BLOCKS %s block=
 #else
                 gh_log("uikeys: K66CAP skipped (fluid off)");
 #endif
+                continue; }
+            if (tk == "smftest") {   /* K-088: SMF 파서 단위 시험(메모리 내장곡) */
+                std::string r = kh_smf_selftest();
+                size_t p = 0;
+                while (p <= r.size()) {
+                    size_t e = r.find('\n', p);
+                    if (e == std::string::npos) e = r.size();
+                    if (e > p) gh_log("uikeys: SMFTEST %s", r.substr(p, e - p).c_str());
+                    p = e + 1;
+                }
+                continue; }
+            if (tk.compare(0, 8, "mplaymk:") == 0) {   /* K-088: 시험곡 3개 + 깨진 파일 1개를 폴더에 씀 */
+                std::string dd = tk.substr(8);
+                plat::mkdir(dd.c_str());
+                static const char *fn[4] = { "t_fmt0.mid", "t_fmt1.mid", "t_run.mid", "t_broken.mid" };
+                int wok = 0;
+                for (int fi = 0; fi < 4; fi++) {
+                    std::string fp = dd + "/" + fn[fi];
+                    FILE *f = fopen(fp.c_str(), "wb");
+                    if (!f) { gh_log("uikeys: MPLAYMK open fail %s", fp.c_str()); continue; }
+                    if (fi < 3) {
+                        std::vector<unsigned char> d;
+                        kh_smf_testfile(fi, d);
+                        wok += (fwrite(&d[0], 1, d.size(), f) == d.size()) ? 1 : 0;
+                    } else {
+                        static const unsigned char b[] = { 'M','T','h','d', 0,0,0,6, 0,0, 0,1, 0,96, 'M','T','r','k', 0 };
+                        wok += (fwrite(b, 1, sizeof b, f) == sizeof b) ? 1 : 0;
+                    }
+                    fclose(f);
+                }
+                gh_log("uikeys: MPLAYMK dir=%s wrote=%d/4", dd.c_str(), wok);
+                continue; }
+            if (tk.compare(0, 9, "mplaymus:") == 0) {   /* K-088: 시험용 music 폴더 지정 */
+                U.mp_musdir = tk.substr(9); U.mp_done = false;
+                U.mp_root.clear(); U.mp_rel.clear(); U.mp_stop = 0; U.mp_ftop = 0;   /* K-089: 루트 다시 고름 */
+                gh_log("uikeys: MPLAYMUS dir=%s", U.mp_musdir.c_str());
+                continue; }
+            if (tk == "mplayscan") {   /* K-088: 곡 목록 주사(기본 music 폴더 또는 mplaymus) */
+                gh_mplay_scan(); U.mplay_scan();
+                continue; }
+            if (tk == "mplayenter") {   /* K-088: 플레이어 화면 진입(도구 탭과 같은 경로) */
+                U.mp_top = 0; U.sel = 0;
+                U.go(ui::S_MPLAY, 0);
+                U.mp_done = true;
+                gh_mplay_scan(); U.mplay_scan();
+                gau::close_all();   /* K-093c: 제품 진입과 같은 순서(단일 장치) */
+                { std::string er; if (!khmp::enter(er)) gh_log("uikeys: MPLAYENTER enter fail %s", er.c_str()); }
+                gh_log("uikeys: MPLAYENTER scr=%d songs=%d", (int)U.scr, khmp::song_count());
+                continue; }
+            if (tk.compare(0, 10, "mplaywait:") == 0) {   /* K-088: ms — poll 구동(재생 진행) */
+                long ms = atol(tk.c_str() + 10);
+                if (ms < 0) ms = 0; if (ms > 30000) ms = 30000;
+                for (long t = 0; t < ms; t += 20) { SDL_Delay(20); khmp::poll(SDL_GetTicks()); }
+                gh_log("uikeys: MPLAYWAIT ms=%ld pos=%.2f fed=%lu noteon=%lu play=%d",
+                       ms, khmp::g.pos, (unsigned long)khmp::g.fed,
+                       (unsigned long)khmp::g.noteon, khmp::g.playing ? 1 : 0);
+                continue; }
+            if (tk == "mplaywave") {   /* K-089: 파형 탭 값(재생 중 0 아님·정지 0) + noteon · K-094: +스펙트럼 최대(재생 중≠0·끝=0) */
+                float spmx = 0.0f; for (int qi = 0; qi < 64; qi++) if (khmp::g.spec_mag[qi] > spmx) spmx = khmp::g.spec_mag[qi];
+                gh_log("uikeys: MPLAYWAVE peak=%d specmax=%.4f noteon=%lu pos=%.2f play=%d",
+                       khmp::wav_peak(), spmx, (unsigned long)khmp::g.noteon, khmp::g.pos, khmp::g.playing ? 1 : 0);
+                continue; }
+            if (tk.compare(0, 11, "mplaypause:") == 0) {   /* K-093: 메뉴 열림/닫힘과 같은 MIDI pause (K-077 kh_midi_pause 직접, 게임 부팅 없이 헤드리스 검증) */
+                int v = atoi(tk.c_str() + 11) != 0 ? 1 : 0;
+                kh_midi_pause(v != 0);
+                gh_log("uikeys: MPLAYPAUSE %d paused=%d", v, kh_midi_paused() ? 1 : 0);
+                continue; }
+            if (tk.compare(0, 8, "mplayxf:") == 0) {   /* K-089: 지금 화면 1920x1080 캡처 */
+                std::string nm = tk.substr(8);
+                static std::vector<uint32_t> xb_; xb_.assign((size_t)1920 * 1080, 0u);
+                ov::Canvas xc = { xb_.data(), 640, 400 }; xc.pw = 1920; xc.ph = 1080; xc.k = 2.7f; xc.n = 3; xc.ox = (1920 - (int)(640 * 2.7f)) / 2; xc.oy = 0;
+                { ov::XfScope xs_(xc); U.draw(xc); }
+                std::string px_ = gApp.uitest_dir + "\\" + nm + ".png";
+                gh_png(px_.c_str(), xb_.data(), 1920, 1080);
+                gh_log("uikeys: MPLAYXF %s", px_.c_str());
+                continue; }
+            if (tk.compare(0, 11, "mplaypanel:") == 0) {   /* K-089: 아래 화면 패널 크기 캡처 WxH:name */
+                std::string sp = tk.substr(11), nm = "panel";
+                int pw = 1240, ph = 1080;
+                size_t cc = sp.find(':');
+                { size_t xx = sp.find('x'); if (xx != std::string::npos) { pw = atoi(sp.c_str()); ph = atoi(sp.c_str() + xx + 1); } }
+                if (cc != std::string::npos) nm = sp.substr(cc + 1);
+                if (pw < 320) pw = 320; if (ph < 200) ph = 200; if (pw > 1920) pw = 1920; if (ph > 1920) ph = 1920;
+                static std::vector<uint32_t> pb_;
+                ov::g_khd_nobk = true;
+                const ov::PanelXf X_ = U.draw_panel_xf(pb_, pw, ph, false, std::string(), std::string());
+                ov::g_khd_nobk = false;
+                char nb_[128]; snprintf(nb_, sizeof nb_, "\\%s.png", nm.c_str());
+                std::string pq_ = gApp.uitest_dir + nb_;
+                gh_png(pq_.c_str(), pb_.data(), pw, ph);
+                gh_log("uikeys: MPLAYPANEL %s k=%.4f n=%d ox=%d oy=%d", pq_.c_str(), X_.k, X_.n, X_.ox, X_.oy);
+                continue; }
+            if (tk.compare(0, 11, "panelarrow:") == 0) {   /* K-097 추가3: 아래 화면 실경로(중앙 판정 back_arrow_on)로 캡처 WxH:name */
+                std::string sp = tk.substr(11), nm = "panelarrow";
+                int pw = 1240, ph = 1080;
+                size_t cc = sp.find(':');
+                { size_t xx = sp.find('x'); if (xx != std::string::npos) { pw = atoi(sp.c_str()); ph = atoi(sp.c_str() + xx + 1); } }
+                if (cc != std::string::npos) nm = sp.substr(cc + 1);
+                if (pw < 320) pw = 320; if (ph < 200) ph = 200; if (pw > 1920) pw = 1920; if (ph > 1920) ph = 1920;
+                static std::vector<uint32_t> pb2_;
+                const ov::PanelXf X_ = U.draw_panel_xf(pb2_, pw, ph, U.back_arrow_on(), std::string(), std::string());
+                char nb2_[128]; snprintf(nb2_, sizeof nb2_, "\\%s.png", nm.c_str());
+                std::string pq2_ = gApp.uitest_dir + nb2_;
+                gh_png(pq2_.c_str(), pb2_.data(), pw, ph);
+                gh_log("uikeys: PANELARROW %s arrow=%d k=%.4f", pq2_.c_str(), U.back_arrow_on() ? 1 : 0, X_.k);
+                continue; }
+            if (tk.compare(0, 12, "mplaytaptest") == 0) {   /* K-093: 하단판 hit 전수 시험[:저장명] */
+                std::string nm = tk.size() > 12 && tk[12] == ':' ? tk.substr(13) : std::string();
+                int fails = 0;
+                auto chk = [&](bool ok, const char * fmt, ...) {
+                    char b[256]; va_list ap; va_start(ap, fmt); vsnprintf(b, sizeof b, fmt, ap); va_end(ap);
+                    gh_log("uikeys: MPLAYTAP %s %s", ok ? "ok" : "FAIL", b);
+                    if (!ok) fails++;
+                };
+                if (U.scr != ui::S_MPLAY) { chk(false, "scr=%d not MPLAY", (int)U.scr); continue; }
+                static std::vector<uint32_t> lb_;
+                ov::g_khd_nobk = true;
+                U.draw_panel_xf(lb_, 640, 400, false, std::string(), std::string());
+                ov::g_khd_nobk = false;
+                if (!nm.empty()) { std::string pq_ = gApp.uitest_dir + "\\" + nm + ".png"; gh_png(pq_.c_str(), lb_.data(), 640, 400); }
+                int ns = khmp::song_count();
+                chk(ns > 0, "songs=%d", ns);
+                /* 버튼 hit 존재 + 그린 좌표 일치(검사식 독립 상수) */
+                int found[6] = { 0, 0, 0, 0, 0, 0 };
+                for (size_t hi = 0; hi < U.hits.size(); hi++) {
+                    const ui::Ui::Hit & h = U.hits[hi];
+                    if (h.i < 1000 || h.i >= 1006) continue;
+                    int bi = h.i - 1000; found[bi]++;
+                    int ex = 8 + bi * (97 + 8), ey = 292, ew = 97, eh = 52;
+                    chk(h.x == ex && h.y == ey && h.w == ew && h.h == eh,
+                        "btn%d hit x=%d y=%d w=%d h=%d (draw %d %d %d %d)", bi, h.x, h.y, h.w, h.h, ex, ey, ew, eh);
+                }
+                for (int i = 0; i < 6; i++) chk(found[i] == 1, "btn%d hits=%d", i, found[i]);
+                /* 중심+4모서리 안쪽은 그 버튼, 바깥 인접 4점은 그 버튼 아님 */
+                for (int i = 0; i < 6; i++) {
+                    int ex = 8 + i * (97 + 8), ey = 292, ew = 97, eh = 52;
+                    int pts[5][2] = { { ex + ew / 2, ey + eh / 2 }, { ex + 1, ey + 1 }, { ex + ew - 2, ey + 1 }, { ex + 1, ey + eh - 2 }, { ex + ew - 2, ey + eh - 2 } };
+                    for (int q = 0; q < 5; q++) chk(U.mplay_hit_at(pts[q][0], pts[q][1]) == i, "btn%d in(%d,%d)->%d", i, pts[q][0], pts[q][1], U.mplay_hit_at(pts[q][0], pts[q][1]));
+                    int outs[4][2] = { { ex - 1, ey + eh / 2 }, { ex + ew, ey + eh / 2 }, { ex + ew / 2, ey - 1 }, { ex + ew / 2, ey + eh } };
+                    for (int q = 0; q < 4; q++) {
+                        int ox = outs[q][0], oy = outs[q][1];
+                        if (ox < 0 || ox >= 640 || oy < 0 || oy >= 400) continue;
+                        chk(U.mplay_hit_at(ox, oy) != i, "btn%d out(%d,%d)->%d", i, ox, oy, U.mplay_hit_at(ox, oy));
+                    }
+                }
+                /* 동작: b0 토글·b1/b2 곡 이동·b3 반복·b4 음원 (b5는 지오메트리만, 실행은 맨 끝) */
+                if (ns > 0) {
+                    bool p0 = khmp::g.playing;
+                    U.mplay_tap(8 + 0 * 105 + 48, 292 + 26);
+                    chk(khmp::g.playing != p0, "b0 play %d->%d", (int)p0, (int)khmp::g.playing);
+                    U.mplay_tap(8 + 0 * 105 + 48, 292 + 26);
+                    chk(khmp::g.playing == p0, "b0 retap play=%d want=%d", (int)khmp::g.playing, (int)p0);
+                    int c0 = khmp::song_cur();
+                    U.mplay_tap(8 + 2 * 105 + 48, 292 + 26);
+                    int c2 = khmp::song_cur();
+                    chk(c2 == (c0 + 1) % (ns > 0 ? ns : 1), "b2 cur %d->%d", c0, c2);
+                    U.mplay_tap(8 + 1 * 105 + 48, 292 + 26);
+                    int c1 = khmp::song_cur();
+                    chk(c1 == c0, "b1 cur %d->%d (back)", c2, c1);
+                    int r0 = khmp::g.repeat;
+                    U.mplay_tap(8 + 3 * 105 + 48, 292 + 26);
+                    chk(khmp::g.repeat == (r0 + 1) % 3, "b3 rep %d->%d", r0, khmp::g.repeat);
+                    int s0 = khmp::g.synth;
+                    U.mplay_tap(8 + 4 * 105 + 48, 292 + 26);
+                    chk(khmp::g.synth == (s0 + 1) % 3, "b4 synth %d->%d", s0, khmp::g.synth);
+                }
+                /* b5 뒤로: 실행하면 S_PICK으로 나갔다가 재진입 */
+                U.mplay_tap(8 + 5 * 105 + 48, 292 + 26);
+                chk(U.scr == ui::S_PICK, "b5 back scr=%d", (int)U.scr);
+                U.mp_top = 0; U.sel = 0;
+                U.go(ui::S_MPLAY, 0);
+                U.mp_done = true;
+                gh_mplay_scan(); U.mplay_scan();
+                gau::close_all();   /* K-093c: 제품 진입과 같은 순서(단일 장치) */
+                { std::string er; if (!khmp::enter(er)) gh_log("uikeys: MPLAYTAP reenter fail %s", er.c_str()); }
+                chk(U.scr == ui::S_MPLAY, "reenter scr=%d songs=%d", (int)U.scr, khmp::song_count());
+                gh_log("uikeys: MPLAYTAP done fails=%d", fails);
+                continue; }
+            if (tk.compare(0, 9, "mplaycap:") == 0) {   /* K-088: be|smf|wav[|romdir] — 새 파서+엔진 오프라인 렌더 */
+#ifdef KH_USE_FLUIDSYNTH
+                std::string sp = tk.substr(9), be = "gm", smf, wav, rom;
+                size_t p1 = sp.find('|');
+                if (p1 != std::string::npos) {
+                    be = sp.substr(0, p1);
+                    size_t p2 = sp.find('|', p1 + 1);
+                    if (p2 != std::string::npos) {
+                        smf = sp.substr(p1 + 1, p2 - p1 - 1);
+                        size_t p3 = sp.find('|', p2 + 1);
+                        if (p3 != std::string::npos) { wav = sp.substr(p2 + 1, p3 - p2 - 1); rom = sp.substr(p3 + 1); }
+                        else wav = sp.substr(p2 + 1);
+                    }
+                }
+                if (wav.find('\\') == std::string::npos && wav.find('/') == std::string::npos)
+                    wav = gApp.uitest_dir + "\\" + wav;
+                int bi = (be == "mt32") ? 1 : (be == "cm32l") ? 2 : 0;
+                khmp::offstat st; std::string er;
+                bool ok = khmp::render_offline(bi, smf.c_str(), wav.c_str(), rom.empty() ? NULL : rom.c_str(), st, er);
+                gh_log("uikeys: MPLAYCAP be=%s %s fed=%ld noteon=%ld frames=%ld rms=%.1f peak=%d wav=%s %s",
+                       be.c_str(), ok ? "ok" : "FAIL", st.fed, st.noteon, st.frames,
+                       st.rms, st.peak, wav.c_str(), ok ? "WROTE" : er.c_str());
+#else
+                gh_log("uikeys: MPLAYCAP skipped (fluid off)");
+#endif
+                continue; }
+            if (tk.compare(0, 10, "mplaylive:") == 0) {   /* K-088: smf|ms — 실시간 콜백 경로(장치+dummpy) */
+                std::string sp = tk.substr(10), smf;
+                long ms = 3000;
+                size_t p1 = sp.find('|');
+                if (p1 != std::string::npos) { smf = sp.substr(0, p1); ms = atol(sp.c_str() + p1 + 1); }
+                else smf = sp;
+                if (ms < 500) ms = 500; if (ms > 30000) ms = 30000;
+                std::vector<std::string> pa, na;
+                pa.push_back(smf);
+                { size_t s = smf.find_last_of("\\/"); na.push_back(s == std::string::npos ? smf : smf.substr(s + 1)); }
+                khmp::set_list(pa, na);
+                gau::close_all();   /* K-093c: 제품 진입과 같은 순서(단일 장치) */
+                std::string er;
+                bool ok = khmp::enter(er);
+                unsigned f0 = (unsigned)SDL_AtomicGet(&khmp::g.cb_frames);
+                unsigned long n0 = 0, b0 = 0;
+#ifdef KH_USE_FLUIDSYNTH
+                kh_midi_count_sel(&b0, &n0);
+#endif
+                if (ok && khmp::song_count() > 0) khmp::play_at(0);
+                for (long t = 0; t < ms; t += 50) { SDL_Delay(50); khmp::poll(SDL_GetTicks()); }
+                unsigned f1 = (unsigned)SDL_AtomicGet(&khmp::g.cb_frames);
+                unsigned long n1 = 0, b1 = 0;
+#ifdef KH_USE_FLUIDSYNTH
+                kh_midi_count_sel(&b1, &n1);
+#endif
+                gh_log("uikeys: MPLAYLIVE %s enter=%d play=%d cbframes=%u(+%u) beaconnoteon=%lu(+%lu) engfed=%lu engnoteon=%lu",
+                       smf.c_str(), ok ? 1 : 0, khmp::g.playing ? 1 : 0, f1, f1 - f0,
+                       b1, b1 - n0, (unsigned long)khmp::g.fed, (unsigned long)khmp::g.noteon);
+                khmp::exit();
+                continue; }
+            if (tk.compare(0, 11, "mplaycbwav:") == 0) {   /* K-093c: be|smf|ms|wav[|romdir] — 실시간 콜백(장치) 출력을 wav로 떠서 RMS. offline(mplaycap)이 놓친 무음을 잡는다. */
+#ifdef KH_USE_FLUIDSYNTH
+                std::string sp = tk.substr(11), be = "gm", smf, wav, rom;
+                long ms = 3000;
+                size_t p1 = sp.find('|');
+                size_t p2 = p1 == std::string::npos ? std::string::npos : sp.find('|', p1 + 1);
+                size_t p3 = p2 == std::string::npos ? std::string::npos : sp.find('|', p2 + 1);
+                size_t p4 = p3 == std::string::npos ? std::string::npos : sp.find('|', p3 + 1);
+                if (p1 == std::string::npos || p2 == std::string::npos || p3 == std::string::npos) {
+                    gh_log("uikeys: MPLAYCBWAV bad spec %s", sp.c_str());
+                    continue;
+                }
+                be = sp.substr(0, p1);
+                smf = sp.substr(p1 + 1, p2 - p1 - 1);
+                ms = atol(sp.substr(p2 + 1, p3 - p2 - 1).c_str());
+                wav = sp.substr(p3 + 1, p4 == std::string::npos ? std::string::npos : p4 - p3 - 1);
+                if (p4 != std::string::npos) rom = sp.substr(p4 + 1);
+                if (ms < 500) ms = 500; if (ms > 30000) ms = 30000;
+                if (wav.find('\\') == std::string::npos && wav.find('/') == std::string::npos)
+                    wav = gApp.uitest_dir + "\\" + wav;
+                /* MT-32 계열은 기본 midi_roms 탐색(실행 폴더 옆 midi_roms 정션 — 읽기만). */
+                int bi = (be == "mt32") ? 1 : (be == "cm32l") ? 2 : 0;
+                {
+                    std::vector<std::string> pa, na;
+                    pa.push_back(smf);
+                    size_t s = smf.find_last_of("\\/");
+                    na.push_back(s == std::string::npos ? smf : smf.substr(s + 1));
+                    khmp::set_list(pa, na);
+                }
+                khmp::g.synth = bi; khmp::g.begun = false;
+                khmp::set_romdir(rom.empty() ? NULL : rom.c_str());
+                gau::close_all();   /* K-093c: 제품 진입과 같은 순서(단일 장치) */
+                std::string er;
+                bool ok = khmp::enter(er);
+                unsigned f0 = (unsigned)SDL_AtomicGet(&khmp::g.cb_frames);
+                if (ok && khmp::song_count() > 0) { khmp::play_at(0); khmp::cap_start(); }
+                for (long t = 0; t < ms; t += 50) { SDL_Delay(50); khmp::poll(SDL_GetTicks()); }
+                khmp::cap_stop();
+                khmp::set_romdir(NULL);   /* K-093c: 덮개 해제(다음 시험 오염 방지) */
+                unsigned f1 = (unsigned)SDL_AtomicGet(&khmp::g.cb_frames);
+                double rms = 0.0; int peak = 0;
+                bool wok = khmp::cap_wav_write(wav.c_str(), rms, peak);
+                gh_log("uikeys: MPLAYCBWAV be=%s %s enter=%d play=%d cbframes=%u(+%u) fed=%lu noteon=%lu caprms=%.1f cappeak=%d wav=%s %s",
+                       be.c_str(), ok ? "ok" : "FAIL", ok ? 1 : 0, khmp::g.playing ? 1 : 0, f1, f1 - f0,
+                       (unsigned long)khmp::g.fed, (unsigned long)khmp::g.noteon,
+                       rms, peak, wav.c_str(), wok ? "WROTE" : "WRITEFAIL");
+#ifdef KH_USE_MT32
+                if (ok) {
+                    const char *nn = kh_midi_no_rom_note();
+                    gh_log("uikeys: MPLAYCBWAV be=%s cur=%d want=%d norom=[%s]",
+                           be.c_str(), kh_midi_current(), kh_midi_want(), nn ? nn : "");
+                }
+#endif
+                khmp::exit();
+#else
+                gh_log("uikeys: MPLAYCBWAV skipped (fluid off)");
+#endif
+                continue; }
+            if (tk.compare(0, 11, "mplayprobe:") == 0) {   /* K-088: smf[|rom] — 즉시 먹인 뒤 파트 이름·1초 렌더 피크 */
+#ifdef KH_USE_FLUIDSYNTH
+                std::string sp = tk.substr(11), smf = sp, rom;
+                size_t pp = sp.find('|');
+                if (pp != std::string::npos) { smf = sp.substr(0, pp); rom = sp.substr(pp + 1); }
+                kh_smf_song sg;
+                bool ok = kh_smf_parse_file(smf.c_str(), sg);
+                if (ok) {
+                    kh_smf_time(sg);
+                    kh_midi_set_rate(44100);
+                    struct kh_mpu401_begin_arg ba;
+                    ba.resolved = 1; ba.sf_name = ""; ba.sf_dir = ""; ba.rate = 44100;
+                    int w = 1;
+                    int rc = kh_midi_begin_sel(w, &ba, rom.empty() ? NULL : rom.c_str());
+                    gh_log("uikeys: MPLAYPROBE begin rc=%d cur=%d ready=%d", rc, kh_midi_current(), kh_midi_ready_sel());
+                    long fed = 0;
+                    for (size_t i = 0; i < sg.evs.size(); i++)
+                        if (kh_midi_data_sel(sg.evs[i].m, (unsigned long)sg.evs[i].n) >= 0) fed++;
+                    for (size_t i = 0; i < sg.sxs.size(); i++)
+                        kh_midi_data_sel(&sg.sxs[i].blob[0], (unsigned long)sg.sxs[i].blob.size());
+                    std::string pn;
+                    for (int p = 0; p < 9; p++) {
+                        const char *n = kh_midi_part_patch_name(p);
+                        if (n && n[0]) { char b[96]; snprintf(b, sizeof b, " P%d:%s", p + 1, n); pn += b; }
+                    }
+                    static int16_t rb2[44100 * 2];
+                    for (int i = 0; i < 44100 * 2; i++) rb2[i] = 0;
+                    int rrc = kh_midi_render_add_stereo(rb2, 44100);
+                    int peak = 0;
+                    for (int i = 0; i < 44100 * 2; i++) { int a = rb2[i] < 0 ? -rb2[i] : rb2[i]; if (a > peak) peak = a; }
+                    unsigned long cb = 0, cn = 0;
+                    kh_midi_count_sel(&cb, &cn);
+                    gh_log("uikeys: MPLAYPROBE fed=%ld parts[%s ] render=%d peak=%d becbytes=%lu becnoteon=%lu",
+                           fed, pn.c_str(), rrc, peak, cb, cn);
+                    kh_midi_end_sel();
+                } else gh_log("uikeys: MPLAYPROBE parse fail %s", sg.err.c_str());
+#else
+                gh_log("uikeys: MPLAYPROBE skipped (fluid off)");
+#endif
+                continue; }
+            if (tk.compare(0, 9, "mplaylcd:") == 0) {   /* K-089: smf[|rom] — MT-32로 열고 LCD 문구·1초 렌더 피크 */
+#ifdef KH_USE_FLUIDSYNTH
+                std::string sp = tk.substr(9), smf = sp, rom;
+                size_t pp = sp.find('|');
+                if (pp != std::string::npos) { smf = sp.substr(0, pp); rom = sp.substr(pp + 1); }
+                kh_smf_song sg;
+                bool ok = kh_smf_parse_file(smf.c_str(), sg);
+                if (ok) {
+                    kh_smf_time(sg);
+                    kh_midi_set_rate(44100);
+                    struct kh_mpu401_begin_arg ba;
+                    ba.resolved = 1; ba.sf_name = ""; ba.sf_dir = ""; ba.rate = 44100;
+                    int rc = kh_midi_begin_sel(1, &ba, rom.empty() ? NULL : rom.c_str());
+                    long fed = 0;
+                    for (size_t i = 0; i < sg.evs.size(); i++)
+                        if (kh_midi_data_sel(sg.evs[i].m, (unsigned long)sg.evs[i].n) >= 0) fed++;
+                    for (size_t i = 0; i < sg.sxs.size(); i++)
+                        if (!sg.sxs[i].blob.empty())
+                            kh_midi_data_sel(&sg.sxs[i].blob[0], (unsigned long)sg.sxs[i].blob.size());
+                    char lcd[24]; lcd[0] = '\0';
+                    int lrc = kh_midi_lcd_text(lcd, sizeof lcd);
+                    static int16_t rb3[44100 * 2];
+                    for (int i = 0; i < 44100 * 2; i++) rb3[i] = 0;
+                    int rrc = kh_midi_render_add_stereo(rb3, 44100);
+                    int peak = 0;
+                    for (int i = 0; i < 44100 * 2; i++) { int a = rb3[i] < 0 ? -rb3[i] : rb3[i]; if (a > peak) peak = a; }
+                    gh_log("uikeys: MPLAYLCD begin=%d lcdrc=%d lcd=[%s] fed=%ld render=%d peak=%d", rc, lrc, lcd, fed, rrc, peak);
+                    kh_midi_end_sel();
+                } else gh_log("uikeys: MPLAYLCD parse fail %s", sg.err.c_str());
+#else
+                gh_log("uikeys: MPLAYLCD skipped (fluid off)");
+#endif
+                continue; }
+            if (tk.compare(0, 12, "mplaystress:") == 0) {   /* K-088: N — 진입·전환·이탈 반복(오디오 없이) */
+                int N = atoi(tk.c_str() + 12);
+                if (N < 1) N = 1; if (N > 60) N = 60;
+                std::string sdir = gApp.uitest_dir + "\\mplaytmp";
+                plat::mkdir(sdir.c_str());
+                { std::vector<unsigned char> d; kh_smf_testfile(1, d);
+                  FILE *f = fopen((sdir + "\\s.mid").c_str(), "wb");
+                  if (f) { fwrite(&d[0], 1, d.size(), f); fclose(f); } }
+                std::vector<std::string> pa, na;
+                pa.push_back(sdir + "\\s.mid"); na.push_back("s.mid");
+                khmp::set_list(pa, na);
+                int fail = 0;
+                for (int i = 0; i < N; i++) {
+                    khmp::switch_synth(i % 3);
+                    if (!khmp::play_at(0)) fail++;
+                    for (int k = 0; k < 3; k++) { SDL_Delay(30); khmp::poll(SDL_GetTicks()); }
+                    khmp::next_song(1);
+                    khmp::stop();
+                }
+                khmp::exit();
+                gh_log("uikeys: MPLAYSTRESS iters=%d fail=%d (crash 0 = PASS)", N, fail);
                 continue; }
             if (tk == "xbstate") { std::string xs, xr; for (int xi = 0; xi < 8; xi++) if (!U.xb_get(xi).empty()) xs += std::to_string(xi) + ":" + U.xb_get(xi) + "=" + U.pad_val(ui::Ui::PAD_N + xi) + " "; for (int xi = 0; xi < 8; xi++) xr += std::to_string(xi) + ":" + std::to_string(kh_xb[xi].kind) + "/" + std::to_string(kh_xb[xi].code) + " "; gh_log("uikeys: XBSTATE scr=%d sel=%d cnt=%d rows[%s] xb[%s]", (int)U.scr, U.sel, U.xb_cnt(), xs.c_str(), xr.c_str()); continue; }
             if (tk == "hotstate") {

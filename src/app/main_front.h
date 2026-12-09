@@ -43,6 +43,7 @@ static int gh_main_args(int argc, char * argv[], std::string & id) {
         else if (a == "--autokeys") gApp.autokeys = true;
         else if (a == "--bkosd" && i + 1 < argc) gApp.bk_osd_on = atoi(argv[++i]) != 0;   /* t47a */
         else if (a == "--bkpause" && i + 1 < argc) { unsigned f = 0, t = 0; if (sscanf(argv[++i], "%u,%u", &f, &t) == 2 && t > f) { gApp.bkp_from = f; gApp.bkp_to = t; } }   /* t47a 시험용: 부팅 후 f ms 에 정지, t ms 에 재개 */
+        else if (a == "--menupause" && i + 1 < argc) { unsigned f = 0, t = 0; if (sscanf(argv[++i], "%u,%u", &f, &t) == 2 && t > f) { gApp.menupause_from = f; gApp.menupause_to = t; } }   /* K-077 시험용: 헤드리스에서 메뉴 열림/닫힘과 같은 MIDI pause */
 
         else if (a == "--scrshot" && i + 1 < argc) { char * s = argv[++i]; while (*s) { gApp.scrshots_ms.push_back((unsigned)(atof(s) * 1000.0)); while (*s && *s != ',') s++; if (*s == ',') s++; } }
         else if (a == "--setvol" && i + 1 < argc) { int b = 8, se = 8; if (sscanf(argv[++i], "%d,%d", &b, &se) == 2) { gApp.setvol_b = b; gApp.setvol_s = se; } }

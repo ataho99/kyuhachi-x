@@ -55,6 +55,12 @@ int g_vol = 100; /* K-011b style: game MIDI gain 0..100 (default 100) */
 unsigned g_rate = 0;
 unsigned g_opened_rate = 0;
 std::string g_romdir;
+int g_romwant = 1; /* K-083: begin()이 받은 요청값(1 = MT-32값, 2 = CM-32L값).
+                    * set_rate 재열림이 같은 ROM 선택을 되밟는다. g_want(UART)와 다름. */
+
+/* K-078: 마지막 열기 성공 요약(romdir + 실제 사용 control/pcm ROM + rate).
+ * mt32emu_get_rom_info로 확인한 승자 ROM을 담는다. 호스트가 gh_log로 옮겨 적는다. */
+std::string g_last_open;
 
 unsigned long g_bytes = 0;
 unsigned long g_noteon = 0;
@@ -194,42 +200,94 @@ void close_synth(void) {
     g_rs = 0; g_want = 0; g_have = 0; g_sx_on = 0; g_sx_len = 0;
 }
 
-/* Open at `rate` (0 = native, no resample). Returns OK/NO_ROM/FAILED. */
-int open_at(const std::string &romdir, unsigned rate) {
+/* Open at `rate` (0 = native, no resample). Returns OK/NO_ROM/FAILED.
+ * K-083: want 2 = CM-32L값(cm32l 두 개만 add, 없으면 NO_ROM, mt32로 몰래 대체 없음).
+ * 그 밖 = K-081 유지(MT-32 우선, 없거나 거절이면 cm32l 두 개만, 섞지 않는다). */
+int open_at(const std::string &romdir, unsigned rate, int want) {
     close_synth();
     mt32emu_report_handler_i rh;
     rh.v0 = NULL; /* default handler */
     g_ctx = mt32emu_create_context(rh, NULL);
     if (g_ctx == NULL) return KH_MT32_FAILED;
-    static const char *const files[] = {
-        "mt32/MT32_CONTROL.ROM", "mt32/MT32_PCM.ROM",
-        "cm32l/CM32L_CONTROL.ROM", "cm32l/CM32L_PCM.ROM",
-        NULL
-    };
-    int added = 0;
-    for (int i = 0; files[i]; i++) {
-        std::string p = joinp(romdir, files[i]);
-        if (!file_ok(p)) {
+    /* K-081: MT-32 우선, 섞지 않는다. mt32/ CONTROL·PCM 두 개가 다 있고 둘 다
+     * 받아들여지면 그 둘만 add한다. 없거나 한쪽이 거절되면 컨텍스트를 버리고
+     * cm32l/ 두 개만 add한다. (구 코드는 4개를 순서대로 add했고 munt는 같은
+     * 종류를 나중에 add한 것으로 바꾸므로 두 벌이 다 있으면 CM-32L로 열렸다.) */
+    auto try_pair = [&](const char *ctrl, const char *pcm) {
+        std::string pc = joinp(romdir, ctrl), pp = joinp(romdir, pcm);
+        if (!file_ok(pc)) {
             char msg[600];
-            snprintf(msg, sizeof msg, "kh_mt32: missing %s", p.c_str());
+            snprintf(msg, sizeof msg, "kh_mt32: missing %s [K087d]", pc.c_str());
             log_line(msg);
-            continue;
+            return 0;
         }
-        mt32emu_return_code arc = mt32emu_add_rom_file(g_ctx, p.c_str());
-        if (arc == MT32EMU_RC_OK || arc == MT32EMU_RC_ADDED_CONTROL_ROM ||
-            arc == MT32EMU_RC_ADDED_PCM_ROM || arc == MT32EMU_RC_ADDED_PARTIAL_CONTROL_ROM ||
-            arc == MT32EMU_RC_ADDED_PARTIAL_PCM_ROM) added++;
-        else {
+        if (!file_ok(pp)) {
             char msg[600];
-            snprintf(msg, sizeof msg, "kh_mt32: add rejected rc=%d %s", (int)arc, p.c_str());
+            snprintf(msg, sizeof msg, "kh_mt32: missing %s", pp.c_str());
             log_line(msg);
+            return 0;
+        }
+        const char *files[2] = { pc.c_str(), pp.c_str() };
+        for (int i = 0; i < 2; i++) {
+            mt32emu_return_code arc = mt32emu_add_rom_file(g_ctx, files[i]);
+            if (arc == MT32EMU_RC_OK || arc == MT32EMU_RC_ADDED_CONTROL_ROM ||
+                arc == MT32EMU_RC_ADDED_PCM_ROM || arc == MT32EMU_RC_ADDED_PARTIAL_CONTROL_ROM ||
+                arc == MT32EMU_RC_ADDED_PARTIAL_PCM_ROM) {
+                /* K-078: 순서대로 add하므로 이 줄들로 어느 ROM이 나중에 들어가 이기는지 보인다. */
+                char msg[600];
+                snprintf(msg, sizeof msg, "kh_mt32: added rc=%d %s", (int)arc, files[i]);
+                log_line(msg);
+            }
+            else {
+                char msg[600];
+                snprintf(msg, sizeof msg, "kh_mt32: add rejected rc=%d %s", (int)arc, files[i]);
+                log_line(msg);
+                return -1; /* 거절: 섞지 않는다 (MT-32값은 호출자가 cm32l로 넘어간다) */
+            }
+        }
+        return 2;
+    };
+    if (want == 2) {
+        /* K-083 CM-32L값: cm32l 두 개만 add한다. 없거나 거절이면 NO_ROM
+         * (mt32로 몰래 대체하지 않는다. 이유 로그는 try_pair missing/rejected 줄). */
+        if (try_pair("cm32l/CM32L_CONTROL.ROM", "cm32l/CM32L_PCM.ROM") != 2) {
+            close_synth();
+            log_line("kh_mt32: CM-32L ROM 없음 -> GM 대체 (CM-32L ROM이 없어 기본 GM으로 냅니다)");
+            return KH_MT32_NO_ROM;
+        }
+    } else if (try_pair("mt32/MT32_CONTROL.ROM", "mt32/MT32_PCM.ROM") != 2) {
+        /* mt32 실패(없음·거절): 부분 add가 컨텍스트에 남았을 수 있으니 버리고 새로 만든다. */
+        if (g_ctx != NULL) {
+            mt32emu_free_context(g_ctx);
+            g_ctx = NULL;
+        }
+        g_ctx = mt32emu_create_context(rh, NULL);
+        if (g_ctx == NULL) return KH_MT32_FAILED;
+        if (try_pair("cm32l/CM32L_CONTROL.ROM", "cm32l/CM32L_PCM.ROM") != 2) {
+            close_synth();
+            return KH_MT32_NO_ROM;
         }
     }
-    if (!added) { close_synth(); return KH_MT32_NO_ROM; }
     if (rate_valid(rate)) mt32emu_set_stereo_output_samplerate(g_ctx, (double)rate);
     if (mt32emu_open_synth(g_ctx) != MT32EMU_RC_OK) { close_synth(); return KH_MT32_FAILED; }
     g_open = 1;
     g_opened_rate = rate_valid(rate) ? rate : 0;
+    {   /* K-078: 열기 성공 요약. mt32emu ROM 정보 API로 실제 사용 control/pcm ROM을
+         * 확인한다(mt32+cm32l 4개를 다 add하면 나중에 들어간 쪽이 이긴다). */
+        mt32emu_rom_info ri;
+        memset(&ri, 0, sizeof ri);
+        mt32emu_get_rom_info(g_ctx, &ri);
+        unsigned eff = g_opened_rate ? g_opened_rate : 32000; /* 0 = 네이티브(32000) */
+        char msg[768];
+        snprintf(msg, sizeof msg, "kh_mt32: opened romdir=%s ctrl=%s(%s) pcm=%s rate=%u%s",
+                 romdir.c_str(),
+                 ri.control_rom_id ? ri.control_rom_id : "-",
+                 ri.control_rom_description ? ri.control_rom_description : "-",
+                 ri.pcm_rom_id ? ri.pcm_rom_id : "-",
+                 eff, g_opened_rate ? "" : "(native)");
+        g_last_open = msg + 9; /* "kh_mt32: " 접두사 제외, 호스트가 gh_log로 옮겨 적는다 */
+        log_line(msg);
+    }
     return KH_MT32_OK;
 }
 
@@ -242,7 +300,7 @@ void kh_mt32_set_rate(unsigned freq) {
     if (g_ctx != NULL && g_open && freq != g_opened_rate) {
         /* Reopen on the same ROMs at the mixer freq (fluid K-013 lesson:
          * the call happens before audio unpause, no callback race). */
-        if (open_at(g_romdir, freq) != KH_MT32_OK) {
+        if (open_at(g_romdir, freq, g_romwant) != KH_MT32_OK) {
             char msg[256];
             snprintf(msg, sizeof msg, "kh_mt32: set_rate %u reopen failed", freq);
             log_line(msg);
@@ -255,14 +313,19 @@ int kh_mt32_begin(const struct kh_mt32_begin_arg *arg) {
     kh_mt32_end();
     std::string d = default_rom_dir(arg ? arg->rom_dir : NULL);
     g_romdir = d;
+    g_romwant = (arg && arg->want == 2) ? 2 : 1; /* K-083: 재열림(set_rate)이 같은 선택을 되밟는다 */
     unsigned rate = 0;
     if (rate_valid(g_rate)) rate = g_rate;
     else if (arg && rate_valid(arg->rate)) rate = arg->rate;
-    int rc = open_at(d, rate);
+    int rc = open_at(d, rate, g_romwant);
     if (rc == KH_MT32_NO_ROM) {
         char msg[512];
-        snprintf(msg, sizeof msg, "kh_mt32: no ROM in %s -> GM fallback (MT-32 ROM이 없어 기본 GM으로 냅니다)",
-                 d.c_str());
+        if (g_romwant == 2)
+            snprintf(msg, sizeof msg, "kh_mt32: no ROM in %s -> GM fallback (CM-32L ROM이 없어 기본 GM으로 냅니다)",
+                     d.c_str());
+        else
+            snprintf(msg, sizeof msg, "kh_mt32: no ROM in %s -> GM fallback (MT-32 ROM이 없어 기본 GM으로 냅니다)",
+                     d.c_str());
         log_line(msg);
     } else if (rc != KH_MT32_OK) {
         log_line("kh_mt32: engine open failed");
@@ -298,6 +361,19 @@ void kh_mt32_log_count(void) {
     char msg[128];
     snprintf(msg, sizeof msg, "kh_mt32_count bytes=%lu noteon=%lu", g_bytes, g_noteon);
     log_line(msg);
+}
+
+/* K-078: 입구 계수 읽기(메인 스레드 10초 틱용). 로그를 찍지 않고 값만 돌려준다. */
+void kh_mt32_counters(unsigned long *bytes, unsigned long *noteon) {
+    std::lock_guard<std::recursive_mutex> lk(g_mu); /* K-075 */
+    if (bytes) *bytes = g_bytes;
+    if (noteon) *noteon = g_noteon;
+}
+
+/* K-078: 마지막 열기 성공 요약. 성공한 적이 없으면 빈 문자열. */
+const char *kh_mt32_last_open_info(void) {
+    std::lock_guard<std::recursive_mutex> lk(g_mu); /* K-075 */
+    return g_last_open.c_str();
 }
 
 int kh_mt32_ready(void) {
@@ -397,6 +473,39 @@ int kh_mt32_system_reset(void) {
         if (send_msg((unsigned char)(0xB0 | c), 123, 0, 2) < KH_MT32_OK) return KH_MT32_FAILED; /* all notes off */
     }
     return KH_MT32_OK;
+}
+
+/* K-089: 열린 MT-32 액정(munt display state, 20자) — 뒤 공백 제거, 비었으면 "".
+ * 닫혀 있으면 "". 표시 전용 읽기(신스 상태 불변). out은 21바이트 이상. */
+int kh_mt32_lcd_text(char *out, unsigned n) {
+    std::lock_guard<std::recursive_mutex> lk(g_mu); /* K-075 */
+    if (!out || n == 0) return KH_MT32_FAILED;
+    out[0] = '\0';
+    if (g_ctx == NULL || !g_open) return KH_MT32_FAILED;
+    char b[32];
+    mt32emu_get_display_state(g_ctx, b, (mt32emu_boolean)0);
+    size_t k = strlen(b);
+    while (k > 0 && (b[k - 1] == ' ' || b[k - 1] == '\t')) k--;
+    b[k] = '\0';
+    size_t c = 0;
+    while (c + 1 < n && b[c]) { out[c] = b[c]; c++; }
+    out[c] = '\0';
+    return KH_MT32_OK;
+}
+
+/* K-088: 열린 MT-32 파트의 현재 음색 이름(munt getPatchName). 파트 0..8,
+ * 닫혀 있거나 이름이 없으면 NULL. 표시 전용 읽기(신스 상태 불변). */
+const char *kh_mt32_part_patch_name(int part) {
+    std::lock_guard<std::recursive_mutex> lk(g_mu); /* K-075 */
+    static char nb[9][64];
+    if (part < 0 || part > 8) return NULL;
+    if (g_ctx == NULL || !g_open) return NULL;
+    const char *n = mt32emu_get_patch_name(g_ctx, (mt32emu_bit8u)part);
+    if (!n || !n[0]) return NULL;
+    size_t k = 0;
+    while (k + 1 < sizeof nb[0] && n[k]) { nb[part][k] = n[k]; k++; }
+    nb[part][k] = '\0';
+    return nb[part];
 }
 
 #endif /* KH_USE_MT32 */

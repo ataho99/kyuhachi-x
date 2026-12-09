@@ -241,7 +241,7 @@ for s in screens:
                 lab, ck = disp[i], disp[i]
             rows.append((s, lab, ck, 'conf-id%d' % i, mi(), ref))
     elif s == 'S_SCREEN':
-        nm = re.search(r'const std::string nm\[21\] = \{(.*?)\};', body, re.S)
+        nm = re.search(r'const std::string nm\[\d+\] = \{(.*?)\};', body, re.S)
         ents = split_top(nm.group(1)) if nm else []
         for i in ids_global(s):
             if i < len(ents):

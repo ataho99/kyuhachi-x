@@ -25,3 +25,11 @@ echo "apply_core: 원본 $n개 sha 일치 · 패치 적용 ${np}개 · 건너뜀
 # K-062d: localDrive basedir bypass TU (= dos/drive_local.cpp + 0020). win/android both compile this instead of the prebuilt/$ANA original.
 mkdir -p "$OUT" && cp "$T/dos/drive_local.cpp" "$OUT/drive_local_K062d.cpp" || exit 5
 echo "apply_core: drive_local_K062d.cpp $(sha256sum "$OUT/drive_local_K062d.cpp" | cut -c1-12)"
+# K-093b: E_Exit + DEBUG_ShowMsg 안드 로그 패치 사본 (0021). 안드 파이프라인이 core/extra 목록의 원본 대신 이 사본을 컴파일한다.
+# (디렉터리镜像 유지가 필수: debug_gui.cpp의 같은-dir 인클루드 debug_mcp.h/debug_inc.h가 따로 -I에 없으므로 flat 복사는 컴파일 실패한다.)
+mkdir -p "$OUT/misc" "$OUT/debug" || exit 5
+cp "$T/misc/support.cpp" "$OUT/misc/support.cpp" || exit 5
+cp "$T/debug/debug_gui.cpp" "$OUT/debug/debug_gui.cpp" || exit 5
+cp "$ORIG/debug/debug_mcp.h" "$OUT/debug/debug_mcp.h" || exit 5
+cp "$ORIG/debug/debug_inc.h" "$OUT/debug/debug_inc.h" || exit 5
+echo "apply_core: misc/support.cpp $(sha256sum "$OUT/misc/support.cpp" | cut -c1-12) debug/debug_gui.cpp $(sha256sum "$OUT/debug/debug_gui.cpp" | cut -c1-12)"

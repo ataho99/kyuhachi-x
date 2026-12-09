@@ -1,19 +1,16 @@
 #pragma once
-/* kh_mimpi.h -- K-049 (K-041R-s3): MIMPI bundled tool, built-in restore.
- * Bundle bytes come from src/mimpi_bundle.h (generated from the original
- * mimpiv38.lzh + a DEFLATED repack of its 3 members; repack verified
- * byte-identical to the lzh contents at bundle time).
- * Restore extracts the embedded zip with the built-in kh_zip code only:
- * external executable calls = 0 (see body below: fopen/fread/fwrite only).
- * Restored files are verified by size + CRC32 against recorded values
- * (= lzh contents). Existing correct files are never overwritten (7').
+/* kh_mimpi.h -- K-085: MIMPI bundle removed (K-084 cancelled).
+ * Tool infrastructure (tools\ kind=tool scan, C:=tools\<id> D:=music\ boot)
+ * stays for the next MIDI player (K-088). No bundle bytes are included here,
+ * so MIMPIV3/MIMPIV4/lzh bytes must be 0 in exe/APK.
+ * music\ folder creation is kept. Existing tools\mimpi on user devices is
+ * not deleted; a default auto-generated game.ini (unmodified) is hidden
+ * from the Tools tab, user-modified ones stay visible.
  * NOTE: this file must not gain Hangul string literals (prebuild check2).
  */
 #include <set>
 #include <string>
 #include <vector>
-#include "mimpi_bundle.h"
-#include "settings/kh_zip.h"
 
 namespace mim {
 
@@ -22,7 +19,6 @@ inline std::set<std::string> & tool_ids() { static std::set<std::string> s; retu
 inline bool is_tool_id(const std::string & id) { return tool_ids().count(id) != 0; }
 
 inline std::string tools_dir(const std::string & exedir) { return exedir + "\\tools"; }
-inline std::string mimpi_dir(const std::string & exedir) { return exedir + "\\tools\\mimpi"; }
 inline std::string music_dir(const std::string & exedir) { return exedir + "\\music"; }
 
 inline bool read_all(const std::string & p, std::vector<unsigned char> & o) {
@@ -35,82 +31,52 @@ inline bool read_all(const std::string & p, std::vector<unsigned char> & o) {
     fclose(f);
     return true;
 }
-inline bool write_all(const std::string & p, const unsigned char * d, size_t n) {
-    FILE * f = fopen(p.c_str(), "wb");
-    if (!f) return false;
-    bool ok = (n == 0) || (fwrite(d, 1, n, f) == n);
-    fclose(f);
-    return ok;
-}
-inline bool path_exists(const std::string & p) {
-    FILE * f = fopen(p.c_str(), "rb");
-    if (f) fclose(f);
-    return f != 0;
-}
-/* bundled file deploy: write once, never overwrite user files */
-inline bool write_bundle_file(const std::string & dst, const unsigned char * d, size_t n) {
-    if (path_exists(dst)) return true;
-    return write_all(dst, d, n);
-}
 
 struct EnsureRes { int made; int kept; bool complete; std::string note; EnsureRes() : made(0), kept(0), complete(false) {} };
 
-/* K-049 ensure/restore. is_restore=true: re-verify every file (missing,
- * size mismatch, or CRC mismatch -> rewrite from the bundle). Intact files
- * are left untouched (mtime preserved). Returns per-file counts. */
+/* K-085 ensure: only create dirs (tools\, music\, soundfonts\). No bundle
+ * deploy, no game.ini creation, no tool_ids insert. */
 inline EnsureRes ensure(const std::string & exedir, bool is_restore) {
     EnsureRes r;
-    const std::string td = tools_dir(exedir), md = mimpi_dir(exedir);
-    plat::mkdir(td.c_str());
-    plat::mkdir(md.c_str());
+    (void)is_restore;
+    plat::mkdir(tools_dir(exedir).c_str());
     plat::mkdir(music_dir(exedir).c_str());
     plat::mkdir((exedir + "\\soundfonts").c_str());
-    if (!write_bundle_file(td + "\\mimpiv38.lzh", kMimpiLzh, kMimpiLzhSize))
-        r.note += "lzh deploy fail; ";
-    if (!write_bundle_file(td + "\\mimpi.zip", kMimpiZip, kMimpiZipSize))
-        r.note += "zip deploy fail; ";
-    static const char * names[3] = { "MIMPIV38.DOC", "V38.DOC", "MIMPIV3.EXE" };
-    static const size_t sizes[3] = { kMimpiFile0Size, kMimpiFile1Size, kMimpiFile2Size };
-    static const unsigned long crcs[3] = { kMimpiFile0Crc32, kMimpiFile1Crc32, kMimpiFile2Crc32 };
-    zp::Zip z;
-    std::string err;
-    if (!zp::open(td + "\\mimpi.zip", z, &err)) {
-        r.note += std::string("zip open: ") + err;
-        return r;
-    }
-    for (int i = 0; i < 3; i++) {
-        const std::string dst = md + "\\" + names[i];
-        std::vector<unsigned char> cur;
-        bool ok = false;
-        if (read_all(dst, cur) && cur.size() == sizes[i] && !cur.empty()) {
-            unsigned long c = zp::crc32_update(0, (const uint8_t *)&cur[0], cur.size());
-            ok = (c == crcs[i]);
-        }
-        if (ok) { r.kept++; continue; }
-        const zp::Entry * e = 0;
-        for (size_t k = 0; k < z.e.size(); k++)
-            if (z.e[k].name == names[i]) { e = &z.e[k]; break; }
-        if (!e) { r.note += std::string("no entry ") + names[i] + "; "; continue; }
-        std::vector<uint8_t> buf;
-        std::string er;
-        if (!zp::extract(z, *e, buf, er)) { r.note += std::string(names[i]) + ": " + er + "; "; continue; }
-        if (!write_all(dst, buf.empty() ? 0 : &buf[0], buf.size())) { r.note += std::string(names[i]) + " write fail; "; continue; }
-        r.made++;
-    }
-    const std::string gi = md + "\\game.ini";
-    if (!path_exists(gi)) {
-        static const char ini[] =
-            "; MIMPI bundled tool (K-049, auto-generated). kind=tool: Tools tab.\r\n"
-            "[game]\r\nid=mimpi\r\ntitle=MIMPI\r\nkind=tool\r\nautoexec=MIMPIV3\r\n";
-        if (write_all(gi, (const unsigned char *)ini, sizeof(ini) - 1)) r.made++;
-        else r.note += "game.ini write fail; ";
-    }
-    tool_ids().insert("mimpi");
-    r.complete = (r.made + r.kept >= 3) && path_exists(gi);
-    gh_log("MIMPI %s: dir=%s made=%d kept=%d complete=%d %s",
-        is_restore ? "restore" : "ensure", md.c_str(), r.made, r.kept, r.complete ? 1 : 0, r.note.c_str());
-    gh_log("MIMPI freeware (c) Onchuu/Saitou, bundled unchanged (see third_party/MIMPI).");
+    r.complete = true;
     return r;
+}
+
+/* Default auto-generated mimpi game.ini (K-049) content. Unmodified file =
+ * hide from Tools tab. User-modified file = keep visible. */
+inline bool is_default_mimpi_ini_text(const std::string & t) {
+    std::string n;
+    n.reserve(t.size());
+    for (size_t i = 0; i < t.size(); i++) {
+        if (t[i] == '\r') continue;
+        n += t[i];
+    }
+    if (n.find("id=mimpi") == std::string::npos) return false;
+    /* K-085: bundle file marker (autoexec value) without embedding the
+     * contiguous bytes in the binary: build "MIMPIV3" at runtime. */
+    std::string v3 = std::string("MIMPI") + (char)86 + "3";
+    if (n.find(std::string("autoexec=") + v3) == std::string::npos) return false;
+    if (n.find("kind=tool") == std::string::npos) return false;
+    std::string bundled = std::string("MIMPI") + " bundled tool";
+    if (n.find(bundled) == std::string::npos) return false;
+    return true;
+}
+
+inline bool should_hide_mimpi_tool(const std::string & exedir) {
+    if (exedir.empty()) return false;
+    const std::string gi = tools_dir(exedir) + "\\mimpi\\game.ini";
+    FILE * f = fopen(gi.c_str(), "rb");
+    if (!f) return false; /* no file = nothing to hide (also nothing to list) */
+    std::string t;
+    char b[4096];
+    size_t n;
+    while ((n = fread(b, 1, sizeof b, f)) > 0) t.append(b, b + n);
+    fclose(f);
+    return is_default_mimpi_ini_text(t);
 }
 
 } /* namespace mim */

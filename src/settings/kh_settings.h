@@ -25,7 +25,7 @@ struct Settings {
     unsigned ch_seen = 0;   /* M15c: 걸린 통로 마스크 bit0..6 (0 FM 1 SSG 2 SSG음성 3 리듬 4 ADPCM 5 PCM86 6 CD) + K-009 bit7 MIDI */
     int device = 0;     /* 0 기본 장치 */
     int midi_path = 0;    /* K-006: MIDI 경로 0=미지정·전역 따름 1=기본 GM 2=사용자 SF 3=ROM 음원 */
-    int midi_synth = 0;   /* K-066: MIDI 음원 0=GM 1=MT-32 (게임별, fbit 52). 기본 GM. ROM 없으면 GM으로 폴백 */
+    int midi_synth = 0;   /* K-066: MIDI 음원 0=GM 1=MT-32 (게임별, fbit 52). 기본 GM. ROM 없으면 GM으로 폴백. K-083: 2=CM-32L 추가(1의 뜻 그대로) */
     std::string midi_sf;   /* K-007: 게임별 선택 사운드폰트 파일명(빈칸 = 자동·목록 첫째). 저장 키 midi_sf, fbit 50 */
     int pad = 0;        /* 0 일본식 ○결정 */
     int bmult = 1;      /* 0..4 = x2 x3 x4 x6 x8 */
@@ -68,6 +68,7 @@ struct Settings {
     int padmode = 0;      /* v076k: 아래 화면 배치 전환 0 배치1 1 배치2(키보드 없음) — 안드로이드·전역 전용 (K-025: 1+kbswap 1 = 새 배치, 저장 키 그대로) */
     int kbswap = 0;       /* v076zq #4102-28/29: 키보드·트랙패드 위아래 0 키 위(트랙패드 아래, 기본) 1 트랙패드 위 */
     int padlayout = 0;    /* v076e: 아래 화면 배치 0 트랙패드 있음(기본) 1 없음 — 안드로이드·전역 전용 (ini 키 padlayout_ui) */
+    int cpage = 0;        /* K-095: C 두 판 중 보이는 판 0=1판 1=2판 (전역, ini 키 cpage) */
     int padbtn = 2;     // virtual pad in the side bands: 0 off, 1 on, 2 auto (on with a touch screen and no real pad)
     int bsound = 2;     /* r017 배속 중 소리: 0 끔 1 빠르게(음높이 상승) 2 음높이 유지 */
     int dsnd = 2;       /* #641: disk drive sound 0 off 1 seek only 2 on (t798: 슨상 결정 2026-11-14 - 기본 켬) */
@@ -85,6 +86,8 @@ struct Settings {
     int tfxmouse = 0;  /* kx-touch: 윈도 마우스 클릭에도 표시 0 끔(기본) 1 켬 */
     int tmouse = 0;    /* kx-touch: 게임 마우스 터치 방식 0 트랙패드(기본) 1 절대 위치 */
     int shim = 2;       /* build 7: menu text shimmer 0 off 1 per letter 2 per dot (global only) */
+    int menuflat = 0;   /* K-092: 메뉴 모양 0 기본(테두리·칸·버튼 상자 있음) 1 플랫(글자+화살표만). K-092b: 2 플랫(가운데)(한 덩어리 화면 중앙) (전역 전용) */
+    int menu_ar = 0;    /* K-103: 메뉴 화면비 0 16:10 정본(정사각 픽셀, 가로 누르기 없음) 1 4:3판(가로 1/1.2 누름). 전역 전용. 게임 화면 비율 ratio(kh_settings.h:12)와 다름 — ratio는 게임 그림 비율만 정하고 메뉴 판은 이 값이 정한다. 기본 0 */
     int shim_amp = 4, shim_spd = 3, shim_glow = 6, shim_col = 0;   /* strength 1..10, speed 1..10, glow 0..10, color 0 green 1 amber 2 white 3 cyan */
     bool lmode = false, lseen = false; int l_sh = 0, l_scan = 5, l_mask = 1, l_bleed = 0, l_curve = 4;   /* t48c: 옛 형식(fx=1 표지 없음) 파일을 읽는 동안만 쓰는 칸. 끝나면 fx_finish 가 새 칸으로 옮긴다 */
     float curve_f() const { return curve * 0.01f; }
@@ -112,6 +115,8 @@ inline void fx_finish(Settings & s) {
 static void ini_put(FILE * f, const Settings & s) {
     fprintf(f, "fx=1\nratio=%d\nshader=%d\ncurve=%d\nbleed=%d\nglow=%d\nscan=%d\nmask=%d\nbgm=%d\nse=%d\ndevice=%d\npad=%d\nbmult=%d\nbmode=%d\nboot_global=%d\nbosd=%d\nbsound=%d\nkbbtn=%d\nkbshader=%d\novbtn=%d\npadbtn=%d\n", s.ratio, (((s.shader == 2 || s.shader == 3) ? s.shader : 0)), s.curve, s.bleed, s.glow, s.scan, s.mask, s.bgm, s.se, s.device, s.pad, s.bmult, s.bmode, s.boot, s.bosd, s.bsound, s.kbbtn, s.kbshader, s.ovbtn, s.padbtn);
     fprintf(f, "shim=%d\nshim_amp=%d\nshim_spd=%d\nshim_glow=%d\nshim_col=%d\n", s.shim, s.shim_amp, s.shim_spd, s.shim_glow, s.shim_col);
+    fprintf(f, "menuflat=%d\n", s.menuflat);   /* K-092: 메뉴 모양(전역 전용) */
+    fprintf(f, "menu_ar=%d\n", s.menu_ar);   /* K-103: 메뉴 화면비 0 16:10 / 1 4:3 (전역 전용, 기본 0) */
     fprintf(f, "sk_l=%d\nsk_r=%d\ndz_l=%d\ndz_r=%d\nsk_sp=%d\n", s.stk_l, s.stk_r, s.dz_l, s.dz_r, s.stk_sp);
     fprintf(f, "phos=%d\n", s.phos);
     fprintf(f, "bgfx=%d\nbgspd=%d\nbgbri=%d\n", s.bgfx, s.bgspd, s.bgbri);
@@ -130,11 +135,12 @@ static void ini_put(FILE * f, const Settings & s) {
     fprintf(f, "ovpos_align=%d\novpos_free=%d\n", s.ovpos_align, s.ovpos_free);   /* E2R */
     fprintf(f, "ovsize=%d\novalpha=%d\novauto=%d\nvpos=%d\n", s.ovsize, s.ovalpha, s.ovauto, s.vpos);   /* t848 */
     fprintf(f, "vofs=%d\ntopctl=%d\nappicon=%d\npadlayout_ui=%d\npadmode=%d\nkbswap=%d\n", s.vofs, s.topctl, s.appicon, s.padlayout, s.padmode, s.kbswap);   /* v076c (K-001: settings.ini padlayout_ui, android.ini padlayout_android 와 구분) */
+    fprintf(f, "cpage=%d\n", s.cpage);   /* K-095: C 판 상태 */
     fprintf(f, "touchbar=%d\n", s.touchbar);   /* t860 */
     fprintf(f, "touchmode=%d\n", s.touchmode); fprintf(f, "touchdir=%d\n", s.touchdir); fprintf(f, "touchdir2=%d\n", s.touchdir2); fprintf(f, "tstick=%d\n", s.tstick); fprintf(f, "tmmode=%d\n", s.tmmode); fprintf(f, "taccel=%d\n", s.taccel); fprintf(f, "tsens=%d\n", s.tsens); fprintf(f, "trclick=%d\n", s.trclick);   /* t862a/b */
     fprintf(f, "fpsdisp=%d\n", s.fpsd ? 1 : 0);   /* 0 도 쓴다: 작품 구역은 전역 값을 먼저 복사하므로 줄이 없으면 전역 켬이 새어 든다 */
     fprintf(f, "midi_path=%d\n", s.midi_path);   /* K-006: MIDI 경로 0 따름 1 기본GM 2 사용자SF 3 ROM음원 */
-    fprintf(f, "midi_synth=%d\n", s.midi_synth);   /* K-066: MIDI 음원 0 GM 1 MT-32 (기본 GM) */
+    fprintf(f, "midi_synth=%d\n", s.midi_synth);   /* K-066: MIDI 음원 0 GM 1 MT-32 (기본 GM). K-083: 2 CM-32L */
     if (!s.midi_sf.empty()) fprintf(f, "midi_sf=%s\n", s.midi_sf.c_str());   /* K-007: 빈칸이면 줄 없음(자동) */
 }
 static void ini_put_masked(FILE * f, const Settings & s, unsigned long long m) {   /* #587: 작품 구역에는 바꾼 줄만 쓴다 (비트 = Ui::fbit_of 순서) */
@@ -182,13 +188,14 @@ static void ini_put_masked(FILE * f, const Settings & s, unsigned long long m) {
     if (m & (1ull << 52)) fprintf(f, "midi_synth=%d\n", s.midi_synth);   /* K-066: 작품별 MIDI 음원 (fbit 52) */
     if (m & (1ull << 50)) { if (!s.midi_sf.empty()) fprintf(f, "midi_sf=%s\n", s.midi_sf.c_str()); else fprintf(f, "midi_sf=\n"); }   /* K-007: 작품별 선택 파일명 (fbit 50, 빈칸 = 자동) */
 }
-static inline int midi_synth_parse(const std::string & v) {   /* K-066b: gamedb [override] 칸 값. "mt32"|"mt-32"|"gm" + 0/1 숫자. 기본 GM(0). */
+static inline int midi_synth_parse(const std::string & v) {   /* K-066b: gamedb [override] 칸 값. "mt32"|"mt-32"|"gm" + 0/1 숫자. 기본 GM(0). K-083: "cm32l"|"cm-32l"|2 추가(0..2). */
     std::string t; for (char c : v) { if (c == ' ' || c == '\t') continue; t += (char)tolower((unsigned char)c); }
     if (t == "mt32" || t == "mt-32") return 1;
+    if (t == "cm32l" || t == "cm-32l") return 2;
     if (t == "gm") return 0;
-    int n = atoi(t.c_str()); return n < 0 ? 0 : n > 1 ? 1 : n;
+    int n = atoi(t.c_str()); return n < 0 ? 0 : n > 2 ? 2 : n;
 }
-static bool ini_set(Settings & s, const std::string & k, int v) {   if (k == "fmresp") { s.fmresp = v < 0 ? 0 : v > 2 ? 2 : v; return true; }   if (k == "midi_path") { s.midi_path = v < 0 ? 0 : v > 3 ? 3 : v; return true; }   /* K-006 */   if (k == "midi_synth") { s.midi_synth = v ? 1 : 0; return true; }   /* K-066: 0 GM 1 MT-32 */   if (k == "cpucore_game" || k == "cpucore") { s.cpucore = v ? 1 : 0; return true; }   /* K-001: cpucore = 옛 이름 호환 읽기 */
+static bool ini_set(Settings & s, const std::string & k, int v) {   if (k == "fmresp") { s.fmresp = v < 0 ? 0 : v > 2 ? 2 : v; return true; }   if (k == "midi_path") { s.midi_path = v < 0 ? 0 : v > 3 ? 3 : v; return true; }   /* K-006 */   if (k == "midi_synth") { s.midi_synth = v < 0 ? 0 : v > 2 ? 2 : v; return true; }   /* K-066: 0 GM 1 MT-32. K-083: 2 CM-32L 추가, 기존 0/1 그대로. */   if (k == "cpucore_game" || k == "cpucore") { s.cpucore = v ? 1 : 0; return true; }   /* K-001: cpucore = 옛 이름 호환 읽기 */
     if (k == "bgfx") { s.bgfx = v < 0 ? 0 : v > 12 ? 12 : v; return true; }
     if (k == "bgspd") { s.bgspd = v < 0 ? 0 : v > 2 ? 2 : v; return true; }
     if (k == "bgbri") { s.bgbri = v < 0 ? 0 : v > 2 ? 2 : v; return true; }
@@ -221,6 +228,8 @@ static bool ini_set(Settings & s, const std::string & k, int v) {   if (k == "fm
     if (k == "shim_spd") { s.shim_spd = v < 1 ? 1 : v > 10 ? 10 : v; return true; }
     if (k == "shim_glow") { s.shim_glow = v < 0 ? 0 : v > 10 ? 10 : v; return true; }
     if (k == "shim_col") { s.shim_col = v < 0 ? 0 : v > 3 ? 3 : v; return true; }
+    if (k == "menuflat") { s.menuflat = v < 0 ? 0 : v > 2 ? 2 : v; return true; }   /* K-092: 메뉴 모양 0 기본 1 플랫. K-092b: 2 플랫(가운데) 추가 */
+    if (k == "menu_ar") { s.menu_ar = v ? 1 : 0; return true; }   /* K-103: 메뉴 화면비 0 16:10 / 1 4:3 (전역 전용, 기본 0) */
     if (k == "sk_l") { s.stk_l = v < 0 ? 0 : v > 2 ? 2 : v; return true; }   /* #624 */
     if (k == "sk_r") { s.stk_r = v < 0 ? 0 : v > 2 ? 2 : v; return true; }
     if (k == "sk_sp") { s.stk_sp = v < 1 ? 1 : v > 3 ? 3 : v; return true; }
@@ -254,7 +263,8 @@ static bool ini_set(Settings & s, const std::string & k, int v) {   if (k == "fm
     if (k == "padlayout_ui" || k == "padlayout") { s.padlayout = v ? 1 : 0; return true; }   /* K-001: padlayout = 옛 이름 호환 읽기(android padlayout_android 와 다름) */
     if (k == "kbswap") { s.kbswap = v ? 1 : 0; return true; }   /* v076zq */
     if (k == "padmode") { s.padmode = (v >= 1 && v <= 2) ? (int)v : 0; return true; }   /* v076k */   /* v076e */
-    else return false;
+    if (k == "cpage") { s.cpage = v ? 1 : 0; return true; }   /* K-095 */
+    return false;
     return true;
 }
 
@@ -275,6 +285,18 @@ inline bool midi_has_rom(const std::string & romdir) {   /* 3 경로 있음 = �
     if (midi_file_ok(midi_join(romdir, "cm32l/CM32L_CONTROL.ROM"))) return true;
     if (midi_file_ok(midi_join(romdir, "sc55mk2/rom1.bin"))) return true;
     return false;
+}
+inline bool midi_has_mt32(const std::string & romdir) {   /* K-083: MT-32값 표시용. CONTROL+PCM 두 개 다 있어야 함 */
+    if (romdir.empty()) return false;
+    if (!midi_file_ok(midi_join(romdir, "mt32/MT32_CONTROL.ROM"))) return false;
+    if (!midi_file_ok(midi_join(romdir, "mt32/MT32_PCM.ROM"))) return false;
+    return true;
+}
+inline bool midi_has_cm32l(const std::string & romdir) {   /* K-083: CM-32L값 표시용. CONTROL+PCM 두 개 다 있어야 함 */
+    if (romdir.empty()) return false;
+    if (!midi_file_ok(midi_join(romdir, "cm32l/CM32L_CONTROL.ROM"))) return false;
+    if (!midi_file_ok(midi_join(romdir, "cm32l/CM32L_PCM.ROM"))) return false;
+    return true;
 }
 inline bool midi_has_sf(const std::string & sfdir) {   /* 2 경로 있음 = 둘 중 하나라도 */
     if (sfdir.empty()) return false;
@@ -320,7 +342,7 @@ inline std::string midi_sf_step_name(const std::vector<std::string> & opts, cons
     return idx == 0 ? std::string() : opts[(size_t)idx - 1];
 }
 static bool ini_set_str(Settings & s, const std::string & k, const std::string & v) {   /* K-007: 문자열 키 */
-    if (k == "midi_synth") { s.midi_synth = midi_synth_parse(v); return true; }   /* K-066b: settings.ini 에도 mt32|gm 허용(저장은 숫자) */
+    if (k == "midi_synth") { s.midi_synth = midi_synth_parse(v); return true; }   /* K-066b: settings.ini 에도 mt32|cm32l|gm 허용(저장은 숫자). K-083: 0..2 */
     if (k != "midi_sf") return false;
     std::string b = midi_sf_base(v);
     if (!b.empty() && !midi_is_sf_name(b)) return false;

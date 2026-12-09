@@ -1,100 +1,102 @@
 트리	화면	항목	하는일	소스	들어오는길	나가는길	조건
-1.1	S_MAIN	미추출	미추출	src/ui/screens/main.h:3	S_PICK,S_QUIT,S_HDDASK,S_SET,S_GKB	S_START,S_PICK,S_SET,S_QUIT,S_EXTRA	미추출
-1.2.1	S_PICK	작품 선택	미추출	src/ui/screens/pick.h:3	S_MAIN,S_ADD,S_SORT,S_ENT,S_TIDY	S_ADD,S_EXTRA,S_MAIN,S_START,S_ENT,S_SORT	미추출
-1.2.2	S_PICK	인포메이션	미추출	src/ui/screens/pick.h:3	S_MAIN,S_ADD,S_SORT,S_ENT,S_TIDY	S_ADD,S_EXTRA,S_MAIN,S_START,S_ENT,S_SORT	미추출
-1.3.1.1	S_SCREEN	적용 범위	미추출	src/ui/screens/screen.h:3	S_SET,S_GKB,S_SHIM	S_LINES,S_CONF,S_PAD,S_DIAG,S_SHIM	미추출
-1.3.1.2	S_SCREEN	비율	미추출	src/ui/screens/screen.h:3	S_SET,S_GKB,S_SHIM	S_LINES,S_CONF,S_PAD,S_DIAG,S_SHIM	미추출
-1.3.1.3	S_SCREEN	필터	미추출	src/ui/screens/screen.h:3	S_SET,S_GKB,S_SHIM	S_LINES,S_CONF,S_PAD,S_DIAG,S_SHIM	미추출
-1.3.1.4	S_SCREEN	주사선	미추출	src/ui/screens/screen.h:3	S_SET,S_GKB,S_SHIM	S_LINES,S_CONF,S_PAD,S_DIAG,S_SHIM	미추출
-1.3.1.5	S_SCREEN	마스크	미추출	src/ui/screens/screen.h:3	S_SET,S_GKB,S_SHIM	S_LINES,S_CONF,S_PAD,S_DIAG,S_SHIM	미추출
-1.3.1.6	S_SCREEN	RGB 번짐	미추출	src/ui/screens/screen.h:3	S_SET,S_GKB,S_SHIM	S_LINES,S_CONF,S_PAD,S_DIAG,S_SHIM	미추출
-1.3.1.7	S_SCREEN	빛 번짐	미추출	src/ui/screens/screen.h:3	S_SET,S_GKB,S_SHIM	S_LINES,S_CONF,S_PAD,S_DIAG,S_SHIM	미추출
-1.3.1.8	S_SCREEN	곡면	미추출	src/ui/screens/screen.h:3	S_SET,S_GKB,S_SHIM	S_LINES,S_CONF,S_PAD,S_DIAG,S_SHIM	미추출
-1.3.1.9	S_SCREEN	창 배율	미추출	src/ui/screens/screen.h:3	S_SET,S_GKB,S_SHIM	S_LINES,S_CONF,S_PAD,S_DIAG,S_SHIM	미추출
-1.3.1.10	S_SCREEN	전체화면	미추출	src/ui/screens/screen.h:3	S_SET,S_GKB,S_SHIM	S_LINES,S_CONF,S_PAD,S_DIAG,S_SHIM	미추출
-1.3.1.11	S_SCREEN	indiv_reset	미추출	src/ui/screens/screen.h:3	S_SET,S_GKB,S_SHIM	S_LINES,S_CONF,S_PAD,S_DIAG,S_SHIM	미추출
-1.3.1.12	S_SCREEN	preset	미추출	src/ui/screens/screen.h:3	S_SET,S_GKB,S_SHIM	S_LINES,S_CONF,S_PAD,S_DIAG,S_SHIM	미추출
-1.3.1.13	S_SCREEN	ph_title	미추출	src/ui/screens/screen.h:3	S_SET,S_GKB,S_SHIM	S_LINES,S_CONF,S_PAD,S_DIAG,S_SHIM	미추출
-1.3.1.14	S_SCREEN	bg_row	미추출	src/ui/screens/screen.h:3	S_SET,S_GKB,S_SHIM	S_LINES,S_CONF,S_PAD,S_DIAG,S_SHIM	미추출
-1.3.1.15	S_SCREEN	메뉴 꾸밈  >	미추출	src/ui/screens/screen.h:3	S_SET,S_GKB,S_SHIM	S_LINES,S_CONF,S_PAD,S_DIAG,S_SHIM	미추출
-1.3.1.16	S_SCREEN	화면 위치 (16:10)	미추출	src/ui/screens/screen.h:3	S_SET,S_GKB,S_SHIM	S_LINES,S_CONF,S_PAD,S_DIAG,S_SHIM	미추출
-1.3.1.17	S_SCREEN	세로 이동 (16:10)	미추출	src/ui/screens/screen.h:3	S_SET,S_GKB,S_SHIM	S_LINES,S_CONF,S_PAD,S_DIAG,S_SHIM	미추출
-1.3.1.18	S_SCREEN	배속 표시	미추출	src/ui/screens/screen.h:3	S_SET,S_GKB,S_SHIM	S_LINES,S_CONF,S_PAD,S_DIAG,S_SHIM	미추출
-1.3.1.19	S_SCREEN	FPS 표시	미추출	src/ui/screens/screen.h:3	S_SET,S_GKB,S_SHIM	S_LINES,S_CONF,S_PAD,S_DIAG,S_SHIM	미추출
-1.3.1.20	S_SCREEN	backpos	미추출	src/ui/screens/screen.h:3	S_SET,S_GKB,S_SHIM	S_LINES,S_CONF,S_PAD,S_DIAG,S_SHIM	미추출
-1.3.4.1	S_CONF	적용 범위	미추출	src/ui/screens/conf.h:9	S_SCREEN,S_PAD,S_HOT,S_EXT,S_SET,S_GKB,S_DIAG,S_LINES	미추출	미추출
-1.3.4.2	S_CONF	BGM 음량	미추출	src/ui/screens/conf.h:9	S_SCREEN,S_PAD,S_HOT,S_EXT,S_SET,S_GKB,S_DIAG,S_LINES	미추출	미추출
-1.3.4.3	S_CONF	효과음 음량	미추출	src/ui/screens/conf.h:9	S_SCREEN,S_PAD,S_HOT,S_EXT,S_SET,S_GKB,S_DIAG,S_LINES	미추출	미추출
-1.3.4.4	S_CONF	미추출	미추출	src/ui/screens/conf.h:9	S_SCREEN,S_PAD,S_HOT,S_EXT,S_SET,S_GKB,S_DIAG,S_LINES	미추출	미추출
-1.3.4.5	S_CONF	pad_decide	미추출	src/ui/screens/conf.h:9	S_SCREEN,S_PAD,S_HOT,S_EXT,S_SET,S_GKB,S_DIAG,S_LINES	미추출	미추출
-1.3.4.6	S_CONF	배속 배율	미추출	src/ui/screens/conf.h:9	S_SCREEN,S_PAD,S_HOT,S_EXT,S_SET,S_GKB,S_DIAG,S_LINES	미추출	미추출
-1.3.4.7	S_CONF	배속 방식	미추출	src/ui/screens/conf.h:9	S_SCREEN,S_PAD,S_HOT,S_EXT,S_SET,S_GKB,S_DIAG,S_LINES	미추출	미추출
-1.3.4.8	S_CONF	배속 중 소리	미추출	src/ui/screens/conf.h:9	S_SCREEN,S_PAD,S_HOT,S_EXT,S_SET,S_GKB,S_DIAG,S_LINES	미추출	미추출
-1.3.4.9	S_CONF	부팅 시퀀스	미추출	src/ui/screens/conf.h:9	S_SCREEN,S_PAD,S_HOT,S_EXT,S_SET,S_GKB,S_DIAG,S_LINES	미추출	미추출
-1.3.4.10	S_CONF	배속 표시	미추출	src/ui/screens/conf.h:9	S_SCREEN,S_PAD,S_HOT,S_EXT,S_SET,S_GKB,S_DIAG,S_LINES	미추출	미추출
-1.3.4.11	S_CONF	버튼 표시	미추출	src/ui/screens/conf.h:9	S_SCREEN,S_PAD,S_HOT,S_EXT,S_SET,S_GKB,S_DIAG,S_LINES	미추출	미추출
-1.3.4.12	S_CONF	게임 글꼴 (한글)	미추출	src/ui/screens/conf.h:9	S_SCREEN,S_PAD,S_HOT,S_EXT,S_SET,S_GKB,S_DIAG,S_LINES	미추출	미추출
-1.3.4.13	S_CONF	게임 글꼴 (일본어)	미추출	src/ui/screens/conf.h:9	S_SCREEN,S_PAD,S_HOT,S_EXT,S_SET,S_GKB,S_DIAG,S_LINES	미추출	미추출
-1.3.4.14	S_CONF	언어 / Language / 言語	미추출	src/ui/screens/conf.h:9	S_SCREEN,S_PAD,S_HOT,S_EXT,S_SET,S_GKB,S_DIAG,S_LINES	미추출	미추출
-1.3.4.15	S_CONF	indiv_reset	미추출	src/ui/screens/conf.h:9	S_SCREEN,S_PAD,S_HOT,S_EXT,S_SET,S_GKB,S_DIAG,S_LINES	미추출	미추출
-1.3.4.16	S_CONF	snd_disk	미추출	src/ui/screens/conf.h:9	S_SCREEN,S_PAD,S_HOT,S_EXT,S_SET,S_GKB,S_DIAG,S_LINES	미추출	미추출
-1.3.4.17	S_CONF	snd_dvol	미추출	src/ui/screens/conf.h:9	S_SCREEN,S_PAD,S_HOT,S_EXT,S_SET,S_GKB,S_DIAG,S_LINES	미추출	미추출
-1.3.4.18	S_CONF	CPU 속도	미추출	src/ui/screens/conf.h:9	S_SCREEN,S_PAD,S_HOT,S_EXT,S_SET,S_GKB,S_DIAG,S_LINES	미추출	미추출
-1.3.4.19	S_CONF	기동 시퀀스	미추출	src/ui/screens/conf.h:9	S_SCREEN,S_PAD,S_HOT,S_EXT,S_SET,S_GKB,S_DIAG,S_LINES	미추출	미추출
-1.3.4.20	S_CONF	HDD 회전음	미추출	src/ui/screens/conf.h:9	S_SCREEN,S_PAD,S_HOT,S_EXT,S_SET,S_GKB,S_DIAG,S_LINES	미추출	미추출
-1.3.4.21	S_CONF	회전음 음량	미추출	src/ui/screens/conf.h:9	S_SCREEN,S_PAD,S_HOT,S_EXT,S_SET,S_GKB,S_DIAG,S_LINES	미추출	미추출
-1.3.4.22	S_CONF	위치 모드	미추출	src/ui/screens/conf.h:9	S_SCREEN,S_PAD,S_HOT,S_EXT,S_SET,S_GKB,S_DIAG,S_LINES	미추출	미추출
-1.3.4.23	S_CONF	위치 변	미추출	src/ui/screens/conf.h:9	S_SCREEN,S_PAD,S_HOT,S_EXT,S_SET,S_GKB,S_DIAG,S_LINES	미추출	미추출
-1.3.4.24	S_CONF	위치 정렬	미추출	src/ui/screens/conf.h:9	S_SCREEN,S_PAD,S_HOT,S_EXT,S_SET,S_GKB,S_DIAG,S_LINES	미추출	미추출
-1.3.4.25	S_CONF	직접 위치	미추출	src/ui/screens/conf.h:9	S_SCREEN,S_PAD,S_HOT,S_EXT,S_SET,S_GKB,S_DIAG,S_LINES	미추출	미추출
-1.3.4.26	S_CONF	메뉴 클릭음	미추출	src/ui/screens/conf.h:9	S_SCREEN,S_PAD,S_HOT,S_EXT,S_SET,S_GKB,S_DIAG,S_LINES	미추출	미추출
-1.3.4.27	S_CONF	글꼴 폴더	미추출	src/ui/screens/conf.h:9	S_SCREEN,S_PAD,S_HOT,S_EXT,S_SET,S_GKB,S_DIAG,S_LINES	미추출	미추출
-1.3.4.28	S_CONF	cpu_core	미추출	src/ui/screens/conf.h:9	S_SCREEN,S_PAD,S_HOT,S_EXT,S_SET,S_GKB,S_DIAG,S_LINES	미추출	미추출
-1.3.4.29	S_CONF	touchfx	미추출	src/ui/screens/conf.h:9	S_SCREEN,S_PAD,S_HOT,S_EXT,S_SET,S_GKB,S_DIAG,S_LINES	미추출	미추출
-1.3.4.30	S_CONF	tfxsz	미추출	src/ui/screens/conf.h:9	S_SCREEN,S_PAD,S_HOT,S_EXT,S_SET,S_GKB,S_DIAG,S_LINES	미추출	미추출
-1.3.4.31	S_CONF	tfxmouse	미추출	src/ui/screens/conf.h:9	S_SCREEN,S_PAD,S_HOT,S_EXT,S_SET,S_GKB,S_DIAG,S_LINES	미추출	미추출
-1.3.4.32	S_CONF	tmouse	미추출	src/ui/screens/conf.h:9	S_SCREEN,S_PAD,S_HOT,S_EXT,S_SET,S_GKB,S_DIAG,S_LINES	미추출	미추출
-1.3.4.33	S_CONF	backpos	미추출	src/ui/screens/conf.h:9	S_SCREEN,S_PAD,S_HOT,S_EXT,S_SET,S_GKB,S_DIAG,S_LINES	미추출	미추출
-1.3.4.34	S_CONF	set_vibe	미추출	src/ui/screens/conf.h:9	S_SCREEN,S_PAD,S_HOT,S_EXT,S_SET,S_GKB,S_DIAG,S_LINES	미추출	미추출
-1.3.4.35	S_CONF	진동 세기	미추출	src/ui/screens/conf.h:9	S_SCREEN,S_PAD,S_HOT,S_EXT,S_SET,S_GKB,S_DIAG,S_LINES	미추출	미추출
-1.3.4.36	S_CONF	snd_voice	미추출	src/ui/screens/conf.h:9	S_SCREEN,S_PAD,S_HOT,S_EXT,S_SET,S_GKB,S_DIAG,S_LINES	미추출	미추출
-1.3.4.37	S_CONF	줄 음량 설정	미추출	src/ui/screens/conf.h:9	S_SCREEN,S_PAD,S_HOT,S_EXT,S_SET,S_GKB,S_DIAG,S_LINES	미추출	미추출
-1.3.4.38	S_CONF	컨트롤러  >	미추출	src/ui/screens/conf.h:9	S_SCREEN,S_PAD,S_HOT,S_EXT,S_SET,S_GKB,S_DIAG,S_LINES	미추출	미추출
-1.3.4.39	S_CONF	터치  >	미추출	src/ui/screens/conf.h:9	S_SCREEN,S_PAD,S_HOT,S_EXT,S_SET,S_GKB,S_DIAG,S_LINES	미추출	미추출
-1.3.4.40	S_CONF	화면 위 버튼  >	미추출	src/ui/screens/conf.h:9	S_SCREEN,S_PAD,S_HOT,S_EXT,S_SET,S_GKB,S_DIAG,S_LINES	미추출	미추출
-1.3.4.41	S_CONF	맵핑  >	미추출	src/ui/screens/conf.h:9	S_SCREEN,S_PAD,S_HOT,S_EXT,S_SET,S_GKB,S_DIAG,S_LINES	미추출	미추출
-1.3.4.42	S_CONF	글꼴 설정  >	미추출	src/ui/screens/conf.h:9	S_SCREEN,S_PAD,S_HOT,S_EXT,S_SET,S_GKB,S_DIAG,S_LINES	미추출	미추출
-1.3.4.43	S_CONF	진단  >	미추출	src/ui/screens/conf.h:9	S_SCREEN,S_PAD,S_HOT,S_EXT,S_SET,S_GKB,S_DIAG,S_LINES	미추출	미추출
-1.3.4.44	S_CONF	부팅 시퀀스 다시 보기	미추출	src/ui/screens/conf.h:9	S_SCREEN,S_PAD,S_HOT,S_EXT,S_SET,S_GKB,S_DIAG,S_LINES	미추출	미추출
-1.3.4.45	S_CONF	오버레이 크기	미추출	src/ui/screens/conf.h:9	S_SCREEN,S_PAD,S_HOT,S_EXT,S_SET,S_GKB,S_DIAG,S_LINES	미추출	미추출
-1.3.4.46	S_CONF	오버레이 평소 진하기	미추출	src/ui/screens/conf.h:9	S_SCREEN,S_PAD,S_HOT,S_EXT,S_SET,S_GKB,S_DIAG,S_LINES	미추출	미추출
-1.3.4.47	S_CONF	패드 연결 시 숨김	미추출	src/ui/screens/conf.h:9	S_SCREEN,S_PAD,S_HOT,S_EXT,S_SET,S_GKB,S_DIAG,S_LINES	미추출	미추출
-1.3.4.48	S_CONF	메뉴 글꼴	미추출	src/ui/screens/conf.h:9	S_SCREEN,S_PAD,S_HOT,S_EXT,S_SET,S_GKB,S_DIAG,S_LINES	미추출	미추출
-1.3.4.49	S_CONF	터치 키 표시	미추출	src/ui/screens/conf.h:9	S_SCREEN,S_PAD,S_HOT,S_EXT,S_SET,S_GKB,S_DIAG,S_LINES	미추출	미추출
-1.3.4.50	S_CONF	터치 모드	미추출	src/ui/screens/conf.h:9	S_SCREEN,S_PAD,S_HOT,S_EXT,S_SET,S_GKB,S_DIAG,S_LINES	미추출	미추출
-1.3.4.51	S_CONF	방향 입력	미추출	src/ui/screens/conf.h:9	S_SCREEN,S_PAD,S_HOT,S_EXT,S_SET,S_GKB,S_DIAG,S_LINES	미추출	미추출
-1.3.4.52	S_CONF	터치 배치 편집	미추출	src/ui/screens/conf.h:9	S_SCREEN,S_PAD,S_HOT,S_EXT,S_SET,S_GKB,S_DIAG,S_LINES	미추출	미추출
-1.3.4.53	S_CONF	터치 스틱 조종	미추출	src/ui/screens/conf.h:9	S_SCREEN,S_PAD,S_HOT,S_EXT,S_SET,S_GKB,S_DIAG,S_LINES	미추출	미추출
-1.3.4.54	S_CONF	마우스 방식	미추출	src/ui/screens/conf.h:9	S_SCREEN,S_PAD,S_HOT,S_EXT,S_SET,S_GKB,S_DIAG,S_LINES	미추출	미추출
-1.3.4.55	S_CONF	마우스 가속	미추출	src/ui/screens/conf.h:9	S_SCREEN,S_PAD,S_HOT,S_EXT,S_SET,S_GKB,S_DIAG,S_LINES	미추출	미추출
-1.3.4.56	S_CONF	마우스 감도	미추출	src/ui/screens/conf.h:9	S_SCREEN,S_PAD,S_HOT,S_EXT,S_SET,S_GKB,S_DIAG,S_LINES	미추출	미추출
-1.3.4.57	S_CONF	두 손가락 우클릭	미추출	src/ui/screens/conf.h:9	S_SCREEN,S_PAD,S_HOT,S_EXT,S_SET,S_GKB,S_DIAG,S_LINES	미추출	미추출
-1.3.4.58	S_CONF	마우스  >	미추출	src/ui/screens/conf.h:9	S_SCREEN,S_PAD,S_HOT,S_EXT,S_SET,S_GKB,S_DIAG,S_LINES	미추출	미추출
-1.3.4.59	S_CONF	pad_stk_l	미추출	src/ui/screens/conf.h:9	S_SCREEN,S_PAD,S_HOT,S_EXT,S_SET,S_GKB,S_DIAG,S_LINES	미추출	미추출
-1.3.4.60	S_CONF	pad_stk_r	미추출	src/ui/screens/conf.h:9	S_SCREEN,S_PAD,S_HOT,S_EXT,S_SET,S_GKB,S_DIAG,S_LINES	미추출	미추출
-1.3.4.61	S_CONF	pad_msp	미추출	src/ui/screens/conf.h:9	S_SCREEN,S_PAD,S_HOT,S_EXT,S_SET,S_GKB,S_DIAG,S_LINES	미추출	미추출
-1.3.4.62	S_CONF	pad_dz_l	미추출	src/ui/screens/conf.h:9	S_SCREEN,S_PAD,S_HOT,S_EXT,S_SET,S_GKB,S_DIAG,S_LINES	미추출	미추출
-1.3.4.63	S_CONF	pad_dz_r	미추출	src/ui/screens/conf.h:9	S_SCREEN,S_PAD,S_HOT,S_EXT,S_SET,S_GKB,S_DIAG,S_LINES	미추출	미추출
-1.3.4.64	S_CONF	위 화면 조작 표시	미추출	src/ui/screens/conf.h:9	S_SCREEN,S_PAD,S_HOT,S_EXT,S_SET,S_GKB,S_DIAG,S_LINES	미추출	미추출
-1.3.4.65	S_CONF	앱 아이콘	미추출	src/ui/screens/conf.h:9	S_SCREEN,S_PAD,S_HOT,S_EXT,S_SET,S_GKB,S_DIAG,S_LINES	미추출	미추출
-1.3.4.66	S_CONF	아래 화면 배치	미추출	src/ui/screens/conf.h:9	S_SCREEN,S_PAD,S_HOT,S_EXT,S_SET,S_GKB,S_DIAG,S_LINES	미추출	미추출
-1.3.4.67	S_CONF	소리가 나면 여기에 나타납니다	미추출	src/ui/screens/conf.h:9	S_SCREEN,S_PAD,S_HOT,S_EXT,S_SET,S_GKB,S_DIAG,S_LINES	미추출	미추출
-1.3.4.68	S_CONF	FM 보드 응답	미추출	src/ui/screens/conf.h:9	S_SCREEN,S_PAD,S_HOT,S_EXT,S_SET,S_GKB,S_DIAG,S_LINES	미추출	미추출
-1.3.4.69	S_CONF	사용자 SF 파일	미추출	src/ui/screens/conf.h:9	S_SCREEN,S_PAD,S_HOT,S_EXT,S_SET,S_GKB,S_DIAG,S_LINES	미추출	미추출
-1.3.4.70	S_CONF	MIDI	미추출	src/ui/screens/conf.h:9	S_SCREEN,S_PAD,S_HOT,S_EXT,S_SET,S_GKB,S_DIAG,S_LINES	미추출	미추출
-1.3.4.71	S_CONF	미추출	미추출	src/ui/screens/conf.h:9	S_SCREEN,S_PAD,S_HOT,S_EXT,S_SET,S_GKB,S_DIAG,S_LINES	미추출	미추출
-1.3.4.72	S_CONF	MIDI 음원	미추출	src/ui/screens/conf.h:9	S_SCREEN,S_PAD,S_HOT,S_EXT,S_SET,S_GKB,S_DIAG,S_LINES	미추출	미추출
-G.1.3.5.2.1	S_SAVE	인포메이션	미추출	src/ui/screens/save.h:3	S_GAME	S_START	미추출
+1.1	S_MAIN	미추출	미추출	src/ui/screens/main.h:4	S_PICK,S_QUIT,S_HDDASK,S_SET,S_GKB	S_START,S_PICK,S_SET,S_QUIT,S_EXTRA	미추출
+1.2.1	S_PICK	작품 선택	미추출	src/ui/screens/pick.h:4	S_MAIN,S_ADD,S_SORT,S_ENT,S_TIDY,S_MPLAY	S_ADD,S_EXTRA,S_MAIN,S_START,S_ENT,S_SORT	미추출
+1.2.2	S_PICK	인포메이션	미추출	src/ui/screens/pick.h:4	S_MAIN,S_ADD,S_SORT,S_ENT,S_TIDY,S_MPLAY	S_ADD,S_EXTRA,S_MAIN,S_START,S_ENT,S_SORT	미추출
+1.3.1.1	S_SCREEN	적용 범위	미추출	src/ui/screens/screen.h:4	S_SET,S_GKB,S_SHIM	S_LINES,S_CONF,S_PAD,S_DIAG,S_SHIM	미추출
+1.3.1.2	S_SCREEN	비율	미추출	src/ui/screens/screen.h:4	S_SET,S_GKB,S_SHIM	S_LINES,S_CONF,S_PAD,S_DIAG,S_SHIM	미추출
+1.3.1.3	S_SCREEN	필터	미추출	src/ui/screens/screen.h:4	S_SET,S_GKB,S_SHIM	S_LINES,S_CONF,S_PAD,S_DIAG,S_SHIM	미추출
+1.3.1.4	S_SCREEN	주사선	미추출	src/ui/screens/screen.h:4	S_SET,S_GKB,S_SHIM	S_LINES,S_CONF,S_PAD,S_DIAG,S_SHIM	미추출
+1.3.1.5	S_SCREEN	마스크	미추출	src/ui/screens/screen.h:4	S_SET,S_GKB,S_SHIM	S_LINES,S_CONF,S_PAD,S_DIAG,S_SHIM	미추출
+1.3.1.6	S_SCREEN	RGB 번짐	미추출	src/ui/screens/screen.h:4	S_SET,S_GKB,S_SHIM	S_LINES,S_CONF,S_PAD,S_DIAG,S_SHIM	미추출
+1.3.1.7	S_SCREEN	빛 번짐	미추출	src/ui/screens/screen.h:4	S_SET,S_GKB,S_SHIM	S_LINES,S_CONF,S_PAD,S_DIAG,S_SHIM	미추출
+1.3.1.8	S_SCREEN	곡면	미추출	src/ui/screens/screen.h:4	S_SET,S_GKB,S_SHIM	S_LINES,S_CONF,S_PAD,S_DIAG,S_SHIM	미추출
+1.3.1.9	S_SCREEN	창 배율	미추출	src/ui/screens/screen.h:4	S_SET,S_GKB,S_SHIM	S_LINES,S_CONF,S_PAD,S_DIAG,S_SHIM	미추출
+1.3.1.10	S_SCREEN	전체화면	미추출	src/ui/screens/screen.h:4	S_SET,S_GKB,S_SHIM	S_LINES,S_CONF,S_PAD,S_DIAG,S_SHIM	미추출
+1.3.1.11	S_SCREEN	indiv_reset	미추출	src/ui/screens/screen.h:4	S_SET,S_GKB,S_SHIM	S_LINES,S_CONF,S_PAD,S_DIAG,S_SHIM	미추출
+1.3.1.12	S_SCREEN	preset	미추출	src/ui/screens/screen.h:4	S_SET,S_GKB,S_SHIM	S_LINES,S_CONF,S_PAD,S_DIAG,S_SHIM	미추출
+1.3.1.13	S_SCREEN	ph_title	미추출	src/ui/screens/screen.h:4	S_SET,S_GKB,S_SHIM	S_LINES,S_CONF,S_PAD,S_DIAG,S_SHIM	미추출
+1.3.1.14	S_SCREEN	bg_row	미추출	src/ui/screens/screen.h:4	S_SET,S_GKB,S_SHIM	S_LINES,S_CONF,S_PAD,S_DIAG,S_SHIM	미추출
+1.3.1.15	S_SCREEN	메뉴 꾸밈  >	미추출	src/ui/screens/screen.h:4	S_SET,S_GKB,S_SHIM	S_LINES,S_CONF,S_PAD,S_DIAG,S_SHIM	미추출
+1.3.1.16	S_SCREEN	화면 위치 (16:10)	미추출	src/ui/screens/screen.h:4	S_SET,S_GKB,S_SHIM	S_LINES,S_CONF,S_PAD,S_DIAG,S_SHIM	미추출
+1.3.1.17	S_SCREEN	세로 이동 (16:10)	미추출	src/ui/screens/screen.h:4	S_SET,S_GKB,S_SHIM	S_LINES,S_CONF,S_PAD,S_DIAG,S_SHIM	미추출
+1.3.1.18	S_SCREEN	배속 표시	미추출	src/ui/screens/screen.h:4	S_SET,S_GKB,S_SHIM	S_LINES,S_CONF,S_PAD,S_DIAG,S_SHIM	미추출
+1.3.1.19	S_SCREEN	FPS 표시	미추출	src/ui/screens/screen.h:4	S_SET,S_GKB,S_SHIM	S_LINES,S_CONF,S_PAD,S_DIAG,S_SHIM	미추출
+1.3.1.20	S_SCREEN	backpos	미추출	src/ui/screens/screen.h:4	S_SET,S_GKB,S_SHIM	S_LINES,S_CONF,S_PAD,S_DIAG,S_SHIM	미추출
+1.3.1.21	S_SCREEN	모양	미추출	src/ui/screens/screen.h:4	S_SET,S_GKB,S_SHIM	S_LINES,S_CONF,S_PAD,S_DIAG,S_SHIM	미추출
+1.3.1.22	S_SCREEN	메뉴 화면비	미추출	src/ui/screens/screen.h:4	S_SET,S_GKB,S_SHIM	S_LINES,S_CONF,S_PAD,S_DIAG,S_SHIM	미추출
+1.3.4.1	S_CONF	적용 범위	미추출	src/ui/screens/conf.h:10	S_SCREEN,S_PAD,S_HOT,S_EXT,S_SET,S_GKB,S_DIAG,S_LINES	미추출	미추출
+1.3.4.2	S_CONF	BGM 음량	미추출	src/ui/screens/conf.h:10	S_SCREEN,S_PAD,S_HOT,S_EXT,S_SET,S_GKB,S_DIAG,S_LINES	미추출	미추출
+1.3.4.3	S_CONF	효과음 음량	미추출	src/ui/screens/conf.h:10	S_SCREEN,S_PAD,S_HOT,S_EXT,S_SET,S_GKB,S_DIAG,S_LINES	미추출	미추출
+1.3.4.4	S_CONF	미추출	미추출	src/ui/screens/conf.h:10	S_SCREEN,S_PAD,S_HOT,S_EXT,S_SET,S_GKB,S_DIAG,S_LINES	미추출	미추출
+1.3.4.5	S_CONF	pad_decide	미추출	src/ui/screens/conf.h:10	S_SCREEN,S_PAD,S_HOT,S_EXT,S_SET,S_GKB,S_DIAG,S_LINES	미추출	미추출
+1.3.4.6	S_CONF	배속 배율	미추출	src/ui/screens/conf.h:10	S_SCREEN,S_PAD,S_HOT,S_EXT,S_SET,S_GKB,S_DIAG,S_LINES	미추출	미추출
+1.3.4.7	S_CONF	배속 방식	미추출	src/ui/screens/conf.h:10	S_SCREEN,S_PAD,S_HOT,S_EXT,S_SET,S_GKB,S_DIAG,S_LINES	미추출	미추출
+1.3.4.8	S_CONF	배속 중 소리	미추출	src/ui/screens/conf.h:10	S_SCREEN,S_PAD,S_HOT,S_EXT,S_SET,S_GKB,S_DIAG,S_LINES	미추출	미추출
+1.3.4.9	S_CONF	부팅 시퀀스	미추출	src/ui/screens/conf.h:10	S_SCREEN,S_PAD,S_HOT,S_EXT,S_SET,S_GKB,S_DIAG,S_LINES	미추출	미추출
+1.3.4.10	S_CONF	배속 표시	미추출	src/ui/screens/conf.h:10	S_SCREEN,S_PAD,S_HOT,S_EXT,S_SET,S_GKB,S_DIAG,S_LINES	미추출	미추출
+1.3.4.11	S_CONF	버튼 표시	미추출	src/ui/screens/conf.h:10	S_SCREEN,S_PAD,S_HOT,S_EXT,S_SET,S_GKB,S_DIAG,S_LINES	미추출	미추출
+1.3.4.12	S_CONF	게임 글꼴 (한글)	미추출	src/ui/screens/conf.h:10	S_SCREEN,S_PAD,S_HOT,S_EXT,S_SET,S_GKB,S_DIAG,S_LINES	미추출	미추출
+1.3.4.13	S_CONF	게임 글꼴 (일본어)	미추출	src/ui/screens/conf.h:10	S_SCREEN,S_PAD,S_HOT,S_EXT,S_SET,S_GKB,S_DIAG,S_LINES	미추출	미추출
+1.3.4.14	S_CONF	언어 / Language / 言語	미추출	src/ui/screens/conf.h:10	S_SCREEN,S_PAD,S_HOT,S_EXT,S_SET,S_GKB,S_DIAG,S_LINES	미추출	미추출
+1.3.4.15	S_CONF	indiv_reset	미추출	src/ui/screens/conf.h:10	S_SCREEN,S_PAD,S_HOT,S_EXT,S_SET,S_GKB,S_DIAG,S_LINES	미추출	미추출
+1.3.4.16	S_CONF	snd_disk	미추출	src/ui/screens/conf.h:10	S_SCREEN,S_PAD,S_HOT,S_EXT,S_SET,S_GKB,S_DIAG,S_LINES	미추출	미추출
+1.3.4.17	S_CONF	snd_dvol	미추출	src/ui/screens/conf.h:10	S_SCREEN,S_PAD,S_HOT,S_EXT,S_SET,S_GKB,S_DIAG,S_LINES	미추출	미추출
+1.3.4.18	S_CONF	CPU 속도	미추출	src/ui/screens/conf.h:10	S_SCREEN,S_PAD,S_HOT,S_EXT,S_SET,S_GKB,S_DIAG,S_LINES	미추출	미추출
+1.3.4.19	S_CONF	기동 시퀀스	미추출	src/ui/screens/conf.h:10	S_SCREEN,S_PAD,S_HOT,S_EXT,S_SET,S_GKB,S_DIAG,S_LINES	미추출	미추출
+1.3.4.20	S_CONF	HDD 회전음	미추출	src/ui/screens/conf.h:10	S_SCREEN,S_PAD,S_HOT,S_EXT,S_SET,S_GKB,S_DIAG,S_LINES	미추출	미추출
+1.3.4.21	S_CONF	회전음 음량	미추출	src/ui/screens/conf.h:10	S_SCREEN,S_PAD,S_HOT,S_EXT,S_SET,S_GKB,S_DIAG,S_LINES	미추출	미추출
+1.3.4.22	S_CONF	위치 모드	미추출	src/ui/screens/conf.h:10	S_SCREEN,S_PAD,S_HOT,S_EXT,S_SET,S_GKB,S_DIAG,S_LINES	미추출	미추출
+1.3.4.23	S_CONF	위치 변	미추출	src/ui/screens/conf.h:10	S_SCREEN,S_PAD,S_HOT,S_EXT,S_SET,S_GKB,S_DIAG,S_LINES	미추출	미추출
+1.3.4.24	S_CONF	위치 정렬	미추출	src/ui/screens/conf.h:10	S_SCREEN,S_PAD,S_HOT,S_EXT,S_SET,S_GKB,S_DIAG,S_LINES	미추출	미추출
+1.3.4.25	S_CONF	직접 위치	미추출	src/ui/screens/conf.h:10	S_SCREEN,S_PAD,S_HOT,S_EXT,S_SET,S_GKB,S_DIAG,S_LINES	미추출	미추출
+1.3.4.26	S_CONF	메뉴 클릭음	미추출	src/ui/screens/conf.h:10	S_SCREEN,S_PAD,S_HOT,S_EXT,S_SET,S_GKB,S_DIAG,S_LINES	미추출	미추출
+1.3.4.27	S_CONF	글꼴 폴더	미추출	src/ui/screens/conf.h:10	S_SCREEN,S_PAD,S_HOT,S_EXT,S_SET,S_GKB,S_DIAG,S_LINES	미추출	미추출
+1.3.4.28	S_CONF	cpu_core	미추출	src/ui/screens/conf.h:10	S_SCREEN,S_PAD,S_HOT,S_EXT,S_SET,S_GKB,S_DIAG,S_LINES	미추출	미추출
+1.3.4.29	S_CONF	touchfx	미추출	src/ui/screens/conf.h:10	S_SCREEN,S_PAD,S_HOT,S_EXT,S_SET,S_GKB,S_DIAG,S_LINES	미추출	미추출
+1.3.4.30	S_CONF	tfxsz	미추출	src/ui/screens/conf.h:10	S_SCREEN,S_PAD,S_HOT,S_EXT,S_SET,S_GKB,S_DIAG,S_LINES	미추출	미추출
+1.3.4.31	S_CONF	tfxmouse	미추출	src/ui/screens/conf.h:10	S_SCREEN,S_PAD,S_HOT,S_EXT,S_SET,S_GKB,S_DIAG,S_LINES	미추출	미추출
+1.3.4.32	S_CONF	tmouse	미추출	src/ui/screens/conf.h:10	S_SCREEN,S_PAD,S_HOT,S_EXT,S_SET,S_GKB,S_DIAG,S_LINES	미추출	미추출
+1.3.4.33	S_CONF	backpos	미추출	src/ui/screens/conf.h:10	S_SCREEN,S_PAD,S_HOT,S_EXT,S_SET,S_GKB,S_DIAG,S_LINES	미추출	미추출
+1.3.4.34	S_CONF	set_vibe	미추출	src/ui/screens/conf.h:10	S_SCREEN,S_PAD,S_HOT,S_EXT,S_SET,S_GKB,S_DIAG,S_LINES	미추출	미추출
+1.3.4.35	S_CONF	진동 세기	미추출	src/ui/screens/conf.h:10	S_SCREEN,S_PAD,S_HOT,S_EXT,S_SET,S_GKB,S_DIAG,S_LINES	미추출	미추출
+1.3.4.36	S_CONF	snd_voice	미추출	src/ui/screens/conf.h:10	S_SCREEN,S_PAD,S_HOT,S_EXT,S_SET,S_GKB,S_DIAG,S_LINES	미추출	미추출
+1.3.4.37	S_CONF	줄 음량 설정	미추출	src/ui/screens/conf.h:10	S_SCREEN,S_PAD,S_HOT,S_EXT,S_SET,S_GKB,S_DIAG,S_LINES	미추출	미추출
+1.3.4.38	S_CONF	컨트롤러  >	미추출	src/ui/screens/conf.h:10	S_SCREEN,S_PAD,S_HOT,S_EXT,S_SET,S_GKB,S_DIAG,S_LINES	미추출	미추출
+1.3.4.39	S_CONF	터치  >	미추출	src/ui/screens/conf.h:10	S_SCREEN,S_PAD,S_HOT,S_EXT,S_SET,S_GKB,S_DIAG,S_LINES	미추출	미추출
+1.3.4.40	S_CONF	화면 위 버튼  >	미추출	src/ui/screens/conf.h:10	S_SCREEN,S_PAD,S_HOT,S_EXT,S_SET,S_GKB,S_DIAG,S_LINES	미추출	미추출
+1.3.4.41	S_CONF	맵핑  >	미추출	src/ui/screens/conf.h:10	S_SCREEN,S_PAD,S_HOT,S_EXT,S_SET,S_GKB,S_DIAG,S_LINES	미추출	미추출
+1.3.4.42	S_CONF	글꼴 설정  >	미추출	src/ui/screens/conf.h:10	S_SCREEN,S_PAD,S_HOT,S_EXT,S_SET,S_GKB,S_DIAG,S_LINES	미추출	미추출
+1.3.4.43	S_CONF	진단  >	미추출	src/ui/screens/conf.h:10	S_SCREEN,S_PAD,S_HOT,S_EXT,S_SET,S_GKB,S_DIAG,S_LINES	미추출	미추출
+1.3.4.44	S_CONF	부팅 시퀀스 다시 보기	미추출	src/ui/screens/conf.h:10	S_SCREEN,S_PAD,S_HOT,S_EXT,S_SET,S_GKB,S_DIAG,S_LINES	미추출	미추출
+1.3.4.45	S_CONF	오버레이 크기	미추출	src/ui/screens/conf.h:10	S_SCREEN,S_PAD,S_HOT,S_EXT,S_SET,S_GKB,S_DIAG,S_LINES	미추출	미추출
+1.3.4.46	S_CONF	오버레이 평소 진하기	미추출	src/ui/screens/conf.h:10	S_SCREEN,S_PAD,S_HOT,S_EXT,S_SET,S_GKB,S_DIAG,S_LINES	미추출	미추출
+1.3.4.47	S_CONF	패드 연결 시 숨김	미추출	src/ui/screens/conf.h:10	S_SCREEN,S_PAD,S_HOT,S_EXT,S_SET,S_GKB,S_DIAG,S_LINES	미추출	미추출
+1.3.4.48	S_CONF	메뉴 글꼴	미추출	src/ui/screens/conf.h:10	S_SCREEN,S_PAD,S_HOT,S_EXT,S_SET,S_GKB,S_DIAG,S_LINES	미추출	미추출
+1.3.4.49	S_CONF	터치 키 표시	미추출	src/ui/screens/conf.h:10	S_SCREEN,S_PAD,S_HOT,S_EXT,S_SET,S_GKB,S_DIAG,S_LINES	미추출	미추출
+1.3.4.50	S_CONF	터치 모드	미추출	src/ui/screens/conf.h:10	S_SCREEN,S_PAD,S_HOT,S_EXT,S_SET,S_GKB,S_DIAG,S_LINES	미추출	미추출
+1.3.4.51	S_CONF	방향 입력	미추출	src/ui/screens/conf.h:10	S_SCREEN,S_PAD,S_HOT,S_EXT,S_SET,S_GKB,S_DIAG,S_LINES	미추출	미추출
+1.3.4.52	S_CONF	터치 배치 편집	미추출	src/ui/screens/conf.h:10	S_SCREEN,S_PAD,S_HOT,S_EXT,S_SET,S_GKB,S_DIAG,S_LINES	미추출	미추출
+1.3.4.53	S_CONF	터치 스틱 조종	미추출	src/ui/screens/conf.h:10	S_SCREEN,S_PAD,S_HOT,S_EXT,S_SET,S_GKB,S_DIAG,S_LINES	미추출	미추출
+1.3.4.54	S_CONF	마우스 방식	미추출	src/ui/screens/conf.h:10	S_SCREEN,S_PAD,S_HOT,S_EXT,S_SET,S_GKB,S_DIAG,S_LINES	미추출	미추출
+1.3.4.55	S_CONF	마우스 가속	미추출	src/ui/screens/conf.h:10	S_SCREEN,S_PAD,S_HOT,S_EXT,S_SET,S_GKB,S_DIAG,S_LINES	미추출	미추출
+1.3.4.56	S_CONF	마우스 감도	미추출	src/ui/screens/conf.h:10	S_SCREEN,S_PAD,S_HOT,S_EXT,S_SET,S_GKB,S_DIAG,S_LINES	미추출	미추출
+1.3.4.57	S_CONF	두 손가락 우클릭	미추출	src/ui/screens/conf.h:10	S_SCREEN,S_PAD,S_HOT,S_EXT,S_SET,S_GKB,S_DIAG,S_LINES	미추출	미추출
+1.3.4.58	S_CONF	마우스  >	미추출	src/ui/screens/conf.h:10	S_SCREEN,S_PAD,S_HOT,S_EXT,S_SET,S_GKB,S_DIAG,S_LINES	미추출	미추출
+1.3.4.59	S_CONF	pad_stk_l	미추출	src/ui/screens/conf.h:10	S_SCREEN,S_PAD,S_HOT,S_EXT,S_SET,S_GKB,S_DIAG,S_LINES	미추출	미추출
+1.3.4.60	S_CONF	pad_stk_r	미추출	src/ui/screens/conf.h:10	S_SCREEN,S_PAD,S_HOT,S_EXT,S_SET,S_GKB,S_DIAG,S_LINES	미추출	미추출
+1.3.4.61	S_CONF	pad_msp	미추출	src/ui/screens/conf.h:10	S_SCREEN,S_PAD,S_HOT,S_EXT,S_SET,S_GKB,S_DIAG,S_LINES	미추출	미추출
+1.3.4.62	S_CONF	pad_dz_l	미추출	src/ui/screens/conf.h:10	S_SCREEN,S_PAD,S_HOT,S_EXT,S_SET,S_GKB,S_DIAG,S_LINES	미추출	미추출
+1.3.4.63	S_CONF	pad_dz_r	미추출	src/ui/screens/conf.h:10	S_SCREEN,S_PAD,S_HOT,S_EXT,S_SET,S_GKB,S_DIAG,S_LINES	미추출	미추출
+1.3.4.64	S_CONF	위 화면 조작 표시	미추출	src/ui/screens/conf.h:10	S_SCREEN,S_PAD,S_HOT,S_EXT,S_SET,S_GKB,S_DIAG,S_LINES	미추출	미추출
+1.3.4.65	S_CONF	앱 아이콘	미추출	src/ui/screens/conf.h:10	S_SCREEN,S_PAD,S_HOT,S_EXT,S_SET,S_GKB,S_DIAG,S_LINES	미추출	미추출
+1.3.4.66	S_CONF	아래 화면 배치	미추출	src/ui/screens/conf.h:10	S_SCREEN,S_PAD,S_HOT,S_EXT,S_SET,S_GKB,S_DIAG,S_LINES	미추출	미추출
+1.3.4.67	S_CONF	ch_waitgame	미추출	src/ui/screens/conf.h:10	S_SCREEN,S_PAD,S_HOT,S_EXT,S_SET,S_GKB,S_DIAG,S_LINES	미추출	미추출
+1.3.4.68	S_CONF	FM 보드 응답	미추출	src/ui/screens/conf.h:10	S_SCREEN,S_PAD,S_HOT,S_EXT,S_SET,S_GKB,S_DIAG,S_LINES	미추출	미추출
+1.3.4.69	S_CONF	사용자 SF 파일	미추출	src/ui/screens/conf.h:10	S_SCREEN,S_PAD,S_HOT,S_EXT,S_SET,S_GKB,S_DIAG,S_LINES	미추출	미추출
+1.3.4.70	S_CONF	MIDI	미추출	src/ui/screens/conf.h:10	S_SCREEN,S_PAD,S_HOT,S_EXT,S_SET,S_GKB,S_DIAG,S_LINES	미추출	미추출
+1.3.4.71	S_CONF	미추출	미추출	src/ui/screens/conf.h:10	S_SCREEN,S_PAD,S_HOT,S_EXT,S_SET,S_GKB,S_DIAG,S_LINES	미추출	미추출
+1.3.4.72	S_CONF	MIDI 음원	미추출	src/ui/screens/conf.h:10	S_SCREEN,S_PAD,S_HOT,S_EXT,S_SET,S_GKB,S_DIAG,S_LINES	미추출	미추출
+G.1.3.5.2.1	S_SAVE	인포메이션	미추출	src/ui/screens/save.h:4	S_GAME	S_START	미추출
 1.5.1	S_EXTRA	이 작품	미추출	src/ui/screens/extra.h:9	S_MAIN,S_PICK,S_ENT,S_SET,S_GKB	S_SET,S_ENT	미추출
 1.5.2	S_EXTRA	인포메이션	미추출	src/ui/screens/extra.h:9	S_MAIN,S_PICK,S_ENT,S_SET,S_GKB	S_SET,S_ENT	미추출
 1.5.3	S_EXTRA	실행 방법  >	미추출	src/ui/screens/extra.h:9	S_MAIN,S_PICK,S_ENT,S_SET,S_GKB	S_SET,S_ENT	미추출
@@ -102,20 +104,31 @@ G.1.3.5.2.1	S_SAVE	인포메이션	미추출	src/ui/screens/save.h:3	S_GAME	S_ST
 1.5.5	S_EXTRA	lang_set	미추출	src/ui/screens/extra.h:9	S_MAIN,S_PICK,S_ENT,S_SET,S_GKB	S_SET,S_ENT	미추출
 1.5.6	S_EXTRA	슬롯 규칙	미추출	src/ui/screens/extra.h:9	S_MAIN,S_PICK,S_ENT,S_SET,S_GKB	S_SET,S_ENT	미추출
 1.5.7	S_EXTRA	원본으로 초기화	미추출	src/ui/screens/extra.h:9	S_MAIN,S_PICK,S_ENT,S_SET,S_GKB	S_SET,S_ENT	미추출
-1.4.1	S_QUIT	취소	미추출	src/ui/screens/quit.h:3	S_MAIN,S_GAME	S_GAME,S_MAIN	미추출
-1.4.2	S_QUIT	pg_quit	미추출	src/ui/screens/quit.h:3	S_MAIN,S_GAME	S_GAME,S_MAIN	미추출
-G.1.3.5.1	S_GAME	pg_title	미추출	src/ui/screens/game.h:3	S_QUIT,S_SWAP,S_PAD,S_SET,S_GKB,S_CHEAT	S_PAD,S_SAVE,S_SWAP,S_SET,S_GKB,S_QUIT	미추출
-G.1.3.5.2	S_GAME	pad_assign	미추출	src/ui/screens/game.h:3	S_QUIT,S_SWAP,S_PAD,S_SET,S_GKB,S_CHEAT	S_PAD,S_SAVE,S_SWAP,S_SET,S_GKB,S_QUIT	미추출
-G.1.3.5.3	S_GAME	pg_resume	미추출	src/ui/screens/game.h:3	S_QUIT,S_SWAP,S_PAD,S_SET,S_GKB,S_CHEAT	S_PAD,S_SAVE,S_SWAP,S_SET,S_GKB,S_QUIT	미추출
-G.1.3.5.4	S_GAME	pg_save	미추출	src/ui/screens/game.h:3	S_QUIT,S_SWAP,S_PAD,S_SET,S_GKB,S_CHEAT	S_PAD,S_SAVE,S_SWAP,S_SET,S_GKB,S_QUIT	미추출
-G.1.3.5.5	S_GAME	pg_load	미추출	src/ui/screens/game.h:3	S_QUIT,S_SWAP,S_PAD,S_SET,S_GKB,S_CHEAT	S_PAD,S_SAVE,S_SWAP,S_SET,S_GKB,S_QUIT	미추출
-G.1.3.5.6	S_GAME	pg_swap	미추출	src/ui/screens/game.h:3	S_QUIT,S_SWAP,S_PAD,S_SET,S_GKB,S_CHEAT	S_PAD,S_SAVE,S_SWAP,S_SET,S_GKB,S_QUIT	미추출
-G.1.3.5.7	S_GAME	pg_set	미추출	src/ui/screens/game.h:3	S_QUIT,S_SWAP,S_PAD,S_SET,S_GKB,S_CHEAT	S_PAD,S_SAVE,S_SWAP,S_SET,S_GKB,S_QUIT	미추출
-G.1.3.5.8	S_GAME	전역으로 저장	미추출	src/ui/screens/game.h:3	S_QUIT,S_SWAP,S_PAD,S_SET,S_GKB,S_CHEAT	S_PAD,S_SAVE,S_SWAP,S_SET,S_GKB,S_QUIT	미추출
-G.1.3.5.9	S_GAME	pg_kb	미추출	src/ui/screens/game.h:3	S_QUIT,S_SWAP,S_PAD,S_SET,S_GKB,S_CHEAT	S_PAD,S_SAVE,S_SWAP,S_SET,S_GKB,S_QUIT	미추출
-G.1.3.5.10	S_GAME	pg_cheat	미추출	src/ui/screens/game.h:3	S_QUIT,S_SWAP,S_PAD,S_SET,S_GKB,S_CHEAT	S_PAD,S_SAVE,S_SWAP,S_SET,S_GKB,S_QUIT	미추출
-G.1.3.5.11	S_GAME	pg_main	미추출	src/ui/screens/game.h:3	S_QUIT,S_SWAP,S_PAD,S_SET,S_GKB,S_CHEAT	S_PAD,S_SAVE,S_SWAP,S_SET,S_GKB,S_QUIT	미추출
-G.1.3.5.12	S_GAME	pg_quit	미추출	src/ui/screens/game.h:3	S_QUIT,S_SWAP,S_PAD,S_SET,S_GKB,S_CHEAT	S_PAD,S_SAVE,S_SWAP,S_SET,S_GKB,S_QUIT	미추출
+1.4.1	S_QUIT	취소	미추출	src/ui/screens/quit.h:4	S_MAIN,S_GAME	S_GAME,S_MAIN	미추출
+1.4.2	S_QUIT	pg_quit	미추출	src/ui/screens/quit.h:4	S_MAIN,S_GAME	S_GAME,S_MAIN	미추출
+G.1.3.5.1	S_GAME	pg_title	미추출	src/ui/screens/game.h:4	S_QUIT,S_SWAP,S_PAD,S_SET,S_GKB,S_CHEAT	S_PAD,S_SAVE,S_SWAP,S_SET,S_GKB,S_QUIT	미추출
+G.1.3.5.2	S_GAME	pad_assign	미추출	src/ui/screens/game.h:4	S_QUIT,S_SWAP,S_PAD,S_SET,S_GKB,S_CHEAT	S_PAD,S_SAVE,S_SWAP,S_SET,S_GKB,S_QUIT	미추출
+G.1.3.5.3	S_GAME	pg_resume	미추출	src/ui/screens/game.h:4	S_QUIT,S_SWAP,S_PAD,S_SET,S_GKB,S_CHEAT	S_PAD,S_SAVE,S_SWAP,S_SET,S_GKB,S_QUIT	미추출
+G.1.3.5.4	S_GAME	pg_save	미추출	src/ui/screens/game.h:4	S_QUIT,S_SWAP,S_PAD,S_SET,S_GKB,S_CHEAT	S_PAD,S_SAVE,S_SWAP,S_SET,S_GKB,S_QUIT	미추출
+G.1.3.5.5	S_GAME	pg_load	미추출	src/ui/screens/game.h:4	S_QUIT,S_SWAP,S_PAD,S_SET,S_GKB,S_CHEAT	S_PAD,S_SAVE,S_SWAP,S_SET,S_GKB,S_QUIT	미추출
+G.1.3.5.6	S_GAME	pg_swap	미추출	src/ui/screens/game.h:4	S_QUIT,S_SWAP,S_PAD,S_SET,S_GKB,S_CHEAT	S_PAD,S_SAVE,S_SWAP,S_SET,S_GKB,S_QUIT	미추출
+G.1.3.5.7	S_GAME	pg_set	미추출	src/ui/screens/game.h:4	S_QUIT,S_SWAP,S_PAD,S_SET,S_GKB,S_CHEAT	S_PAD,S_SAVE,S_SWAP,S_SET,S_GKB,S_QUIT	미추출
+G.1.3.5.8	S_GAME	전역으로 저장	미추출	src/ui/screens/game.h:4	S_QUIT,S_SWAP,S_PAD,S_SET,S_GKB,S_CHEAT	S_PAD,S_SAVE,S_SWAP,S_SET,S_GKB,S_QUIT	미추출
+G.1.3.5.9	S_GAME	pg_kb	미추출	src/ui/screens/game.h:4	S_QUIT,S_SWAP,S_PAD,S_SET,S_GKB,S_CHEAT	S_PAD,S_SAVE,S_SWAP,S_SET,S_GKB,S_QUIT	미추출
+G.1.3.5.10	S_GAME	pg_cheat	미추출	src/ui/screens/game.h:4	S_QUIT,S_SWAP,S_PAD,S_SET,S_GKB,S_CHEAT	S_PAD,S_SAVE,S_SWAP,S_SET,S_GKB,S_QUIT	미추출
+G.1.3.5.11	S_GAME	pg_main	미추출	src/ui/screens/game.h:4	S_QUIT,S_SWAP,S_PAD,S_SET,S_GKB,S_CHEAT	S_PAD,S_SAVE,S_SWAP,S_SET,S_GKB,S_QUIT	미추출
+G.1.3.5.12	S_GAME	pg_quit	미추출	src/ui/screens/game.h:4	S_QUIT,S_SWAP,S_PAD,S_SET,S_GKB,S_CHEAT	S_PAD,S_SAVE,S_SWAP,S_SET,S_GKB,S_QUIT	미추출
+G.1.3.5.13	S_GAME	pad_assign	미추출	src/ui/screens/game.h:4	S_QUIT,S_SWAP,S_PAD,S_SET,S_GKB,S_CHEAT	S_PAD,S_SAVE,S_SWAP,S_SET,S_GKB,S_QUIT	미추출
+G.1.3.5.14	S_GAME	pg_resume	미추출	src/ui/screens/game.h:4	S_QUIT,S_SWAP,S_PAD,S_SET,S_GKB,S_CHEAT	S_PAD,S_SAVE,S_SWAP,S_SET,S_GKB,S_QUIT	미추출
+G.1.3.5.15	S_GAME	pg_save	미추출	src/ui/screens/game.h:4	S_QUIT,S_SWAP,S_PAD,S_SET,S_GKB,S_CHEAT	S_PAD,S_SAVE,S_SWAP,S_SET,S_GKB,S_QUIT	미추출
+G.1.3.5.16	S_GAME	pg_load	미추출	src/ui/screens/game.h:4	S_QUIT,S_SWAP,S_PAD,S_SET,S_GKB,S_CHEAT	S_PAD,S_SAVE,S_SWAP,S_SET,S_GKB,S_QUIT	미추출
+G.1.3.5.17	S_GAME	pg_swap	미추출	src/ui/screens/game.h:4	S_QUIT,S_SWAP,S_PAD,S_SET,S_GKB,S_CHEAT	S_PAD,S_SAVE,S_SWAP,S_SET,S_GKB,S_QUIT	미추출
+G.1.3.5.18	S_GAME	pg_set	미추출	src/ui/screens/game.h:4	S_QUIT,S_SWAP,S_PAD,S_SET,S_GKB,S_CHEAT	S_PAD,S_SAVE,S_SWAP,S_SET,S_GKB,S_QUIT	미추출
+G.1.3.5.19	S_GAME	전역으로 저장	미추출	src/ui/screens/game.h:4	S_QUIT,S_SWAP,S_PAD,S_SET,S_GKB,S_CHEAT	S_PAD,S_SAVE,S_SWAP,S_SET,S_GKB,S_QUIT	미추출
+G.1.3.5.20	S_GAME	pg_kb	미추출	src/ui/screens/game.h:4	S_QUIT,S_SWAP,S_PAD,S_SET,S_GKB,S_CHEAT	S_PAD,S_SAVE,S_SWAP,S_SET,S_GKB,S_QUIT	미추출
+G.1.3.5.21	S_GAME	pg_cheat	미추출	src/ui/screens/game.h:4	S_QUIT,S_SWAP,S_PAD,S_SET,S_GKB,S_CHEAT	S_PAD,S_SAVE,S_SWAP,S_SET,S_GKB,S_QUIT	미추출
+G.1.3.5.22	S_GAME	pg_main	미추출	src/ui/screens/game.h:4	S_QUIT,S_SWAP,S_PAD,S_SET,S_GKB,S_CHEAT	S_PAD,S_SAVE,S_SWAP,S_SET,S_GKB,S_QUIT	미추출
+G.1.3.5.23	S_GAME	pg_quit	미추출	src/ui/screens/game.h:4	S_QUIT,S_SWAP,S_PAD,S_SET,S_GKB,S_CHEAT	S_PAD,S_SAVE,S_SWAP,S_SET,S_GKB,S_QUIT	미추출
 1.3.8.1	S_KEYS	PC-98 키 보내기	미추출	src/ui/screens/keys.h:3	S_SET,S_GKB	S_GKB	미추출
 1.3.8.2	S_KEYS	F10	미추출	src/ui/screens/keys.h:3	S_SET,S_GKB	S_GKB	미추출
 1.3.8.3	S_KEYS	1	미추출	src/ui/screens/keys.h:3	S_SET,S_GKB	S_GKB	미추출
@@ -140,16 +153,16 @@ G.1.3.5.12	S_GAME	pg_quit	미추출	src/ui/screens/game.h:3	S_QUIT,S_SWAP,S_PAD,
 1.3.2.12	S_HELP	        F10 / 숫자 1-7 / KANA 는 메뉴의 「PC-98 키 보내기」로만 보냄	미추출	src/ui/screens/help.h:17	S_SET,S_GKB	S_SET	미추출
 1.3.2.13	S_HELP	help_menu4	미추출	src/ui/screens/help.h:17	S_SET,S_GKB	S_SET	미추출
 1.1.1	S_START	미추출	미추출	src/ui/screens/start.h:1	S_MAIN,S_PICK,S_SAVE	미추출	미추출
-1.3.5.3.1	S_SWAP	디스크 교체	미추출	src/ui/screens/swap.h:3	S_GAME,S_SWAPI	S_SWAPI,S_GAME	미추출
+1.3.5.3.1	S_SWAP	디스크 교체	미추출	src/ui/screens/swap.h:4	S_GAME,S_SWAPI	S_SWAPI,S_GAME	미추출
 1.3.5.3.1.1	S_SWAPI	미추출	미추출	src/ui/screens/swapi.h:3	S_SWAP	S_SWAP	미추출
 1.3.3.1	S_ABOUT	정보·라이선스	미추출	src/ui/screens/about.h:3	S_SET,S_GKB	S_SET	미추출
 1.3.3.2	S_ABOUT	DOSBox-X : GNU General Public License v2 이상 (DOSBox-X 팀과 기여자들)	미추출	src/ui/screens/about.h:3	S_SET,S_GKB	S_SET	미추출
 1.3.3.3	S_ABOUT	           소스 코드 : https://github.com/joncampbell123/dosbox-x	미추출	src/ui/screens/about.h:3	S_SET,S_GKB	S_SET	미추출
 1.3.3.4	S_ABOUT	SDL2 : zlib 라이선스     libpng · zlib : 각 라이선스	미추출	src/ui/screens/about.h:3	S_SET,S_GKB	S_SET	미추출
 1.3.3.5	S_ABOUT	UI 글꼴 : Neo둥근모 (SIL Open Font License 1.1)	미추출	src/ui/screens/about.h:3	S_SET,S_GKB	S_SET	미추출
-1.3.3.6	S_ABOUT	GPL 조건에 따라 이 프로그램은 보증 없이 제공됩니다.	미추출	src/ui/screens/about.h:3	S_SET,S_GKB	S_SET	미추출
-1.3.3.7	S_ABOUT	게임 디스크 이미지는 이 프로그램에 포함되지 않으며, 각 저작권자의 것입니다.	미추출	src/ui/screens/about.h:3	S_SET,S_GKB	S_SET	미추출
-1.3.3.8	S_ABOUT	mimpi_credit	미추출	src/ui/screens/about.h:3	S_SET,S_GKB	S_SET	미추출
+1.3.3.6	S_ABOUT	RCP/MMD 재생 : MidiConverters rcp2mid/mmd2mid (GPL-2.0, (c) Valley Bell)	미추출	src/ui/screens/about.h:3	S_SET,S_GKB	S_SET	미추출
+1.3.3.7	S_ABOUT	GPL 조건에 따라 이 프로그램은 보증 없이 제공됩니다.	미추출	src/ui/screens/about.h:3	S_SET,S_GKB	S_SET	미추출
+1.3.3.8	S_ABOUT	게임 디스크 이미지는 이 프로그램에 포함되지 않으며, 각 저작권자의 것입니다.	미추출	src/ui/screens/about.h:3	S_SET,S_GKB	S_SET	미추출
 1.2.1.1	S_ADD	작품 추가	미추출	src/ui/screens/add.h:3	S_PICK,S_STEM,S_TIDY	S_PICK	미추출
 1.2.1.2	S_ADD	인포메이션	미추출	src/ui/screens/add.h:3	S_PICK,S_STEM,S_TIDY	S_PICK	미추출
 1.2.1.3	S_ADD	이미지 파일 고르기	미추출	src/ui/screens/add.h:3	S_PICK,S_STEM,S_TIDY	S_PICK	미추출
@@ -196,7 +209,7 @@ G.1.3.5.12	S_GAME	pg_quit	미추출	src/ui/screens/game.h:3	S_QUIT,S_SWAP,S_PAD,
 35.1	S_OSK	미추출	미추출	src/ui/screens/osk.h:3	미추출	미추출	미추출
 36.1	S_NAME	이름 고르기	미추출	src/ui/screens/name.h:3	S_EDIT	S_EDIT	미추출
 36.2	S_NAME	설명	미추출	src/ui/screens/name.h:3	S_EDIT	S_EDIT	미추출
-37.1	S_YN	미추출	미추출	src/ui/screens/yn.h:3	미추출	미추출	미추출
+37.1	S_YN	미추출	미추출	src/ui/screens/yn.h:4	미추출	미추출	미추출
 38.1	S_HDDASK	예, 새로 만듭니다	미추출	src/ui/screens/hddask.h:3	S_EDIT	S_EDIT,S_MAIN	미추출
 38.2	S_HDDASK	이미 있는 HDD 를 씁니다	미추출	src/ui/screens/hddask.h:3	S_EDIT	S_EDIT,S_MAIN	미추출
 38.3	S_HDDASK	취소	미추출	src/ui/screens/hddask.h:3	S_EDIT	S_EDIT,S_MAIN	미추출
@@ -214,26 +227,26 @@ G.1.3.5.12	S_GAME	pg_quit	미추출	src/ui/screens/game.h:3	S_QUIT,S_SWAP,S_PAD,
 1.3.1.3.4.1	S_HOT	hot_title	미추출	src/ui/screens/hot.h:51	S_PAD,S_EXT	S_CONF,S_PAD,S_EXT	미추출
 1.3.1.3.4.3.1	S_EXT	hot_title	미추출	src/ui/screens/ext.h:9	S_PADKEY,S_HOT	S_CONF,S_HOT	미추출
 42.1	S_KBPICK	미추출	미추출	src/ui/screens/kbpick.h:22	미추출	S_PADKEY	미추출
-1.3.1	S_SET	pg_kb	미추출	src/ui/screens/set.h:4	S_MAIN,S_EXTRA,S_GAME,S_HELP,S_ABOUT	S_SCREEN,S_HELP,S_ABOUT,S_CONF,S_GAME,S_EXTRA,S_MAIN,S_KEYS	미추출
-1.3.2	S_SET	화면	미추출	src/ui/screens/set.h:4	S_MAIN,S_EXTRA,S_GAME,S_HELP,S_ABOUT	S_SCREEN,S_HELP,S_ABOUT,S_CONF,S_GAME,S_EXTRA,S_MAIN,S_KEYS	미추출
-1.3.3	S_SET	소리	미추출	src/ui/screens/set.h:4	S_MAIN,S_EXTRA,S_GAME,S_HELP,S_ABOUT	S_SCREEN,S_HELP,S_ABOUT,S_CONF,S_GAME,S_EXTRA,S_MAIN,S_KEYS	미추출
-1.3.4	S_SET	조작	미추출	src/ui/screens/set.h:4	S_MAIN,S_EXTRA,S_GAME,S_HELP,S_ABOUT	S_SCREEN,S_HELP,S_ABOUT,S_CONF,S_GAME,S_EXTRA,S_MAIN,S_KEYS	미추출
-1.3.5	S_SET	시스템	미추출	src/ui/screens/set.h:4	S_MAIN,S_EXTRA,S_GAME,S_HELP,S_ABOUT	S_SCREEN,S_HELP,S_ABOUT,S_CONF,S_GAME,S_EXTRA,S_MAIN,S_KEYS	미추출
-1.3.6	S_SET	gkb_keys	미추출	src/ui/screens/set.h:4	S_MAIN,S_EXTRA,S_GAME,S_HELP,S_ABOUT	S_SCREEN,S_HELP,S_ABOUT,S_CONF,S_GAME,S_EXTRA,S_MAIN,S_KEYS	미추출
-1.3.7	S_SET	gkb_kbd	미추출	src/ui/screens/set.h:4	S_MAIN,S_EXTRA,S_GAME,S_HELP,S_ABOUT	S_SCREEN,S_HELP,S_ABOUT,S_CONF,S_GAME,S_EXTRA,S_MAIN,S_KEYS	미추출
-1.3.8	S_SET	gkb_btn	미추출	src/ui/screens/set.h:4	S_MAIN,S_EXTRA,S_GAME,S_HELP,S_ABOUT	S_SCREEN,S_HELP,S_ABOUT,S_CONF,S_GAME,S_EXTRA,S_MAIN,S_KEYS	미추출
-1.3.9	S_SET	gkb_sh	미추출	src/ui/screens/set.h:4	S_MAIN,S_EXTRA,S_GAME,S_HELP,S_ABOUT	S_SCREEN,S_HELP,S_ABOUT,S_CONF,S_GAME,S_EXTRA,S_MAIN,S_KEYS	미추출
-1.3.10	S_SET	gkb_shot	미추출	src/ui/screens/set.h:4	S_MAIN,S_EXTRA,S_GAME,S_HELP,S_ABOUT	S_SCREEN,S_HELP,S_ABOUT,S_CONF,S_GAME,S_EXTRA,S_MAIN,S_KEYS	미추출
-1.3.5.5.1	S_GKB	pg_kb	미추출	src/ui/screens/set.h:4	S_GAME,S_KEYS	S_SCREEN,S_HELP,S_ABOUT,S_CONF,S_GAME,S_EXTRA,S_MAIN,S_KEYS	미추출
-1.3.5.5.2	S_GKB	화면	미추출	src/ui/screens/set.h:4	S_GAME,S_KEYS	S_SCREEN,S_HELP,S_ABOUT,S_CONF,S_GAME,S_EXTRA,S_MAIN,S_KEYS	미추출
-1.3.5.5.3	S_GKB	소리	미추출	src/ui/screens/set.h:4	S_GAME,S_KEYS	S_SCREEN,S_HELP,S_ABOUT,S_CONF,S_GAME,S_EXTRA,S_MAIN,S_KEYS	미추출
-1.3.5.5.4	S_GKB	조작	미추출	src/ui/screens/set.h:4	S_GAME,S_KEYS	S_SCREEN,S_HELP,S_ABOUT,S_CONF,S_GAME,S_EXTRA,S_MAIN,S_KEYS	미추출
-1.3.5.5.5	S_GKB	시스템	미추출	src/ui/screens/set.h:4	S_GAME,S_KEYS	S_SCREEN,S_HELP,S_ABOUT,S_CONF,S_GAME,S_EXTRA,S_MAIN,S_KEYS	미추출
-1.3.5.5.6	S_GKB	gkb_keys	미추출	src/ui/screens/set.h:4	S_GAME,S_KEYS	S_SCREEN,S_HELP,S_ABOUT,S_CONF,S_GAME,S_EXTRA,S_MAIN,S_KEYS	미추출
-1.3.5.5.7	S_GKB	gkb_kbd	미추출	src/ui/screens/set.h:4	S_GAME,S_KEYS	S_SCREEN,S_HELP,S_ABOUT,S_CONF,S_GAME,S_EXTRA,S_MAIN,S_KEYS	미추출
-1.3.5.5.8	S_GKB	gkb_btn	미추출	src/ui/screens/set.h:4	S_GAME,S_KEYS	S_SCREEN,S_HELP,S_ABOUT,S_CONF,S_GAME,S_EXTRA,S_MAIN,S_KEYS	미추출
-1.3.5.5.9	S_GKB	gkb_sh	미추출	src/ui/screens/set.h:4	S_GAME,S_KEYS	S_SCREEN,S_HELP,S_ABOUT,S_CONF,S_GAME,S_EXTRA,S_MAIN,S_KEYS	미추출
-1.3.5.5.10	S_GKB	gkb_shot	미추출	src/ui/screens/set.h:4	S_GAME,S_KEYS	S_SCREEN,S_HELP,S_ABOUT,S_CONF,S_GAME,S_EXTRA,S_MAIN,S_KEYS	미추출
+1.3.1	S_SET	pg_kb	미추출	src/ui/screens/set.h:5	S_MAIN,S_EXTRA,S_GAME,S_HELP,S_ABOUT	S_SCREEN,S_HELP,S_ABOUT,S_CONF,S_GAME,S_EXTRA,S_MAIN,S_KEYS	미추출
+1.3.2	S_SET	화면	미추출	src/ui/screens/set.h:5	S_MAIN,S_EXTRA,S_GAME,S_HELP,S_ABOUT	S_SCREEN,S_HELP,S_ABOUT,S_CONF,S_GAME,S_EXTRA,S_MAIN,S_KEYS	미추출
+1.3.3	S_SET	소리	미추출	src/ui/screens/set.h:5	S_MAIN,S_EXTRA,S_GAME,S_HELP,S_ABOUT	S_SCREEN,S_HELP,S_ABOUT,S_CONF,S_GAME,S_EXTRA,S_MAIN,S_KEYS	미추출
+1.3.4	S_SET	조작	미추출	src/ui/screens/set.h:5	S_MAIN,S_EXTRA,S_GAME,S_HELP,S_ABOUT	S_SCREEN,S_HELP,S_ABOUT,S_CONF,S_GAME,S_EXTRA,S_MAIN,S_KEYS	미추출
+1.3.5	S_SET	시스템	미추출	src/ui/screens/set.h:5	S_MAIN,S_EXTRA,S_GAME,S_HELP,S_ABOUT	S_SCREEN,S_HELP,S_ABOUT,S_CONF,S_GAME,S_EXTRA,S_MAIN,S_KEYS	미추출
+1.3.6	S_SET	gkb_keys	미추출	src/ui/screens/set.h:5	S_MAIN,S_EXTRA,S_GAME,S_HELP,S_ABOUT	S_SCREEN,S_HELP,S_ABOUT,S_CONF,S_GAME,S_EXTRA,S_MAIN,S_KEYS	미추출
+1.3.7	S_SET	gkb_kbd	미추출	src/ui/screens/set.h:5	S_MAIN,S_EXTRA,S_GAME,S_HELP,S_ABOUT	S_SCREEN,S_HELP,S_ABOUT,S_CONF,S_GAME,S_EXTRA,S_MAIN,S_KEYS	미추출
+1.3.8	S_SET	gkb_btn	미추출	src/ui/screens/set.h:5	S_MAIN,S_EXTRA,S_GAME,S_HELP,S_ABOUT	S_SCREEN,S_HELP,S_ABOUT,S_CONF,S_GAME,S_EXTRA,S_MAIN,S_KEYS	미추출
+1.3.9	S_SET	gkb_sh	미추출	src/ui/screens/set.h:5	S_MAIN,S_EXTRA,S_GAME,S_HELP,S_ABOUT	S_SCREEN,S_HELP,S_ABOUT,S_CONF,S_GAME,S_EXTRA,S_MAIN,S_KEYS	미추출
+1.3.10	S_SET	gkb_shot	미추출	src/ui/screens/set.h:5	S_MAIN,S_EXTRA,S_GAME,S_HELP,S_ABOUT	S_SCREEN,S_HELP,S_ABOUT,S_CONF,S_GAME,S_EXTRA,S_MAIN,S_KEYS	미추출
+1.3.5.5.1	S_GKB	pg_kb	미추출	src/ui/screens/set.h:5	S_GAME,S_KEYS	S_SCREEN,S_HELP,S_ABOUT,S_CONF,S_GAME,S_EXTRA,S_MAIN,S_KEYS	미추출
+1.3.5.5.2	S_GKB	화면	미추출	src/ui/screens/set.h:5	S_GAME,S_KEYS	S_SCREEN,S_HELP,S_ABOUT,S_CONF,S_GAME,S_EXTRA,S_MAIN,S_KEYS	미추출
+1.3.5.5.3	S_GKB	소리	미추출	src/ui/screens/set.h:5	S_GAME,S_KEYS	S_SCREEN,S_HELP,S_ABOUT,S_CONF,S_GAME,S_EXTRA,S_MAIN,S_KEYS	미추출
+1.3.5.5.4	S_GKB	조작	미추출	src/ui/screens/set.h:5	S_GAME,S_KEYS	S_SCREEN,S_HELP,S_ABOUT,S_CONF,S_GAME,S_EXTRA,S_MAIN,S_KEYS	미추출
+1.3.5.5.5	S_GKB	시스템	미추출	src/ui/screens/set.h:5	S_GAME,S_KEYS	S_SCREEN,S_HELP,S_ABOUT,S_CONF,S_GAME,S_EXTRA,S_MAIN,S_KEYS	미추출
+1.3.5.5.6	S_GKB	gkb_keys	미추출	src/ui/screens/set.h:5	S_GAME,S_KEYS	S_SCREEN,S_HELP,S_ABOUT,S_CONF,S_GAME,S_EXTRA,S_MAIN,S_KEYS	미추출
+1.3.5.5.7	S_GKB	gkb_kbd	미추출	src/ui/screens/set.h:5	S_GAME,S_KEYS	S_SCREEN,S_HELP,S_ABOUT,S_CONF,S_GAME,S_EXTRA,S_MAIN,S_KEYS	미추출
+1.3.5.5.8	S_GKB	gkb_btn	미추출	src/ui/screens/set.h:5	S_GAME,S_KEYS	S_SCREEN,S_HELP,S_ABOUT,S_CONF,S_GAME,S_EXTRA,S_MAIN,S_KEYS	미추출
+1.3.5.5.9	S_GKB	gkb_sh	미추출	src/ui/screens/set.h:5	S_GAME,S_KEYS	S_SCREEN,S_HELP,S_ABOUT,S_CONF,S_GAME,S_EXTRA,S_MAIN,S_KEYS	미추출
+1.3.5.5.10	S_GKB	gkb_shot	미추출	src/ui/screens/set.h:5	S_GAME,S_KEYS	S_SCREEN,S_HELP,S_ABOUT,S_CONF,S_GAME,S_EXTRA,S_MAIN,S_KEYS	미추출
 43.1	S_SHARE	shr_title	미추출	src/ui/screens/share.h:17	미추출	S_ENT,S_SHIMP,S_SHPREV,S_TPL	미추출
 43.2	S_SHARE	shr_imp_title	미추출	src/ui/screens/share.h:17	미추출	S_ENT,S_SHIMP,S_SHPREV,S_TPL	미추출
 43.3	S_SHARE	shr_prev_title	미추출	src/ui/screens/share.h:17	미추출	S_ENT,S_SHIMP,S_SHPREV,S_TPL	미추출
@@ -281,15 +294,17 @@ G.1.3.5.12	S_GAME	pg_quit	미추출	src/ui/screens/game.h:3	S_QUIT,S_SWAP,S_PAD,
 1.3.1.3.1.2	S_TOUCH	인포메이션	미추출	src/ui/screens/touch.h:5	S_PAD,S_PADKEY	S_PAD	미추출
 1.3.1.3.1.3	S_TOUCH	전역	미추출	src/ui/screens/touch.h:5	S_PAD,S_PADKEY	S_PAD	미추출
 1.3.1.3.1.4	S_TOUCH	scope_this	미추출	src/ui/screens/touch.h:5	S_PAD,S_PADKEY	S_PAD	미추출
+49.1	S_MPLAY	mplay_ch	미추출	src/ui/screens/mplay.h:104	미추출	S_PICK	미추출
+49.2	S_MPLAY	mplay_wave	미추출	src/ui/screens/mplay.h:104	미추출	S_PICK	미추출
+49.3	S_MPLAY	mplay_folder	미추출	src/ui/screens/mplay.h:104	미추출	S_PICK	미추출
 P.1	PANEL_STRIP	메뉴	미추출	src/app/kh_dualpanel.h:23	미추출	미추출	미추출
 P.2	PANEL_STRIP	세이브	미추출	src/app/kh_dualpanel.h:23	미추출	미추출	미추출
 P.3	PANEL_STRIP	로드	미추출	src/app/kh_dualpanel.h:23	미추출	미추출	미추출
 P.4	PANEL_STRIP	속도	미추출	src/app/kh_dualpanel.h:23	미추출	미추출	미추출
-P.5	PANEL_STRIP	디스크	미추출	src/app/kh_dualpanel.h:23	미추출	미추출	미추출
-P.6	PANEL_STRIP	배치	미추출	src/app/kh_dualpanel.h:23	미추출	미추출	미추출
-P.7	PANEL_STRIP	위아래	미추출	src/app/kh_dualpanel.h:23	미추출	미추출	미추출
-P.8	PANEL_TAB	키보드	미추출	src/app/kh_dualpanel.h:306	미추출	미추출	미추출
-P.9	PANEL_TAB	패드	미추출	src/app/kh_dualpanel.h:306	미추출	미추출	미추출
+P.5	PANEL_STRIP	배치	미추출	src/app/kh_dualpanel.h:23	미추출	미추출	미추출
+P.6	PANEL_STRIP	위아래	미추출	src/app/kh_dualpanel.h:23	미추출	미추출	미추출
+P.7	PANEL_TAB	키보드	미추출	src/app/kh_dualpanel.h:437	미추출	미추출	미추출
+P.8	PANEL_TAB	패드	미추출	src/app/kh_dualpanel.h:437	미추출	미추출	미추출
 O.1	OVBTN	kbd	미추출	src/input/kh_kbov.h:23	미추출	미추출	미추출
 O.2	OVBTN	menu	미추출	src/input/kh_kbov.h:23	미추출	미추출	미추출
 O.3	OVBTN	save	미추출	src/input/kh_kbov.h:23	미추출	미추출	미추출

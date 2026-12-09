@@ -228,6 +228,9 @@ static bool gh_inwin_loading(unsigned ms) {   /* 검은 화면 + 「불러오는
     return quit;
 }
 /* true = 같은 창에서 다시 부팅 준비 끝(main 이 RunMachine 재진입) · false = 폴백 준비를 마침(main 이 gh_finish) */
+#ifdef KH_USE_FLUIDSYNTH
+void kh_midi_clear_mem(void); /* K-085: 새 게임 시작 시 기억 비우기 (정의는 midi/kh_midi.cpp) */
+#endif
 static bool gh_inwin_cycle(void) {
     int kind = gApp.inwin_req; gApp.inwin_req = 0; bool tmo = gApp.inwin_timeout; gApp.inwin_timeout = false; gApp.inwin_wait = false;
     auto fail = [&](const std::string & w) -> bool {
@@ -256,10 +259,16 @@ static bool gh_inwin_cycle(void) {
         if (gApp.dosmode || gApp.dosfd) return fail("지금 내장 DOS/CD 부팅(범위 밖)");
         if (gApp.demo) return fail("--demo 시작(범위 밖)");
         if (gh_prof_isdos(np)) return fail("다음이 내장 DOS/CD 부팅(범위 밖)");
-        if (np.disk[2] || np.disk[3] || gApp.prof_.disk[2] || gApp.prof_.disk[3] || imageDiskList[2] || imageDiskList[3]) return fail("HDD 칸 있음(범위 밖)");
-        if (!np.disk[0] && !np.disk[1]) return fail("부팅 가능한 디스크 없음");
-        if (np.bootletter != 'A' && np.bootletter != 'B') return fail("부팅 드라이브가 A/B 가 아님");
-        for (int i = 0; i < 2; i++) if (imageDiskList[i] && !np.disk[i]) return fail("다음 항목의 칸이 지금보다 적음");
+        bool samegame = (kind == 1) && (sel_id == gApp.pid);   /* K-041c: 「게임 재시작」은 같은 작품·같은 항목 재부팅 — HDD(C/D)도 같은 디스크 재연결이면 허용(메뉴 확인 「예」·토큰 공통) */
+        if (!samegame) {
+            if (np.disk[2] || np.disk[3] || gApp.prof_.disk[2] || gApp.prof_.disk[3] || imageDiskList[2] || imageDiskList[3]) return fail("HDD 칸 있음(범위 밖)");
+            if (!np.disk[0] && !np.disk[1]) return fail("부팅 가능한 디스크 없음");
+            if (np.bootletter != 'A' && np.bootletter != 'B') return fail("부팅 드라이브가 A/B 가 아님");
+            for (int i = 0; i < 2; i++) if (imageDiskList[i] && !np.disk[i]) return fail("다음 항목의 칸이 지금보다 적음");
+        } else {
+            if (!np.disk[0] && !np.disk[1] && !np.disk[2] && !np.disk[3]) return fail("부팅 가능한 디스크 없음");
+            if (np.bootletter < 'A' || np.bootletter > 'D') return fail("부팅 드라이브가 A-D 가 아님");
+        }
         if (gh_conf_sig(np) != gh_conf_sig(gApp.prof_)) return fail("코어 설정(cycles·글꼴·extra·sound)이 지금과 다름");
         if (gApp.inwin_testfail == "attach") return fail("시험 주입: 디스크 연결 실패");
         if (gh_inwin_loading(450)) { gh_log("창 닫기 요청(전환 중)"); gh_finish(0); }
@@ -267,7 +276,7 @@ static bool gh_inwin_cycle(void) {
         for (size_t i = 0; i < gApp.ui_.games.size(); i++) if (gApp.ui_.games[i].id == sel_id) gApp.cur_game = (int)i;
         if (!gApp.imgdir_given && !gApp.prof_.imgdir.empty()) gApp.imgdir = gApp.prof_.imgdir;
         gApp.disks.clear(); for (int i = 0; i < 4; i++) gApp.disk_ix[i] = -1;
-        for (int i = 0; i < 2; i++) if (gApp.prof_.disk[i] && !(gApp.noB && i == 1)) if (!gh_attach(i, gApp.prof_.disk[i])) return fail(std::string("디스크 연결 실패: ") + gApp.prof_.disk[i]);
+        for (int i = 0; i < (samegame ? 4 : 2); i++) if (gApp.prof_.disk[i] && !(gApp.noB && i == 1)) if (!gh_attach(i, gApp.prof_.disk[i])) return fail(std::string("디스크 연결 실패: ") + gApp.prof_.disk[i]);   /* K-041c: 같은 작품 재시작은 C/D(HDD)도 다시 연결 */
         if (gApp.cur_game >= 0 && gApp.cur_game < (int)gApp.ui_.games.size()) gh_rebuild_fds(gApp.prof_, gApp.ui_.games[gApp.cur_game]);
         { auto mk = gApp.prof_.kv.find("mouse"); gApp.mouse_game = (mk != gApp.prof_.kv.end() && !mk->second.empty() && mk->second != "none") || !gApp.amouse.empty(); gh_log("mouse: 이 작품의 마우스 = %s (창 안 전환)", mk == gApp.prof_.kv.end() ? "(미지정)" : mk->second.c_str()); }
         gh_apply_profile_input(gApp.prof_);
@@ -278,7 +287,8 @@ static bool gh_inwin_cycle(void) {
             if (gApp.win) SDL_SetWindowTitle(gApp.win, gh_window_title(gApp.ui_.games[gApp.cur_game], gApp.titlelegacy).c_str());
         }
         gh_stage_init();
-        if (kind == 1) gh_input_flush_entry("inwin-next-stage");   /* K-041R-s1: 인게임 리셋 진입 입력 큐 비우기 */
+        kh_midi_clear_mem(); /* K-085: 새 게임 시작 시 SysEx·채널 기억 비우기 */
+        if (kind == 1) gh_input_flush_entry("inwin-next-stage");   /* K-041R-s1: 인게임 리셋 진입 입력 큐 비우기 · K-041b: 「게임 재시작」 확인 뒤 같은 항목 재부팅도 이 경로(kind==1) */
         if (gApp.inwin_testfail == "throw") throw std::runtime_error("시험 주입: 예외");
         /* 원본 reboot 순서 (sdlmain.cpp L10601~10628) */
         void CPU_Snap_Back_To_Real_Mode(); void CPU_Snap_Back_Forget(); void MAPPER_ReleaseAllKeys(); void MAPPER_LosingFocus(void);
@@ -294,7 +304,7 @@ static bool gh_inwin_cycle(void) {
         DispatchVMEvent(VM_EVENT_RESET_END);
         pwr::on_game_start();   /* C1R3: same-window start fades */
         gApp.inwin_wait = true; gApp.inwin_t0 = SDL_GetTicks();
-        gh_log("STAGE 창 안 전환: 같은 창에서 리셋 n=%d 작품='%s' 항목='%s' A=%s B=%s", gApp.inwin_n, sel_id.c_str(), prof::g_entry_req.c_str(), gApp.prof_.disk[0] ? gApp.prof_.disk[0] : "-", gApp.prof_.disk[1] ? gApp.prof_.disk[1] : "-");
+        gh_log("STAGE 창 안 전환: 같은 창에서 리셋 n=%d 작품='%s' 항목='%s' A=%s B=%s C=%s D=%s", gApp.inwin_n, sel_id.c_str(), prof::g_entry_req.c_str(), gApp.prof_.disk[0] ? gApp.prof_.disk[0] : "-", gApp.prof_.disk[1] ? gApp.prof_.disk[1] : "-", gApp.prof_.disk[2] ? gApp.prof_.disk[2] : "-", gApp.prof_.disk[3] ? gApp.prof_.disk[3] : "-");   /* K-041c: HDD 재시작 근거(C/D 표시) */
         gh_inwin_stat("리셋 직후");
         return true;
     } catch (const std::exception & ex) { return fail(std::string("예외 ") + ex.what()); }

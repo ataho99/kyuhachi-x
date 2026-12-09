@@ -1,0 +1,65 @@
+--- a/misc/support.cpp
++++ b/misc/support.cpp
+@@ -37,6 +37,10 @@
+ #include "menu.h"
+ #include "SDL.h"
+ 
++#if defined(__ANDROID__)
++#include <android/log.h> /* K-093b: E_Exit 메시지를 logcat에 (안드 stderr는 null FILE*) */
++#endif
++
+ extern bool gbk, isDBCSCP(), isKanji1(uint8_t chr), shiftjis_lead_byte(int c);
+ 
+ void upcase(std::string &str) {
+@@ -504,7 +508,11 @@
+ #if C_DEBUG
+ 	endwin();
+ #endif
++#if defined(__ANDROID__)
++	__android_log_print(ANDROID_LOG_FATAL, "dosbox", "E_Exit: %s", buf); /* K-093b: 안드 stderr는 null FILE*라 FORTIFY abort */
++#else
+ 	fprintf(stderr, "E_Exit: %s\n", buf);
++#endif
+ 	SDL_Quit();
+ 	if (sdl_wait_on_error()) {
+ #if defined(WIN32)
+--- a/debug/debug_gui.cpp
++++ b/debug/debug_gui.cpp
+@@ -25,6 +25,9 @@
+ #include <errno.h>
+ #include <fstream>
+ 
++#if defined(__ANDROID__)
++#include <android/log.h> /* K-093b: 안드 stderr는 null FILE*라 FORTIFY abort */
++#endif
+ #if defined(WIN32)
+ #include <conio.h>
+ #include <SDL.h>
+@@ -744,6 +747,10 @@
+ 	 * control == NULL means we're being called outside SDLmain() when everything has
+ 	 * likely been shut down around us. Don't do it. */
+ 	if (control == NULL) {
++#if defined(__ANDROID__)
++		__android_log_print(ANDROID_LOG_ERROR, "dosbox", "BUG: DEBUG_ShowMsg() before/after main. fmt=%s", format ? format : ""); /* K-093b */
++		return;
++#else
+ 		fprintf(stderr,"BUG: DEBUG_ShowMsg() called before or after main() with nothing fully initialized.\n");
+ 		fprintf(stderr,"  Message was: ");
+ 		{
+@@ -754,6 +761,7 @@
+ 		}
+ 		fprintf(stderr,"\n");
+ 		return;
++#endif
+ 	}
+ 
+     if (format==NULL || (log_dev_con == 2 && !logging_con) || control->opt_nolog) return;
+@@ -807,6 +815,8 @@
+          * user to see our blather, so print to stdout */
+ 		fprintf(stdout,"LOG: %s\n",buf);
+ 		fflush(stdout);
++#elif defined(__ANDROID__)
++		__android_log_print(ANDROID_LOG_INFO, "dosbox", "LOG: %s", buf); /* K-093b: 안드 stderr는 null FILE* */
+ #else
+ 		fprintf(stderr,"LOG: %s\n",buf);
+ 		fflush(stderr);

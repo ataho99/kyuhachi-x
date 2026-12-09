@@ -93,6 +93,16 @@ void GFX_Events(void) {
             { int dd = (int)(now - gApp.bk_last); if (dd > 0) { if (!gApp.bk_paused) gApp.bk_t += (unsigned)dd; gApp.bk_last = now; } }
             if (gApp.bkp_to && !gApp.bkp_a && since >= gApp.bkp_from) { gApp.bkp_a = true; gh_bk_pause_set(true, "CLI"); }
             if (gApp.bkp_to && !gApp.bkp_b && since >= gApp.bkp_to) { gApp.bkp_b = true; gh_bk_pause_set(false, "CLI"); }
+            if (gApp.menupause_to && !gApp.menupause_a && since >= gApp.menupause_from) { gApp.menupause_a = true;
+#ifdef KH_USE_FLUIDSYNTH
+                kh_midi_pause(true);
+#endif
+                { unsigned long long mfn = 0; std::map<std::string, khwd::Ch>::iterator mfi = khwd::chs.find("MIXFINAL"); if (mfi != khwd::chs.end()) mfn = mfi->second.n; gh_log("MENU-PAUSE on (K-077 menupause %u) since=%u wavframes=%llu", gApp.menupause_from, since, mfn); } }
+            if (gApp.menupause_to && !gApp.menupause_b && since >= gApp.menupause_to) { gApp.menupause_b = true;
+#ifdef KH_USE_FLUIDSYNTH
+                kh_midi_pause(false);
+#endif
+                { unsigned long long mfn = 0; std::map<std::string, khwd::Ch>::iterator mfi = khwd::chs.find("MIXFINAL"); if (mfi != khwd::chs.end()) mfn = mfi->second.n; gh_log("MENU-PAUSE off (K-077 menupause %u) since=%u wavframes=%llu", gApp.menupause_to, since, mfn); } }
 
             if (gApp.play_last && !gApp.menu_open) gApp.play_ms += now - gApp.play_last; gApp.play_last = now;
             while (gApp.next_mouse < gApp.amouse.size() && since >= gApp.amouse[gApp.next_mouse].at_ms) {   /* r020: 시험용 자동 마우스 - SDL 이벤트로 밀어 넣어 실제 입력 경로(gh_game_event)를 지나게 한다 */
@@ -298,6 +308,28 @@ void GFX_Events(void) {
                   { unsigned vg_[2] = { 0, 0 }; kh_ssgv_vg_get(vg_); gh_log("REGHIT ssgvol=%u fmkey=%u adpcm=%u p86fifo=%u beep=%u ssgvV=%u ssgvG=%u", rh_[0], rh_[1], rh_[2], rh_[3], rh_[4], vg_[0], vg_[1]); kh_ssgcls_dump(); kh_adpreg_dump(); } }
 #endif
               } }
+            {   /* K-078: MT-32 선택 확인용 주기 틱(메인 스레드). 오디오 스레드에서 파일 로그를
+                 * 쓰지 않고 여기서 읽어 찍는다: MT-32 첫 noteon 1줄 + 10초마다 변화 있을 때 1줄. */
+#ifdef KH_USE_FLUIDSYNTH
+              if (gApp.boot_tick) {
+                static int k78_cur = -1, k78_first = 0;
+                static unsigned long k78_b = 0, k78_n = 0;
+                static unsigned k78_t = 0;
+                int cur = kh_midi_current();
+                int want78 = kh_midi_want(); /* K-083: 열린 엔진은 MT32, 요청값으로 MT32/CM32L 구분 */
+                const char *be78 = (cur != KH_SYNTH_MT32) ? "GM" : (want78 == KH_SYNTH_CM32L ? "CM32L" : "MT32");
+                unsigned long b = 0, n = 0;
+                kh_midi_count_sel(&b, &n);
+                if (cur == KH_SYNTH_MT32 && n > 0 && !k78_first) {
+                  k78_first = 1;
+                  gh_log("K078 first-noteon be=%s bytes=%lu noteon=%lu", be78, b, n); }
+                if (cur != KH_SYNTH_MT32) k78_first = 0;
+                if (since - k78_t >= 10000) { k78_t = since;
+                  if (cur != k78_cur || b != k78_b || n != k78_n) {
+                    k78_cur = cur; k78_b = b; k78_n = n;
+                    gh_log("K078 stat be=%s bytes=%lu noteon=%lu", be78, b, n); } } }
+#endif
+            }
             if (gApp.run_ms && since + 100 >= gApp.run_ms) { static bool dsn_fl = false; if (!dsn_fl) { dsn_fl = true; dsn::flush(); } }   /* 641: write the audio log / dump just before quit */
             if (gApp.run_ms && since >= gApp.run_ms) { gh_log("run time reached"); kh_wavdump_close(); GH_QUITSET(); }
         }

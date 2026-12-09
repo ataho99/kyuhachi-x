@@ -29,7 +29,7 @@ inline void Ui::d_extra(Canvas & c) {
             fl_ = ::khf_work_line(gm->id, gm->dir, gm->fds);
         if (!fl_.empty()) text(c, 344, 132, fit(fl_, 270), WH, K);
     }
-    if (!save_note.empty() && ts_ms < save_note_until) { c.rect(336, 244, 280, 18, K); text(c, 344, 246, fit(save_note, 270), YL, K); }   /* t825: 저장함 한 줄 */
+    if (!save_note.empty() && ts_ms < save_note_until) { if (flat_on(c)) { std::string st3_ = fit(save_note, 560); int sx3_ = 320 - tw(st3_) / 2; c.rect(sx3_ - 8, 244 - 2, tw(st3_) + 16, 20, K); text(c, sx3_, 244, st3_, YL, K); } else { c.rect(336, 244, 280, 18, K); text(c, 344, 246, fit(save_note, 270), YL, K); } }   /* t825: 저장함 한 줄 */
     static const char * dsc[] = { T("디스크·CD·자동 입력·글꼴 등 이 작품이 실행되는 방법을 보고 고칩니다."), T("화면·소리·조작·시스템을 이 작품만 따로 정합니다. (바꾼 줄은 노랑 ●)"), T("이 작품의 언어(글꼴 자동 선택)를 정합니다."), T("작품 목록에서 먼저 보이게 합니다."), T(".cmd 파일이 있을 때 디스크 배치를 .cmd 로 할지 game.ini 로 할지 고릅니다."), T("게임 안 세이브가 지워지고 디스크가 원본 상태로 돌아갑니다.") };
     desc(c, 276, 56, { phr_(dsc[sel >= 0 && sel < 6 ? sel : 0]) });
     helpline(c, phr_("↑↓:선택, ○:결정, ×:취소"));

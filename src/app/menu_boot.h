@@ -401,6 +401,10 @@ static void gh_menu_run(void) {
     static unsigned mo_open_n = 0; const unsigned mo_pre0 = SDL_GetTicks();   /* t831 D: 메뉴 열기 앞단 계측(첫 열기 vs 이후) */
     kc::presave = gh_autosave;   /* kx-cheat: auto slot is saved before a cheat write */
     kbov::release_all(); gApp.ui_.kb_vis = kbov::g_vis ? 1 : 0; gApp.ui_.kb_btn = kbov::g_btn_on ? 1 : 0; gApp.ui_.kb_sh = gApp.kbshader ? 1 : 0; gApp.menu_open = true; gh_boost_update();
+#ifdef KH_USE_FLUIDSYNTH
+    kh_midi_pause(true); /* K-077: menu open -> MIDI silence (All notes off + render mute). FM/PCM/CD/menu SFX untouched. */
+#endif
+    gh_log("MENU-PAUSE on (K-077) menu_open=1");
     gh_log("MENU-T b kbov+boost %.2f", now_());
     static uint32_t snap[640 * 400], buf[640 * 400], dimb[640 * 400]; ov::Canvas sc = { snap, 640, 400 }, c = { buf, 640, 400 };
     sc.rect(0, 0, 640, 400, ov::K); if (!gApp.fb.empty()) ov::blit_scaled(sc, gApp.fb.data(), gApp.fbw, gApp.fbh, 0, 0, 640, 400); msq::dim_of(dimb, snap);
@@ -435,6 +439,7 @@ static void gh_menu_run(void) {
             switch (a.t) {
             case ui::A_RESUME: done = true; break;
             case ui::A_NEXTSTAGE: if (!gApp.stage_next.empty()) { gh_log("STAGE F12 menu '%s' -> %s", U.stage_next_label.c_str(), gApp.stage_next.c_str()); if (gApp.inwin_enabled && !gApp.headless && gApp.use_gl) { gApp.inwin_req = 1; gApp.inwin_target = gApp.stage_next; } else gApp.stage_go = true; GH_QUITSET(); done = true; } break;   /* t49a (#847) · t51a: 창 안 전환 먼저, 안 되면 gh_inwin_cycle 이 g_stage_go 로 폴백 */
+            case ui::A_RESTART: { std::string rent = gApp.stage_entry.empty() ? prof::g_entry_req : gApp.stage_entry; gh_log("RESTART menu: same-game restart entry='%s' id='%s'", rent.c_str(), (gApp.cur_game >= 0 && gApp.cur_game < (int)U.games.size()) ? U.games[gApp.cur_game].id.c_str() : "-"); if (gApp.inwin_enabled && !gApp.headless && gApp.use_gl) { gApp.inwin_req = 1; gApp.inwin_target = rent; } else { gApp.stage_next = rent; gApp.stage_go = true; } GH_QUITSET(); done = true; break; }   /* K-041b: 원본 reboot 순서(crash_inwin.h gh_inwin_cycle kind==1, sdlmain.cpp ResetSystem 계열)를 같은 항목으로 호출 · kind==1 진입 때 입력 큐 비우기는 기존 코드가 수행 · 세이브(디스크 쓰기)는 같은 이미지 재연결이라 유지 */
             case ui::A_SAVE: { std::string d = gApp.savedir + "\\" + gApp.prof_.id; plat::mkdir(gApp.savedir.c_str()); plat::mkdir(d.c_str());
                 bool ok = gh_do_save(gh_slot_n(gApp.cur_game, a.slot), false); gh_osd(ok ? phr_("슬롯 ") + ui::Ui::slot_lbl(a.slot) + phr_(" 에 저장했습니다") : std::string(phr_("저장에 실패했습니다")), 2000); done = true; break; }
             case ui::A_LOAD: { if (!U.games[gApp.cur_game].slot[a.slot].used) { gh_osd(phr_("비어 있는 슬롯입니다"), 1500); break; }
@@ -465,14 +470,18 @@ static void gh_menu_run(void) {
         const double f3_ = now_();
         const bool snapscr = (U.scr == ui::S_CONF && U.tmini) || U.scr == ui::S_GAME || U.scr == ui::S_KEYS || U.scr == ui::S_QUIT || U.scr == ui::S_SWAP || U.scr == ui::S_SWAPI;
         gh_stem_step(); U.fs_now = gh_fs_now(); U.ts_ms = (int)SDL_GetTicks();
-        { static uint32_t zb_[640 * 400]; static bool zi_ = false; if (!zi_) { ov::Canvas zc_ = { zb_, 640, 400 }; zc_.rect(0, 0, 640, 400, ov::K); zi_ = true; } const bool kp_ = khd_panel_on(); if (kp_ && khd_xf_ready()) memcpy(buf, zb_, sizeof buf);   /* v076zx #4822: 변환 메뉴가 이미 아래 화면에 올라 있으면 640x400 메뉴를 또 그리지 않는다(아래에서 한 번 더 그림) */ else if (gh_menu_sq()) msq::compose(U, buf, kp_ ? zb_ : dimb, kp_ ? false : snapscr); else { if (kp_) memcpy(buf, zb_, sizeof buf); else if (snapscr) memcpy(buf, snap, sizeof buf); U.draw(c); } } { std::string bw = gh_builtin_warn(); if (!bw.empty()) ov::osd_draw(c, bw, false, 336); } if (gApp.osd_until && SDL_GetTicks() < gApp.osd_until) ov::osd_draw(c, gApp.osd, true);
+        { static uint32_t zb_[640 * 400]; static bool zi_ = false; if (!zi_) { ov::Canvas zc_ = { zb_, 640, 400 }; zc_.rect(0, 0, 640, 400, ov::K); zi_ = true; } const bool kp_ = khd_panel_on(); if (kp_ && khd_xf_ready()) memcpy(buf, zb_, sizeof buf);   /* v076zx #4822: 변환 메뉴가 이미 아래 화면에 올라 있으면 640x400 메뉴를 또 그리지 않는다(아래에서 한 번 더 그림) */ else if (gh_menu_sq()) msq::compose(U, buf, kp_ ? zb_ : dimb, kp_ ? false : snapscr); else if (gh_menu_1610()) msq::compose_1610(U, buf, kp_ ? zb_ : dimb, kp_ ? false : snapscr); else { if (kp_) memcpy(buf, zb_, sizeof buf); else if (snapscr) memcpy(buf, snap, sizeof buf); U.draw(c); } } { std::string bw = gh_builtin_warn(); if (!bw.empty()) ov::osd_draw(c, bw, false, 336); } if (gApp.osd_until && SDL_GetTicks() < gApp.osd_until) ov::osd_draw(c, gApp.osd, true);
         const double f4_ = now_();
         if (khd_panel_on()) { static uint32_t tb_[640 * 400]; memcpy(tb_, snap, sizeof tb_);   /* v076q: 듀얼스크린 정지 시 위 화면 dim 안 함 */ ov::Canvas tc_ = { tb_, 640, 400 }; ov::osd_draw(tc_, std::string(phr_("정지")), false, 176); if (mo_fr < 3u || (mo_fr % 30u) == 0u) gh_publish(tb_, 640, 400);   /* v076zx #4822: 위 화면 「정지」 그림은 안 바뀌므로 매 프레임 올리지 않는다 */ khd_menu_crop(0, 0, 640, 400);   /* v076q: 화면마다 크기가 달라지지 않게 항상 전체 640x400 */ khd_menu_frame(buf); khd_menu_render_xf(U, gh_builtin_warn(), (gApp.osd_until && SDL_GetTicks() < gApp.osd_until) ? gApp.osd : std::string()); } else gh_publish(buf, 640, 400);   /* v076w */   /* v076m: 아래 화면이 있으면 메뉴는 아래, 위는 정지 표시 */
         if (mo_fr < 30u) { const double f5_ = now_(); gh_log("MENU-T f%u at=%.1f gap=%.1f pump=%.2f ev=%.2f wm=%.2f draw=%.2f pub=%.2f tot=%.2f", mo_fr, f0_, f0_ - mprev_, f1_ - f0_, f2_ - f1_, f3_ - f2_, f4_ - f3_, f5_ - f4_, f5_ - f0_); mprev_ = f5_; }
         if (mo_fr < 12u) { gh_log("MENU-OPEN frame %u +%ums work=%ums scr=%d", mo_fr, SDL_GetTicks() - mo_t0, SDL_GetTicks() - mo_f0, (int)U.scr); } mo_fr++; if (mo_fr > 12u) SDL_Delay(16);   /* v076zi: 처음 12프레임은 쉬지 않고 바로 그린다(zh 는 3프레임) */
     }
     if (U.dirty) { ui::settings_save(U, gApp.cfgpath); U.dirty = false; }
-    khd_menu_end(); U.tmini = false; U.in_game = false; gApp.menu_open = false; gApp.bk_last = SDL_GetTicks();   /* t47a: 메뉴에 있던 시간은 자동 입력 시계에서 뺀다 */
+    khd_menu_end(); U.tmini = false; U.in_game = false; gApp.menu_open = false;
+#ifdef KH_USE_FLUIDSYNTH
+    kh_midi_pause(false); /* K-077: menu close -> resume MIDI (hanging notes already cleared). */
+#endif
+    gh_log("MENU-PAUSE off (K-077) menu_open=0"); gApp.bk_last = SDL_GetTicks();   /* t47a: 메뉴에 있던 시간은 자동 입력 시계에서 뺀다 */
     { int cg_ = gApp.cur_game; std::string o_; if (cg_ >= 0 && cg_ < (int)U.games.size()) for (auto & kv_ : U.games[cg_].ov) o_ += kv_.first + "=" + kv_.second + " "; gh_log("APPLYDIAG id=%s has_t=%d ov[%s] g.scan=%d glow=%d curve=%d", (cg_ >= 0 && cg_ < (int)U.games.size()) ? U.games[cg_].id.c_str() : "-", (int)(cg_ >= 0 && cg_ < (int)ui::Ui::MAXG && U.has_t[cg_]), o_.c_str(), U.g.scan, U.g.glow, U.g.curve); } gh_apply_settings(U.effective(gApp.cur_game), true); gh_boost_update(); kbov::wake();
     if (gApp.osd_until && !gApp.boost_on && SDL_GetTicks() < gApp.osd_until && gApp.osd.find("▶▶") == 0) gApp.osd_until = 0;
     if (sendk) gh_sendkey(sendarg);

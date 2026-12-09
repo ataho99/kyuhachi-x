@@ -180,11 +180,19 @@ static void kha_ev_watch(const SDL_Event * e) {
     switch (e->type) {
     case SDL_APP_WILLENTERBACKGROUND: {
         gh_log("APPLIFE willenterbackground (emulation and sound paused)");
+#ifdef KH_USE_FLUIDSYNTH
+        kh_midi_pause(true); /* K-077: background -> MIDI silence (same as menu). */
+#endif
+        gh_log("MENU-PAUSE on (K-077) background");
         if (gApp.glthr) { g_kha_hold = 0xFFFFFFFFu; unsigned t0 = SDL_GetTicks(); while (!g_kha_glidle && SDL_GetTicks() - t0 < 400u) SDL_Delay(5); gh_log("APPLIFE gl thread paused idle=%d (%u ms)", (int)g_kha_glidle, SDL_GetTicks() - t0); }
         break; }
     case SDL_APP_DIDENTERBACKGROUND: gh_log("APPLIFE didenterbackground"); break;
     case SDL_APP_WILLENTERFOREGROUND: gh_log("APPLIFE willenterforeground"); kha_glfix("willfg"); break;
-    case SDL_APP_DIDENTERFOREGROUND: g_kha_fg = true; gh_log("APPLIFE didenterforeground (resumed)"); kha_glfix("didfg"); break;
+    case SDL_APP_DIDENTERFOREGROUND: g_kha_fg = true; gh_log("APPLIFE didenterforeground (resumed)"); kha_glfix("didfg");
+#ifdef KH_USE_FLUIDSYNTH
+        kh_midi_pause(false); /* K-077: foreground -> resume MIDI. */
+#endif
+        gh_log("MENU-PAUSE off (K-077) foreground"); break;
     case SDL_WINDOWEVENT:
         if (g_kha_hold == 0xFFFFFFFFu && (e->window.event == SDL_WINDOWEVENT_RESTORED || e->window.event == SDL_WINDOWEVENT_FOCUS_GAINED || e->window.event == SDL_WINDOWEVENT_EXPOSED)) kha_glfix("win"); { static int wn = 0; int ev = e->window.event; if (wn < 60 && (ev == SDL_WINDOWEVENT_SIZE_CHANGED || ev == SDL_WINDOWEVENT_RESIZED || ev == SDL_WINDOWEVENT_FOCUS_GAINED || ev == SDL_WINDOWEVENT_RESTORED)) { wn++; int dw = 0, dh = 0; if (gApp.win) SDL_GL_GetDrawableSize(gApp.win, &dw, &dh); gh_log("KHA win ev=%d d1=%d d2=%d drawable=%dx%d (%d/60)", ev, e->window.data1, e->window.data2, dw, dh, wn); } }
         break;

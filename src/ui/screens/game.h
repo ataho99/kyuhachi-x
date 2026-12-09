@@ -1,14 +1,16 @@
 #pragma once
+#include "ui/screens/center.h"
 /* screens/game.h -- pause menu (build 5b-1: 8 lines; settings hub, keyboard submenu, 8-slot save / load screen). */
 inline void Ui::d_game(Canvas & c) {
     /* the host lays the game picture underneath (draw does not clear it) */
     const int exr = stage_next_label.empty() ? 0 : 22;
     if (c.xf() && g_ui_panel_fn && g_ui_panel_fn()) {   /* v076zc #4029·#4033: 아래 화면 전용 일시정지 = 2열 큰 버튼. 칸을 누르면 바로 실행(기존 탭 처리기가 선택+결정), 이어하기 위·끝내기 아래 전폭, 남는 높이는 줄마다 균등 배분, 안내줄·정보창 없음 */
         std::vector<std::string> a = { phr_("pad_assign"), phr_("pg_resume"), phr_("pg_save"), phr_("pg_load"), phr_("pg_swap"), phr_("pg_set"), T("전역으로 저장"), phr_("pg_kb"), phr_("pg_cheat"), phr_("pg_main"), phr_("pg_quit") };   /* K-060b #15: 맨 위에 바로가기 */
+        a.push_back(fit(phr_("pg_restart"), 280));   /* K-041b: 게임 재시작(끝내기 뒤 · 다음 단계 앞) */
         const bool nx_ = !stage_next_label.empty(); if (nx_) a.push_back(fit(stage_next_label, 280));
         const bool sn_ = save_note_until > ts_ms && !save_note.empty();
         g_pause_full = true; const int PHr = c.PH() > 200 ? c.PH() : 400; const int RX = c.ox, RY = 130, RW = (int)(640.0f * c.k), RH = PHr - 130, mg = 8, gp = 10;   /* v076zd #4033 6b: 위 130px 는 ← 자리, 그 아래 패널 끝까지 줄 높이 균등 */
-        const int R = 1 + 4 + (nx_ ? 1 : 0) + 1; const int rh = (RH - 2 * mg - (R - 1) * gp) / R; const int c2 = (RW - 2 * mg - gp) / 2, c1 = RW - 2 * mg;
+        const int R = 1 + 4 + 1 + (nx_ ? 1 : 0) + 1; const int rh = (RH - 2 * mg - (R - 1) * gp) / R; const int c2 = (RW - 2 * mg - gp) / 2, c1 = RW - 2 * mg;   /* K-041b: 재시작 전폭 1행 추가 */
         auto ob_ = [&](int X0, int Y0, int w, int h, uint32_t col) { pb_ob(c, X0, Y0, w, h, col); };   /* v076zg: 외곽선 ④ 공통 */
         auto put_ = [&](const std::string & s, int n, int cxr, int cyr, int maxw, uint32_t fg, uint32_t bg) {   /* 칸 가운데 글씨 — 실제 픽셀 좌표(pb_text) */
             std::string t = pb_fitn(s, n, maxw); pb_text(c, cxr - tw(t) * n / 2, cyr - 8 * n, t, n, fg, bg); };
@@ -25,18 +27,41 @@ inline void Ui::d_game(Canvas & c) {
             Hit ht = { (int)floorf((float)(X0 - RX) / c.k), (int)floorf((float)Y0 * 400.0f / (float)PHr), (int)ceilf((float)cw / c.k), (int)ceilf((float)rh * 400.0f / (float)PHr), idx, sel }; hits.push_back(ht); (void)ci_; };
         cell_(0, 0, 1); r_++;
         for (int i = 1; i <= 9; i += 2) { cell_(i, 0, 2); cell_(i + 1, 1, 2); r_++; }   /* K-060b #15: 1줄 추가로 2열 5행 */
-        if (nx_) { cell_(11, 0, 1); r_++; }
         cell_(10, 0, 1);
+        cell_(11, 0, 1); r_++;   /* K-041b: 게임 재시작 전폭 */
+        if (nx_) { cell_(12, 0, 1); r_++; }   /* K-041b: 다음 단계는 재시작(11) 뒤 */
         return;
     }
-    g_pause_full = false; if (!c.bgfill) c.rect(40, 8, 560, 366, K); rbox(c, 48, 12, 544, 358, WH, phr_("pg_title"));   /* v076t: 상자를 화면 폭에 가깝게 */   /* t822: 줄 하나 늘어 상자 22px 키움 */
+    g_pause_full = false; if (!c.bgfill) c.rect(40, 8, 560, 366, K);
+    if (center_on(c)) {   /* K-092b 플랫(가운데): 한 열 화면 중앙. 아래 화면 분기는 위에서 이미 return */
+        std::vector<std::string> ac = { phr_("pad_assign"), phr_("pg_resume"), phr_("pg_save"), phr_("pg_load"), phr_("pg_swap"),
+            phr_("pg_set"), T("전역으로 저장"), phr_("pg_kb"), phr_("pg_cheat"), phr_("pg_main"), phr_("pg_quit") };
+        if (!stage_next_label.empty()) ac.push_back(fit(stage_next_label, 280));
+        const int X = 110, W = 420;   /* 110..530, 중심 320 */
+        for (size_t i = 0; i < ac.size(); i++) {
+            int yy = 50 + (int)i * 26; int bh = 22, by = yy - 3;
+            { Hit ht = { X - 6, by, W, bh, (int)i, sel }; hits.push_back(ht); }
+            bool sl = (int)i == sel;
+            if (sl) text(c, X - 16, yy, "\xE2\x96\xB6", YL, NOBG);
+            c.clip(X, by, W - 12, bh);
+            if (sl) text(c, X, yy, ac[i], YL, NOBG);
+            else text(c, X, yy, fit(ac[i], W - 12), center092b::CN_NAME, NOBG);
+            c.unclip();
+        }
+        { const bool sn_ = save_note_until > ts_ms && !save_note.empty();
+          center092c::cdesc(c, sn_ ? save_note : std::string(phr_("pg_help")), center092c::CN_DESC_Y); (void)exr; }
+        center092b::chelp(c, T("↑↓:선택  ○:결정  ×:닫기"));
+        return;
+    }
+    rbox(c, 48, 12, 544, 358, WH, phr_("pg_title"));   /* v076t: 상자를 화면 폭에 가깝게 */   /* t822: 줄 하나 늘어 상자 22px 키움 */
     std::vector<std::string> a = { phr_("pad_assign"), phr_("pg_resume"), phr_("pg_save"), phr_("pg_load"), phr_("pg_swap"),
         phr_("pg_set"), T("전역으로 저장"), phr_("pg_kb"), phr_("pg_cheat"), phr_("pg_main"), phr_("pg_quit") };   /* K-060b #15: 맨 위에 「패드 배정」 바로가기 1줄 → 6단→2단 */
+    a.push_back(fit(phr_("pg_restart"), 280));   /* K-041b: 게임 재시작(끝내기 뒤 · 다음 단계 앞) */
     if (!stage_next_label.empty()) a.push_back(fit(stage_next_label, 280));
     items(c, 96, 40, 450, a, sel, 26);
     { const std::string h0 = phr_("pg_help"), hc = help_common(h0);   /* t862d (#167 D): 안내 줄은 창 안 맨 아래 줄 — 화면 밑 별도 상자 폐지 */
       const std::string hs = g_helpdev == 2 ? help_touch(h0, false) : g_helpdev == 1 ? help_kbd(hc) : kh_lbl(hc);
-      const bool sn_ = save_note_until > ts_ms && !save_note.empty(); text(c, 64, 340, fit(sn_ ? save_note : hs, 512), sn_ ? WH : YL, K); (void)exr; }
+      const bool sn_ = save_note_until > ts_ms && !save_note.empty(); text(c, 64, 348, fit(sn_ ? save_note : hs, 512), sn_ ? WH : YL, K); (void)exr; }   /* K-105: 알림/안내줄 340→348. 12줄(끝 326·선택막대 밑 345)과 2~5px 간격, 상자 밑(370) 안. t862d 창 안 맨 아래 줄 유지 */
 }
 inline void Ui::k_game(UKey k, Act & a) {
     if (k == UK_CANCEL) { a.t = A_RESUME; return; }
@@ -53,6 +78,7 @@ inline void Ui::k_game(UKey k, Act & a) {
     case 8: open_cheat(); break;
     case 9: yn_open(S_GAME, YN_MAINMENU, phr_("pg_yn1"), phr_("pg_yn2"), phr_("pg_yn3")); break;
     case 10: go(S_QUIT, 0); quitsel = (g_ui_panel_fn && g_ui_panel_fn()) ? 2 : 0; break;   /* v076ze: 아래 화면 확인창은 취소가 먼저 선택 */
-    case 11: if (!stage_next_label.empty()) a.t = A_NEXTSTAGE; break;
+    case 11: yn_open(S_GAME, YN_RESTART, phr_("pg_rs1"), phr_("pg_rs2"), phr_("pg_rs3")); break;   /* K-041b: 게임 재시작 확인 2택(기본=취소=아니오, yn_open ynsel=1) */
+    case 12: if (!stage_next_label.empty()) a.t = A_NEXTSTAGE; break;
     }
 }

@@ -4,7 +4,7 @@ inline bool kh_factory_row(bool screen_page, int id, const Settings & s) {
     const Settings d;
     if (screen_page) {
         switch (id) { case 1: return s.ratio == d.ratio; case 2: return s.shader == d.shader; case 3: return s.scan == d.scan; case 4: return s.mask == d.mask;
-                      case 5: return s.bleed == d.bleed; case 6: return s.glow == d.glow; case 7: return s.curve == d.curve; case 16: return s.vpos == d.vpos; case 17: return s.vofs == d.vofs; case 18: return s.bosd == d.bosd; case 20: return s.backpos == d.backpos; default: return false; }
+                      case 5: return s.bleed == d.bleed; case 6: return s.glow == d.glow; case 7: return s.curve == d.curve; case 16: return s.vpos == d.vpos; case 17: return s.vofs == d.vofs; case 18: return s.bosd == d.bosd; case 20: return s.backpos == d.backpos; case 21: return s.menuflat == d.menuflat; case 22: return s.menu_ar == d.menu_ar; default: return false; }   /* K-092: 21 모양 · K-103: 22 메뉴 화면비 */
     }
     switch (id) {
     case 1: return s.bgm == d.bgm;   case 2: return s.se == d.se;   case 36: return s.vo == d.vo;

@@ -703,6 +703,9 @@ static void gh_ui_init_games(void) {
         lc_ttail_ += SDL_GetTicks() - p0_;
     }
     {   /* K-049: tools\*\[game.ini kind=tool] -> tool-tab-only list (outside games scan and list_cache) */
+        /* K-085: MIMPI bundle removed. keep kind=tool scan for K-088. hide
+         * tools\mimpi only when its game.ini is our old auto-generated
+         * default (user-modified stays visible, never delete on device). */
         mim::EnsureRes mer_ = mim::ensure(gApp.exedir, false);
         gh_log("TOOLS ensure made=%d kept=%d complete=%d", mer_.made, mer_.kept, mer_.complete ? 1 : 0);
         std::vector<std::string> tf_, ts_;
@@ -715,6 +718,7 @@ static void gh_ui_init_games(void) {
             std::map<std::string, std::string> & tg = ti["game"];
             auto ki = tg.find("kind");
             if (ki == tg.end() || ki->second != "tool") continue;
+            if (t == "mimpi" && mim::should_hide_mimpi_tool(gApp.exedir)) { gh_log("TOOL 'mimpi' hidden (default game.ini)"); continue; }
             mim::tool_ids().insert(t);
             E eh;
             eh.order = 200; eh.g.id = t; eh.g.dir = td; eh.g.imgdir = td; eh.g.istool = true;
@@ -723,6 +727,15 @@ static void gh_ui_init_games(void) {
             eh.g.title_db = eh.g.title; eh.g.src = "tool";
             es.push_back(eh);
             gh_log("TOOL '%s' kind=tool (%s)", t.c_str(), eh.g.title.c_str());
+        }
+        {   /* K-088: 내장 MIDI 플레이어 = 도구 탭 합성 항목(폴더·game.ini 없음, 에뮬 시작 대신 내부 화면). MIMPI는 그대로 둔다. */
+            E eh;
+            eh.order = 199; eh.g.id = "midplay"; eh.g.dir = gApp.exedir + "\\tools\\midplay"; eh.g.imgdir = eh.g.dir; eh.g.istool = true;
+            eh.g.title_ko = "MIDI 플레이어"; eh.g.title_en = "MIDI Player"; eh.g.title_jp = "MIDIプレーヤー";
+            eh.g.title_db = eh.g.title_ko; eh.g.title_fb = eh.g.title_ko; eh.g.title = eh.g.title_ko; eh.g.src = "tool";
+            es.push_back(eh);
+            mim::tool_ids().insert("midplay");
+            gh_log("TOOL 'midplay' kind=tool (built-in MIDI player)");
         }
     }
     std::stable_sort(es.begin(), es.end(), [](const E & a, const E & b) { return a.order < b.order; });
@@ -1057,7 +1070,7 @@ static void gh_touch_feed(const SDL_Event & e) {
         const bool ba = gApp.ui_.scr != ui::S_MAIN;   /* kx-touch: ← 가 그려지는 화면 */
         if (vx < 0 || vx >= 640 || vy < 0 || vy >= 400) { if (ba) { gh_log("TOUCH tap v=(%d,%d) outside -> ignored", vx, vy); return; } gh_log("TOUCH tap v=(%d,%d) outside -> cancel", vx, vy); gh_touch_key(SDLK_ESCAPE); return; }
         int bx0 = 0, by0 = 0;
-        if (ba && !ov::g_khd_nobk && gApp.ui_.back_xy(bx0, by0) && vx >= bx0 && vx < bx0 + 48 && vy >= by0 && vy < by0 + 32) { gh_log("TOUCH tap v=(%d,%d) back arrow -> cancel", vx, vy); gh_touch_key(SDLK_ESCAPE); return; }
+        if (ba && gApp.ui_.back_arrow_on() && !ov::g_khd_nobk && gApp.ui_.back_xy(bx0, by0) && vx >= bx0 && vx < bx0 + 48 && vy >= by0 && vy < by0 + 32) { gh_log("TOUCH tap v=(%d,%d) back arrow -> cancel", vx, vy); gh_touch_key(SDLK_ESCAPE); return; }
         ui::Ui & U = gApp.ui_;
         if (U.scr == ui::S_PICK && U.prof_w > 0 && vx >= U.prof_x && vx < U.prof_x + U.prof_w && vy >= U.prof_y && vy < U.prof_y + U.prof_h) { gh_log("TOUCH tap v=(%d,%d) 실행 줄 -> 다음 방법", vx, vy); gh_touch_key(SDLK_p); return; }   /* v0.6.8 */
         if ((U.scr == ui::S_START || U.scr == ui::S_QUIT || U.scr == ui::S_YN) && U.cbw > 0
@@ -1077,6 +1090,7 @@ static void gh_touch_feed(const SDL_Event & e) {
         for (int h = (int)U.hits.size() - 1; h >= 0; h--) {   /* rows drawn later (on top) first */
             const ui::Ui::Hit & t = U.hits[h];
             if (vx >= t.x && vx < t.x + t.w && vy >= t.y && vy < t.y + t.h) {
+                if (U.scr == ui::S_MPLAY && t.i >= 1000 && t.i < 1006) { gh_log("TOUCH tap v=(%d,%d) mplaybtn %d -> act", vx, vy, t.i - 1000); U.mplay_lower_act(t.i - 1000); return; }   /* K-093: 하단판 버튼(줄 이동 없이 직접 동작) */
                 if (U.scr == ui::S_PICK && t.i <= -100) { const int nt_ = -100 - t.i; gh_log("TOUCH tap v=(%d,%d) tab %d -> switch", vx, vy, nt_); if (nt_ >= 0 && nt_ < 4) { int keep_ = U.cur; U.tab = nt_; U.rebuild_vis(keep_); U.dirty = true; } return; }   /* v076zv #4795: 작품 선택 탭 터치 */
                 int d = t.i - t.sel; gh_log("TOUCH tap v=(%d,%d) row %d (sel %d, move %d) -> ok", vx, vy, t.i, t.sel, d);
                 if (U.scr == ui::S_GAME) { U.sel = t.i; d = 0; }

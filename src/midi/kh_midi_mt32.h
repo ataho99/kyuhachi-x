@@ -37,6 +37,9 @@ struct kh_mt32_begin_arg {
                           *  Android: external storage midi_roms) */
     unsigned rate;       /* 0 = mixer freq via kh_mt32_set_rate (K-013 style),
                           * else explicit output rate. No fixed literal. */
+    int want;            /* K-083: 1 = MT-32 value (mt32 first, cm32l fallback, K-081 kept),
+                          * 2 = CM-32L value (cm32l only, missing -> NO_ROM->GM, no silent swap).
+                          * 0/other = same as 1. */
 };
 
 /* Open the synth on the user's ROMs. KH_MT32_OK = MT-32 ready,
@@ -57,6 +60,13 @@ int kh_mt32_byte(unsigned char b);
 
 /* K-018c style: print one count line to stderr (Android: log). */
 void kh_mt32_log_count(void);
+
+/* K-078: 입구 계수 읽기(메인 스레드 10초 틱용). 로그를 찍지 않고 값만 돌려준다. */
+void kh_mt32_counters(unsigned long *bytes, unsigned long *noteon);
+
+/* K-078: 마지막 MT-32 열기 성공 요약(romdir + control/pcm ROM id + rate).
+ * 성공한 적이 없으면 빈 문자열. 호스트가 gh_log로 게임 로그에 옮겨 적는다. */
+const char *kh_mt32_last_open_info(void);
 
 /* Nonzero synth present check: KH_MT32_OK = ready, KH_MT32_FAILED = closed. */
 int kh_mt32_ready(void);
@@ -86,6 +96,13 @@ int kh_mt32_render_add_stereo(int16_t *out_lr, int n);
 
 /* All notes off on one channel, or every channel when out of 0..15. */
 int kh_mt32_all_notes_off(int chan);
+
+/* K-088: 열린 MT-32 파트(0..8)의 현재 음색 이름, 없으면 NULL. 표시 전용. */
+const char *kh_mt32_part_patch_name(int part);
+
+/* K-089: 열린 MT-32 액정(munt display state, 20자) — 뒤 공백 제거, 비었으면 "".
+ * 닫혀 있으면 "". 표시 전용 읽기(신스 상태 불변). out은 21바이트 이상. */
+int kh_mt32_lcd_text(char *out, unsigned n);
 
 /* Channel reset (all notes off + sustain off on every channel). */
 int kh_mt32_system_reset(void);

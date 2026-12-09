@@ -83,6 +83,9 @@ int kh_mpu401_byte(unsigned char b);
 /* K-018c: 종료 시 「kh_midi_count bytes=N noteon=M」 1줄을 stderr에 남긴다. */
 void kh_midi_log_count(void);
 
+/* K-078: 입구 계수 읽기(메인 스레드 10초 틱용). 로그를 찍지 않고 값만 돌려준다. */
+void kh_fluid_counters(unsigned long *bytes, unsigned long *noteon);
+
 /* Nonzero synth present check: FLUID_OK = ready, FLUID_FAILED = closed. */
 int kh_fluid_ready(void);
 

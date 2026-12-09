@@ -78,6 +78,10 @@ struct AppState {
     unsigned bkp_to = 0;
     bool bkp_a = false;
     bool bkp_b = false;   /* --bkpause 시작ms,끝ms (시험용) */
+    unsigned menupause_from = 0;
+    unsigned menupause_to = 0;
+    bool menupause_a = false;
+    bool menupause_b = false;   /* K-077 시험용 --menupause 시작ms,끝ms: 헤드리스에서 메뉴 열림/닫힘과 같은 kh_midi_pause(true/false) */
     std::string bk_osd;   /* 비면 줄 없음. 주 스레드가 쓰고 오버레이 합성(같은 스레드)이 읽는다 */
     bool dosfd = false;   /* t43: FD 가 스스로 부팅 못 함(DOS 시스템 없음) → 내장 DOS 에 A:/B: 장착 */
     bool dosmode = false;   /* t36cd: CD 슬롯 → 내장 DOS 로 부팅(디스크가 없고 cd= 가 있을 때) */
@@ -307,6 +311,8 @@ static AppState gApp;
 static inline int gh_fit_eff() { return (int)gApp.fit; }
 /* 4:3 menu band inside the 16:10 frame (menu_sq.h) */
 static bool g_khd_nosq = false;   /* v076t: 아래 화면 메뉴가 열려 있으면 4:3 가운데 조립(양옆 53칸 여백)을 끔 */
-static inline bool gh_menu_sq() { return gApp.menu_open && (int)gApp.fit == (int)FIT_1610 && !g_khd_nosq; }
+/* K-103: 메뉴 판. menu_ar==1(4:3판)이면 가운데 4:3 띠로 조립(예전 그대로). menu_ar==0(16:10 정본, 기본)이면 띠 없이 정사각 픽셀 직행. 터치 환산(gh_menu_ux)은 띠가 있을 때만 쓴다. */
+static inline bool gh_menu_sq() { return gApp.menu_open && (gApp.ui_.g.menu_ar == 1) && !g_khd_nosq; }
+static inline bool gh_menu_1610() { return gApp.menu_open && (gApp.ui_.g.menu_ar == 0) && !g_khd_nosq; }
 static inline int gh_menu_ux(int vx) { return (int)std::floor(((double)vx + 0.5 - 53.333) * 1.2); }
 #define GH_QUITSET() (gh_log("QUIT-SET %s:%d", __FILE__, __LINE__), gApp.quit = true)   /* t139: quit 세우는 곳 사유 로그(항상) */

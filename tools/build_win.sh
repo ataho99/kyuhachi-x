@@ -2,7 +2,7 @@
 # build_win.sh -- K-015a 고정 윈도 빌드 (쫄 판단 없이 cmd 한 줄).
 # 사용: bash build_win.sh <태그> [--expect-bogus]   (WSL에서 실행)
 #   <태그> 필수, 없으면 실패. 예: bash 작업본/tools/build_win.sh K015a
-# 고정: ①FLUIDSYNTH=ON·KH_BUILD=<태그>·VB=851·core_patches(cmake/build.sh S2)
+# 고정: ①FLUIDSYNTH=ON·KH_BUILD=<태그>·VB=853·core_patches(cmake/build.sh S2)
 #       ②prebuild_check.ps1 ③cmake/build.sh 빌드 ④표식 검사 ⑥요약 1파일
 # --expect-bogus: 빌드를 다시 하지 않고 검사 단계만 돌며 intelligent 표식 문자열을
 #   틀린 값으로 지정 → 표식 0건 → exit 1 (지시 ⑦).
@@ -15,7 +15,7 @@ WB="$(cd "$W/../.." && pwd)"
 [ -d "$WB/../재개/K-015a" ] || { [ -d "$W/../재개/K-015a" ] && WB="$W"; }
 R15="$WB/../재개/K-015a"
 export K015S2_GCEM="$WB/third_party/gcem" K015S2_FLUID="$WB/../third_party/fluidsynth"
-VB=851
+VB=853
 TAG=""
 BOGUS=0
 INC_FROM=""
@@ -99,8 +99,40 @@ else
   SRCW="$(wslpath -m "$W")"
   PWSH="/mnt/c/Program Files/PowerShell/7/pwsh.exe"
   [ -f "$PWSH" ] || PWSH="/mnt/c/Windows/System32/WindowsPowerShell/v1.0/powershell.exe"
-  "$PWSH" -NoProfile -ExecutionPolicy Bypass -File "$PS1W" -SrcRoot "$SRCW" 2>&1 | tr -d '\r'
-  RC_PREBUILD=${PIPESTATUS[0]}
+  # K-105: 원본 파이프("$PWSH ... 2>&1 | tr", RC=${PIPESTATUS[0]})는 WSL interop 종료알림 유실로
+  # 4분짜리 prebuild 완료(summary exit=0 기록) 뒤에도 복귀하지 않음(run-2~5 실측 4회, run-1만 성공).
+  # 게이트 검사 자체(같은 스크립트·같은 인자·같은 판정식)는 그대로 두고, 결과 통로만 파이프→파일로 바꾼다.
+  # 대기: 프로세스 회수 우선, 회수 불가면 이 실행의 summary 파일(src 일치·개시 후 mtime·exit= 행 완결)로 판정한다.
+  PBSTAMP=$(date +%Y%m%d_%H%M%S)
+  mkdir -p "$W/build"   # K-106: 새 작업본은 build\ 제외 복사라 $OUT이 아직 없다. cmake/build.sh는 $OUT 존재를 거부하므로 로그만 $W/build에 둔다.
+  PBLOG="$W/build/prebuild_${TAG}_${PBSTAMP}.log"
+  CHKDIR="$WB/../검사"
+  # K-105: 같은 검사를 다른 방이 동시에 돌릴 수 있으니, 이 실행 전에 있던 결과 폴더는 후보에서 뺀다(시계 도메인 비교 대신).
+  PBSKIP=" $(ls "$CHKDIR" | tr '\n' ' ') "
+  "$PWSH" -NoProfile -ExecutionPolicy Bypass -File "$PS1W" -SrcRoot "$SRCW" > "$PBLOG" 2>&1 &
+  PBPID=$!
+  echo "prebuild detached pid=$PBPID log=$PBLOG (K-105 workaround)"
+  RC_PREBUILD=1
+  for i in $(seq 1 72); do
+    sleep 10
+    if ! kill -0 $PBPID 2>/dev/null; then wait $PBPID; RC_PREBUILD=$?; echo "prebuild reaped rc=$RC_PREBUILD"; break; fi
+    PBSUM=""; PBMT=0
+    for d in "$CHKDIR"/결과_*; do
+      [ -d "$d" ] || continue
+      case "$PBSKIP" in *" $(basename "$d") "*) continue;; esac
+      s="$d/summary.txt"
+      [ -s "$s" ] || continue
+      grep -q '^exit=' "$s" || continue
+      if grep -q -F "src=$SRCW" "$s"; then mt=$(stat -c %Y "$s"); if [ "$mt" -ge "$PBMT" ]; then PBMT=$mt; PBSUM="$s"; fi; fi
+    done
+    if [ -n "$PBSUM" ]; then
+      echo "prebuild summary channel: $PBSUM"
+      RC_PREBUILD=$(grep '^exit=' "$PBSUM" | tail -n 1 | cut -d= -f2 | tr -d '\r[:space:]')
+      kill $PBPID 2>/dev/null
+      break
+    fi
+  done
+  tr -d '\r' < "$PBLOG"
   echo "== prebuild rc=$RC_PREBUILD"
   [ "$RC_PREBUILD" = "0" ] || fail "prebuild rc=$RC_PREBUILD" 3
   echo "-- ①③ 빌드 (FLUID=ON 고정)"

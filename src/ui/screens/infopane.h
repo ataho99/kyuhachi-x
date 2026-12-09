@@ -26,7 +26,7 @@ inline std::string midi_disp_value(int setting) {
 inline void Ui::info_title(Canvas & c, const UiGame & gb, bool blk, int X, int W, bool big) {
     const uint32_t tc = blk ? WH : YL;
     const std::string ti = kh_disp(gb.title);   /* K-057 B안: 그리기 직전 변환(파일 접근 쪽 gb.title 원본은 그대로) */
-    const int w1 = tw(ti), sw = big ? w1 * 3 / 2 : w1 + 1, ty = big ? 36 : 34;   /* sw = 그려지는 가로 길이 */
+    const int w1 = tw(ti), sw = big ? w1 * 3 / 2 : w1, ty = big ? (flat_on(c) ? 62 : 36) : (flat_on(c) ? 60 : 34);   /* K-095: 플랫은 머리글(12~28)과 한 줄 띄움. 기본은 픽셀 불변. K-105: 작은 제목 합성 굵기(2x1) 제거 - 내장 8x16/16x16 글꼴의 1px 틈(M·W·레·를·뷁)을 메워 네모로 보이던 것. 노랑+가운데는 유지, 보통 글자와 같은 점으로 그린다 */
     const int jw = (big && (!gb.title_jp.empty() && gb.title_jp != gb.title)) ? tw(gb.title_jp) : 0;
     int tavail = W; bool jp_right = false;   /* tavail = 제목이 쓸 수 있는 폭 */
     if (jw > 0 && sw + 20 + jw > W && jw * 3 <= W) { tavail = W - jw - 16; jp_right = true; }
@@ -40,12 +40,17 @@ inline void Ui::info_title(Canvas & c, const UiGame & gb, bool blk, int X, int W
         off = tcy < KH_MQ_HOLD0 ? 0 : tcy < KH_MQ_HOLD0 + span ? (tcy - KH_MQ_HOLD0) / KH_MQ_MSPP : maxoff;
     }
     if (w1 > 0) {
+        if (!big) {   /* K-105: 작은 제목은 보통 굵기로. 합성 2x1은 1px 카운터를 메움(M "##.#.##."→"########" 실측). 흐를 때는 칸 클립 안에서 같은 점으로 이동 */
+            if (sw > tavail) { c.clip(X, ty, tavail + 1, 16); text(c, Xc - off, ty, ti, tc, NOBG); c.unclip(); }
+            else text(c, Xc, ty, ti, tc, NOBG);
+        } else {
         std::vector<uint32_t> buf((size_t)w1 * 16, 0u); Canvas t; t.p = buf.data(); t.w = w1; t.h = 16; { const bool ovs_ = ov::g_ovf_on; ov::g_ovf_on = false; text(t, 0, 0, ti, 1u, NOBG); ov::g_ovf_on = ovs_; }   /* t852: 제목 점 추출용 임시 캔버스 - 넘침 검사 제외 */
-        const int pw = big ? 2 : 2, ph = big ? 2 : 1;   /* 한 점 = big 2x2 / 굵게 2x1(한 점 옆에 한 번 더) */
+        const int pw = 2, ph = 2;   /* 한 점 = big 2x2 */
         for (int j = 0; j < 16; j++) for (int i = 0; i < w1; i++) if (buf[(size_t)j * w1 + i]) {
-            const int px = Xc + (big ? i * 3 / 2 : i) - off;
+            const int px = Xc + i * 3 / 2 - off;
             if (px < X || px + pw > X + tavail + 1) continue;   /* 칸 밖은 그리지 않는다(바깥 clip 을 건드리지 않으려고 점마다 거른다) */
-            c.rect(px, ty + (big ? j * 3 / 2 : j), pw, ph, tc); }
+            c.rect(px, ty + j * 3 / 2, pw, ph, tc); }
+        }
     }
     if (!big) { if ((!gb.title_jp.empty() && gb.title_jp != gb.title)) { const std::string jj_ = fit(gb.title_jp, W); text(c, X + (W - tw(jj_)) / 2, ty + 18, jj_, CY, K); } return; }
     if (jw > 0) { if (jp_right) text(c, X + W - jw, 44, gb.title_jp, CY, K); else if (sw + 20 + jw <= W) text(c, X + sw + 20, 44, gb.title_jp, CY, K); }
@@ -110,7 +115,7 @@ inline void Ui::info_cols(Canvas & c, const UiGame & gb, const UiGame & g, bool 
 inline void Ui::d_main_info(Canvas & c) {
     rbox(c, 320, 24, 304, 224, WH, phr_("인포메이션"));
     struct OvfG_ { OvfG_() { if (ov::g_ovf_on) ov::ovf_box(322, 26, 300, 220); } ~OvfG_() { ov::ovf_nobox(); } } ovfg_;   /* t852: 인포 칸 넘침 검사 - 상자 안쪽을 벗어나는 글자를 센다 */
-    const UiGame * gm = game(); const int X = 344, W = 276, CAPY = 70, CW = 144, CH = 90;
+    const UiGame * gm = game(); const int X = 344, W = 276, CAPY = 70; const bool k103sq_ = (this->g.menu_ar == 1); const int CW = k103sq_ ? 173 : 144, CH = 90;   /* K-103 두 판: 4:3판(눌림) 173x90 → 화면 16:10, 16:10 정본(직행) 144x90 → 화면 16:10. K-098 173x90은 4:3판 값 그대로. */
     static const UiGame none = UiGame();
     const UiGame & g = gm ? *gm : none; const bool blk = gm && !blk_cur().empty(); const std::string bk = kh_jtr(blk_cur());
     int LB = 0; { const char * const lb[9] = { phr_("발매사"), phr_("연도"), phr_("장르"), phr_("판정"), phr_("사유"), phr_("안내"), phr_("디스크"), phr_("제작"), phr_("기동") }; for (int q = 0; q < 9; q++) { int t = tw(lb[q]) + 8; if (t > LB) LB = t; } }
@@ -138,14 +143,18 @@ inline void Ui::d_main_info(Canvas & c) {
 /* ===== t855 시안 v3 (#1667): 오른쪽 인포 상자(256,24 · 368x272) = 제목(가운데) · 캡처 200x125 · 정보 2열 4행 · 바닥 여백. 메인·작품 선택 공용.
    왼쪽 열 = 발매사 · 장르 · 판정(사유/안내) · 플레이 / 오른쪽 열 = 연도 · 디스크 · 저장 · 실행. gi = 실행 방법 줄이 가리키는 작품 index */
 inline void Ui::info_pane(Canvas & c, const UiGame * gm, int gi) {
-    rbox(c, 256, 24, 368, 272, WH, phr_("인포메이션"));
-    struct OvfG_ { OvfG_() { if (ov::g_ovf_on) ov::ovf_box(258, 26, 364, 268); } ~OvfG_() { ov::ovf_nobox(); } } ovfg_;
+    if (flat_on(c) && scr == S_MAIN) { rbox(c, 256, 24, 368, 272, WH, NULL); text(c, 264, 28, phr_("인포메이션"), WH, NOBG); }   /* K-099: 메인 플랫 제목을 머리줄(0~16)과 간격 (12→28). 작품 선택은 불변 */
+    else rbox(c, 256, 24, 368, 272, WH, phr_("인포메이션"));
+    const bool fl0_ = flat_on(c);   /* K-095: 플랫 머리글(12~28)을 ovf 상자에 포함해 오탐 없음. 기본은 그대로 */
+    struct OvfG_ { bool fl; OvfG_(bool f) : fl(f) { if (ov::g_ovf_on) { if (fl) ov::ovf_box(258, 12, 364, 282); else ov::ovf_box(258, 26, 364, 268); } } ~OvfG_() { ov::ovf_nobox(); } } ovfg_(fl0_);
     static const UiGame none = UiGame(); const UiGame & g = gm ? *gm : none; prof_w = 0;
     const int X = 268, W = 344;
-    if (!gm) { text(c, X, 34, phr_("(고른 작품 없음)"), GY, K); text(c, X, 100, phr_("작품 선택에서 작품을 고르면"), GY, K); text(c, X, 120, phr_("여기에 정보가 나옵니다."), GY, K); return; }
+    const bool fl_ = flat_on(c);   /* K-095: 플랫은 머리글(12~28)과 한 줄 띄움. 기본은 픽셀 불변 */
+    if (!gm) { const int y0_ = fl_ ? 60 : 34; text(c, X, y0_, phr_("(고른 작품 없음)"), GY, K); text(c, X, fl_ ? 110 : 100, phr_("작품 선택에서 작품을 고르면"), GY, K); text(c, X, fl_ ? 130 : 120, phr_("여기에 정보가 나옵니다."), GY, K); return; }
     const bool blk = !blk_cur().empty(); const std::string bk = kh_jtr(blk_cur());
     info_title(c, g, blk, X, W, false);
-    const int CW = 200, CH = 125, CAPY = 72; info_cap(c, gm, 256 + (368 - CW) / 2, CAPY, CW, CH);
+    const bool hasJp_ = gm && !gm->title_jp.empty() && gm->title_jp != gm->title;
+    const bool k103sq_ = (this->g.menu_ar == 1); const int CW = k103sq_ ? (fl_ ? 173 : 211) : (fl_ ? 144 : 176), CH = fl_ ? 90 : 110, CAPY = fl_ ? (hasJp_ ? 104 : 97) : (hasJp_ ? 80 : 70); info_cap(c, gm, 256 + (368 - CW) / 2, CAPY, CW, CH);   /* K-102: box smaller (16:10 kept, canvas ~1.92) + title gap. K-103: 4:3판 211x110·173x90(눌리면 화면 16:10), 16:10 정본 176x110·144x90(직행 화면 16:10). */
     auto jw = [](const std::string & s) { size_t p = s.find(" ("), q = s.find(" · "), m = p < q ? p : q; return m == std::string::npos ? s : s.substr(0, m); };
     struct Cell { std::string lab, v; uint32_t col; };
     std::string ev; uint32_t evc = WH; bool multi = false;
@@ -158,8 +167,9 @@ inline void Ui::info_pane(Canvas & c, const UiGame * gm, int gi) {
     int L1 = 0, L2 = 0; for (int q = 0; q < 4; q++) { L1 = std::max(L1, tw(c1[q].lab) + 8); L2 = std::max(L2, tw(c2[q].lab) + 8); }
     L1 = std::max(L1, tw(phr_("사유")) + 8); L1 = std::max(L1, tw(phr_("안내")) + 8);
     const int X2 = X + 180, V1 = X2 - 8 - (X + L1), V2 = X + W - (X2 + L2);
+    const int yBase_ = fl_ ? 208 : 200, yStep_ = fl_ ? 17 : 18;   /* K-102: box-table gap, no overlap with table/desc. */
     for (int r = 0; r < 4; r++) {
-        const int y = 200 + r * 19;   /* K-006: 5번째 줄(음원) 자리 확보 — 205+21 간격에서 위로·좁게 */
+        const int y = yBase_ + r * yStep_;   /* K-095: 플랫은 위로 당겨 상자에 맞춤. 기본은 픽셀 불변. K-006: 5번째 줄(음원) 자리 확보 */
         { const std::string v = c1[r].v.empty() ? std::string("-") : c1[r].v; text(c, X, y, c1[r].lab, CY, K); text(c, X + L1, y, fit(v, V1), c1[r].col, K); }
         { std::string v = c2[r].v.empty() ? std::string("-") : c2[r].v; text(c, X2, y, c2[r].lab, CY, K);
           if (r == 1 && tw(v) > V2) { size_t p; while ((p = v.find(" + ")) != std::string::npos) v.replace(p, 3, "+"); if (tw(v) > V2) { size_t p2 = v.find("장"); if (p2 != std::string::npos) v.erase(p2, std::string("장").size()); } }
@@ -167,7 +177,7 @@ inline void Ui::info_pane(Canvas & c, const UiGame * gm, int gi) {
           else text(c, X2 + L2, y, fit(v, V2), c2[r].col, K); }   /* K-006 */
     }
     { const int setv = (gi >= 0 && gi < MAXG) ? effective(gi).midi_path : this->g.midi_path;   /* K-006: 현재 음원 1줄 · K-037: 값은 줄 가로 전체로 (잘림 0) */
-      const int y = 200 + 4 * 19;
+      const int y = fl_ ? yBase_ + 4 * yStep_ : 200 + 4 * 18;
       const int L0 = std::max(L1, tw(phr_("음원")) + 8);   /* K-037: 음원 라벨(EN Sound source)이 L1 보다 길면 값 시작을 라벨 뒤로 (겹침 수정) */
       text(c, X, y, phr_("음원"), CY, K); text(c, X + L0, y, fit(midi_disp_value(setv), W - L0), WH, K); }
 }

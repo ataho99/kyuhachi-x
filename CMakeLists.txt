@@ -25,7 +25,7 @@ set(ANA "Y:/dbx_ws/ana/src/vs")
 set(R4  "Y:/dbx_ws/r004b/src/src")
 
 # K-004: Android versionCode 단일 원천 (gradle이 읽음)
-set(KH_VERSION_CODE 128)
+set(KH_VERSION_CODE 142)   # K-106: versionCode 142 (K-105 141 합침)
 # ---- 빌드 이름에서 만드는 헤더 (옛 빌드: kh_version.h · gensei_build_id.h)
 math(EXPR KH_VER_BUILD_N "${KH_VER_BUILD}")
 file(WRITE ${GEN}/kh_version.h.tmp "/* kh_version.h -- single source of the version (ASCII only: also read by rc.exe).

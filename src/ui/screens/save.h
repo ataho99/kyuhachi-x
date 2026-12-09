@@ -1,4 +1,5 @@
 #pragma once
+#include "ui/screens/center.h"
 /* screens/save.h -- S8b: S_SAVE screen. Code moved unchanged from kh_ui.h / screen_table.h (members of struct Ui, defined out of line). */
 inline void Ui::d_save(Canvas & c) {
     if (pb_on(c, in_game)) {   /* v076zg: 아래 화면 공통 큰 칸 틀 — 슬롯 5칸(비어 있음은 칸 안 둘째 줄) */
@@ -9,17 +10,46 @@ inline void Ui::d_save(Canvas & c) {
     }
     titlebar(c, (in_game && save_mode) ? phr_("pt_save") : (in_game ? phr_("pt_load") : phr_("세이브 관리")));
     const UiGame * gm = game();
+    if (center_on(c)) {   /* K-092b 플랫(가운데): 슬롯 한 열 화면 중앙. 인포 칸 대신 선택 슬롯 정보를 설명 줄로 */
+        const int X = 110, W = 420;   /* 110..530, 중심 320 */
+        for (int i = 0; i < 5; i++) {
+            int yy = 60 + i * 30; const SlotInfo * si0 = gm ? &gm->slot[i] : NULL; bool u = si0 && si0->used;
+            std::string s = phr_("슬롯 ") + slot_lbl(i) + "   " + (u ? si0->stamp : phr_("(비어 있음)"));
+            s = fit(s, W - 12);
+            { Hit ht = { X - 6, yy - 3, W, 22, i, slotsel }; hits.push_back(ht); }
+            if (i == slotsel) { text(c, X - 16, yy, "\xE2\x96\xB6", YL, NOBG); text(c, X, yy, s, YL, NOBG); }
+            else text(c, X, yy, s, u ? center092b::CN_NAME : GY, NOBG);
+        }
+        if (sv_arm == slotsel && in_game && save_mode) center092c::cdesc(c, phr_("sv_over"), center092c::CN_DESC_Y);
+        else {
+            const SlotInfo * si = gm ? &gm->slot[slotsel] : NULL;
+            std::string info;
+            if (si && si->used) {
+                std::string sz = std::to_string(si->bytes / 1048576) + "." + std::to_string((si->bytes / 104858) % 10) + "MB";
+                std::string d0 = si->da.empty() ? gm->disk[0] : si->da;
+                std::string d1 = si->db.empty() ? gm->disk[1] : si->db;
+                info = si->stamp + "  ·  " + sz;
+                if (!d0.empty()) info += "  ·  " + fit_tail(kh_disp(d0), 200);
+                if (!d1.empty()) info += "  ·  " + fit_tail(kh_disp(d1), 200);
+            } else info = phr_("비어 있는 슬롯입니다.");
+            center092c::cdesc(c, info, center092c::CN_DESC_Y);
+        }
+        center092b::chelp(c, T("↑↓:선택  ○:결정  ×:취소"));
+        return;
+    }
     rbox(c, 16, 24, 288, 296, WH, gm ? ttl_suf(*gm, phr_("슬롯"), 256).c_str() : phr_("슬롯"));
     for (int i = 0; i < 5; i++) {
         int yy = 44 + i * 30; const SlotInfo * si = gm ? &gm->slot[i] : NULL; bool u = si && si->used;
         std::string s = phr_("슬롯 ") + slot_lbl(i) + "   " + (u ? si->stamp : phr_("(비어 있음)"));
-        if (i == slotsel) { c.rect(34, yy - 3, 256, 22, WH); text(c, 40, yy, s, K, WH); } else text(c, 40, yy, s, u ? CY : GY, K);
+        if (i == slotsel && flat_on(c)) { text(c, 24, yy, "\xE2\x96\xB6", YL, NOBG); text(c, 40, yy, s, YL, NOBG); }   /* K-092 플랫: 반전 막대 없음 */
+        else if (i == slotsel) { c.rect(34, yy - 3, 256, 22, WH); text(c, 40, yy, s, K, WH); } else text(c, 40, yy, s, u ? CY : GY, K);
     }
     if (sv_arm == slotsel && in_game && save_mode) text(c, 40, 192, phr_("sv_over"), YL, K);
     rbox(c, 320, 24, 304, 296, WH, phr_("인포메이션"));
     const SlotInfo * si = gm ? &gm->slot[slotsel] : NULL;
     if (si && si->used) {
-        c.rect(343, 43, 258, 162, GY); c.rect(344, 44, 256, 160, K); if (!si->th.empty()) blit_fit(c, si->th.data(), si->tw_, si->th_, 344, 44, 256, 160);   /* #M3: 비율 유지 */ else sample_picture(c, 344, 44, 256, 160);
+        const bool k103sq_ = (this->g.menu_ar == 1); const int k103cw_ = k103sq_ ? 256 : 214, k103ch_ = k103sq_ ? 133 : 134, k103cx_ = 344 + (256 - k103cw_) / 2, k103cy_ = 44 + (160 - k103ch_) / 2;   /* K-103 두 판 모두 화면 16:10: 4:3판 256x133(눌리면 16:10), 16:10 정본 214x134(직행 16:10). */
+        c.rect(k103cx_ - 1, k103cy_ - 1, k103cw_ + 2, k103ch_ + 2, GY); c.rect(k103cx_, k103cy_, k103cw_, k103ch_, K); if (!si->th.empty()) blit_fit(c, si->th.data(), si->tw_, si->th_, k103cx_, k103cy_, k103cw_, k103ch_);   /* #M3: 비율 유지 */ else sample_picture(c, k103cx_, k103cy_, k103cw_, k103ch_, k103sq_);
         std::string l[4] = { phr_("저장 시각  ") + si->stamp, phr_("상태 파일  ") + std::to_string(si->bytes / 1048576) + "." + std::to_string((si->bytes / 104858) % 10) + "MB", si->da.empty() ? gm->disk[0] : si->da, si->db.empty() ? gm->disk[1] : si->db };
         for (int i = 0; i < 4; i++) if (!l[i].empty()) text(c, 344, 214 + i * 20, l[i], WH, K);
     } else text(c, 344, 120, phr_("비어 있는 슬롯입니다."), GY, K);

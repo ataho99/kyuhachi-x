@@ -297,7 +297,8 @@ static void gh_main_devinit() {
             GH_INIT(DOS_Init()); GH_INIT(XMS_Init()); GH_INIT(EMS_Init()); GH_INIT(DOS_KeyboardLayout_Init()); GH_INIT(CDROM_Image_Init()); GH_INIT(MSCDEX_Init()); GH_INIT(DRIVES_Init()); GH_INIT(AUTOEXEC_Init());
             std::string ae = "[autoexec]\n";
             if (gApp.prof_.kv.count("kind") && gApp.prof_.kv.at("kind") == "tool") {   /* K-049: tool run: C:=tools\<id> D:=music\, then game.ini autoexec */
-                std::string tid = (gApp.prof_.id && mim::is_tool_id(gApp.prof_.id)) ? gApp.prof_.id : "mimpi";
+                /* K-085: no bundled default (MIMPI removed). boot the tool id itself. */
+                std::string tid = (gApp.prof_.id && *gApp.prof_.id) ? gApp.prof_.id : "";
                 ae += "mount c \"" + mim::tools_dir(gApp.exedir) + "\\" + tid + "\"\n";
                 ae += "mount d \"" + mim::music_dir(gApp.exedir) + "\"\n";
                 ae += "c:\n";

@@ -3,7 +3,7 @@
 # 사용: bash build_and.sh <태그> [--expect-bogus]   (WSL에서 실행)
 #   <태그> 필수, 없으면 실패. 예: bash 작업본/tools/build_and.sh K015a
 # 고정: K-034b_and.sh 파이프라인을 그대로 부름(로직 동일, TAG 토큰만 치환한
-#   사본 재개/K-015a/and_<태그>.sh 생성 후 all 1회). VB=851, versionCode=128 유지.
+#   사본 재개/K-015a/and_<태그>.sh 생성 후 all 1회). VB=853, versionCode=142 (K-106).
 # ⑤libmain 새 컴파일 확인(.o mtime ≥ 시작시각·SKIP 0)·compare_zz19 ⑥요약 1파일.
 # --expect-bogus: 빌드를 다시 하지 않고 검사 단계만 돌며 intelligent 표식 문자열을
 #   틀린 값으로 지정 → 표식 0건 → exit 1 (지시 ⑦).
@@ -18,7 +18,7 @@ WB="$(cd "$W/../.." && pwd)"
 R15="$WB/../재개/K-015a"
 R34="$WB/../재개/K-034b"
 export K015S2_W="$W" K015S2_SRCS="${K015S2_SRCS:-$W/tools/common_srcs.tsv}"
-VB=851
+VB=853
 TAG=""
 BOGUS=0
 for a in "$@"; do
@@ -215,6 +215,121 @@ open(p, "w", encoding="utf-8", newline="").write(s)
 print("shim K062d shadow ok")
 PYEOF6
   [ "$?" = "0" ] || fail "K062d shadow 심 실패" 2
+  echo "-- K-087 munt 심 (MT-32 static + dispatcher, content-keyed cache; 구 K-073 심 정식 승격)"
+  python3 -I - "$PIPE" <<'PYEOF7'
+import sys
+p = sys.argv[1]
+s = open(p, encoding="utf-8").read()
+def rep(old, new, n=1):
+    global s
+    assert s.count(old) == n, "anchor x%d 아님: %s" % (n, old[:70])
+    s = s.replace(old, new)
+rep('KH_DEF="$CORE_DEF -DKH_USE_FLUIDSYNTH"',
+    'KH_DEF="$CORE_DEF -DKH_USE_FLUIDSYNTH -DKH_USE_MT32"  # K-087: munt (정식, 구 K-073 심 승격)')
+munt = '''echo "-- K-087 munt (MT-32 static + dispatcher, content-keyed cache, TAG 무관)";
+MUNT_SRC="$WB/../third_party/munt/mt32emu/src";
+[ -f "$MUNT_SRC/c_interface/c_interface.cpp" ] || { echo "거부: munt 원본 없음 $MUNT_SRC"; exit 3; };
+mkdir -p "$B/mt32_gen";
+cat > "$B/mt32_gen/config.h" <<'MTEOF'
+#ifndef MT32EMU_CONFIG_H
+#define MT32EMU_CONFIG_H
+#define MT32EMU_VERSION "2.8.6"
+#define MT32EMU_VERSION_MAJOR 2
+#define MT32EMU_VERSION_MINOR 8
+#define MT32EMU_VERSION_PATCH 6
+#define MT32EMU_EXPORTS_TYPE 3
+#define MT32EMU_WITH_VERSION_TAGGING 0
+#if MT32EMU_WITH_VERSION_TAGGING
+#define MT32EMU_RUNTIME_VERSION_CHECK 0
+#else
+#undef MT32EMU_RUNTIME_VERSION_CHECK
+#endif
+#endif
+MTEOF
+[ -s "$B/mt32_gen/config.h" ] || { echo "거부: mt32 config 생성 실패"; exit 3; };
+[ -f "$W/tools/k087_munt_cache.sh" ] || { echo "거부: munt 캐시 스크립트 없음 $W/tools/k087_munt_cache.sh"; exit 3; };
+. "$W/tools/k087_munt_cache.sh";
+MUNT_LIST="$B/munt_list.txt";
+{ echo "$W/src/midi/kh_midi.cpp khm32__kh_midi.cpp";
+  echo "$W/src/midi/kh_midi_mt32.cpp khm32__kh_midi_mt32.cpp";
+  for f in Analog BReverbModel Display File FileStream LA32FloatWaveGenerator LA32Ramp LA32WaveGenerator MidiStreamParser Part Partial PartialManager Poly ROMInfo SampleRateConverter Synth Tables TVA TVF TVP; do echo "$MUNT_SRC/$f.cpp khm32__$f.cpp"; done;
+  echo "$MUNT_SRC/sha1/sha1.cpp khm32__sha1.cpp";
+  for f in FIRResampler SincResampler IIR2xResampler LinearResampler ResamplerModel; do echo "$MUNT_SRC/srchelper/srctools/src/$f.cpp khm32__$f.cpp"; done;
+  echo "$MUNT_SRC/srchelper/InternalResampler.cpp khm32__InternalResampler.cpp";
+  echo "$MUNT_SRC/c_interface/c_interface.cpp khm32__c_interface.cpp"; } > "$MUNT_LIST";
+[ "$(wc -l < "$MUNT_LIST")" = "30" ] || { echo "거부: munt 목록 30 아님"; exit 3; };
+k087_munt_build "$W" "$B" "$MUNT_SRC" "$MUNT_LIST" "$KH_DEF" "$KH_INC_ALL" "$CXX28" || { echo "거부: munt 컴파일 실패"; exit 3; };
+echo "munt done fresh=$(grep -c '^0 ' "$B/res_munt.txt" || true) cache=$(grep -c '^CACHE' "$B/res_munt.txt" || true) total=$(wc -l < "$B/res_munt.txt")"'''
+rep('touch "$B/.kh_done"', munt + '\ntouch "$B/.kh_done"')
+dropseed = '''for _m73 in mt32__Analog.cpp.o mt32__BReverbModel.cpp.o mt32__Display.cpp.o mt32__Part.cpp.o mt32__Partial.cpp.o mt32__PartialManager.cpp.o mt32__Poly.cpp.o mt32__ROMInfo.cpp.o mt32__Synth.cpp.o mt32__TVA.cpp.o c_interface__c_interface.cpp.o; do echo "$_m73" >> "$B/dropped.txt"; done
+echo "K087 drop-seed bundled-mt32 $(wc -l < "$B/dropped.txt")"'''
+rep(': > "$B/dropped.txt"', ': > "$B/dropped.txt"\n' + dropseed)
+open(p, "w", encoding="utf-8", newline="").write(s)
+print("shim K087 munt ok")
+PYEOF7
+  [ "$?" = "0" ] || fail "K087 munt 심 실패" 2
+  echo "-- K-087 gamedb 심 (템플릿 직접 스테이징; 구 K-073 심 정식 승격)"
+  python3 -I - "$PIPE" <<'PYEOF8'
+import sys
+p = sys.argv[1]
+s = open(p, encoding="utf-8").read()
+old = 'cp "$W/android/template/app/src/main/assets/kha/gamedb_nk.tsv" "$B/build/andstage/app/src/main/assets/kha/gamedb_nk.tsv"'
+assert s.count(old) == 1, "gamedb_nk anchor x1 아님"
+new = ('# K-087: gamedb.ini는 템플릿에서 직접 (andstage 구 사본 대체, 구 K-073 심 승격)\n'
+ 'cp "$W/android/template/app/src/main/assets/kha/gamedb.ini" "$B/build/andstage/app/src/main/assets/kha/gamedb.ini"\n'
+ 'echo "gamedb staged $(md5sum "$B/build/andstage/app/src/main/assets/kha/gamedb.ini" | cut -c1-8) WB-template $(md5sum "$W/android/template/app/src/main/assets/kha/gamedb.ini" | cut -c1-8)"\n'
+ + old)
+s = s.replace(old, new)
+open(p, "w", encoding="utf-8", newline="").write(s)
+print("shim K087 gamedb ok")
+PYEOF8
+  [ "$?" = "0" ] || fail "K087 gamedb 심 실패" 2
+  echo "-- K-093b E_Exit swap 심 (core_gen 패치 사본을 목록에 교체, 0021)"
+  python3 -I - "$PIPE" <<'PYEOF9'
+import sys
+p = sys.argv[1]
+s = open(p, encoding="utf-8").read()
+def rep(old, new, n=1):
+    global s
+    assert s.count(old) == n, "anchor x%d 아님: %s" % (n, old[:70])
+    s = s.replace(old, new)
+anchor = 'cp "$B/k015s2_core.list" "$B/core.list"\n[ "$(wc -l < "$B/core.list")" = 159 ] || { echo "거부: core.list 159 아님"; exit 3; }'
+swap = anchor + '\n' + '\n'.join([
+'echo "-- K-093b E_Exit swap (0021 패치 사본 컴파일, dir镜像)";',
+'grep -q "misc/support.cpp$" "$B/k015s2_core.list" || { echo "거부: support.cpp 없음"; exit 3; };',
+'sed -i "s|.*misc/support.cpp|$B/core_gen/misc/support.cpp|" "$B/k015s2_core.list";',
+'grep -q "debug/debug_gui.cpp$" "$B/k015s2_extra.list" || { echo "거부: debug_gui.cpp 없음"; exit 3; };',
+'sed -i "s|.*debug/debug_gui.cpp|$B/core_gen/debug/debug_gui.cpp|" "$B/k015s2_extra.list";',
+'cp "$B/k015s2_core.list" "$B/core.list";',
+'cp "$B/k015s2_extra.list" "$B/extra.list";',
+'echo "k093b swap core_gen=$(grep -h -c core_gen "$B/core.list" "$B/extra.list" | paste -sd+)";'])
+rep(anchor, swap)
+open(p, "w", encoding="utf-8", newline="").write(s)
+print("shim K093b eexit ok")
+PYEOF9
+  [ "$?" = "0" ] || fail "K093b E_Exit 심 실패" 2
+  echo "-- K087 andstage 템플릿 확보 (build 제외 복사 시 템플릿 없음 → K-078 all 실패 재발 방지)"
+  if [ ! -f "$W/build/andstage/gradlew" ]; then
+    REF87="$W/../작업본/build/andstage"
+    [ -f "$REF87/gradlew" ] || fail "andstage 템플릿 참조 없음 $REF87" 2
+    mkdir -p "$W/build"
+    cp -r "$REF87" "$W/build/andstage" || fail "andstage 템플릿 복사 실패" 2
+    echo "andstage template copied from $REF87"
+  else
+    echo "andstage template ok (기존 유지)"
+  fi
+  echo "-- K087 K014e fill 확보 (9개 파일 compare 게이트: fonts 6 + gamedb_nk_boot/stem + library_meta)"
+  FILL14="$W/build/K014e_and/build/andstage/app/src/main/assets/kha/library_meta.tsv"
+  if [ ! -s "$FILL14" ]; then
+    REF14="$W/../작업본/build/K014e_and"
+    [ -s "$REF14/build/andstage/app/src/main/assets/kha/library_meta.tsv" ] || fail "K014e fill 참조 없음 $REF14" 2
+    [ -e "$W/build/K014e_and" ] && fail "K014e fill 목적지 잔존 ($W/build/K014e_and) — 수동 정리 필요" 2
+    mkdir -p "$W/build"
+    cp -r "$REF14" "$W/build/K014e_and" || fail "K014e fill 복사 실패" 2
+    echo "K014e fill copied from $REF14"
+  else
+    echo "K014e fill ok (기존 유지)"
+  fi
   echo "-- K055 fluid prebuilt 심 (해시 고정 + K055MARK)"
   python3 -I "$W/tools/k015s5_patch_fluid.py" "$PIPE" "$W"
   [ "$?" = "0" ] || fail "K055 fluid 심 실패" 2
@@ -241,8 +356,8 @@ PYEOF6
   echo "SKIP=$NSKIP"
   if [ -f "$B/.libcore_hit" ]; then
     echo "-- K015s3 cache-HIT 경로: libcore는 SKIP(재사용), APP/MIDI는 새 컴파일"
-    [ "$OALL" = "327" ] || fail "캐시 적중인데 .o $OALL개 (기대 327)" 1
-    [ "$ONEW" = "10" ] || echo "주의: 새 .o $ONEW개 (기대 APP/MIDI 10, mtime 판정은 참고만)"
+    [ "$OALL" = "357" ] || fail "캐시 적중인데 .o $OALL개 (기대 357=327+munt30)" 1
+    [ "$ONEW" = "357" ] || echo "주의: 새 .o $ONEW개 (기대 357, mtime 판정은 참고만)"
     NCORE0=$(grep -h '^0 ' "$B"/res_coreA.txt "$B"/res_coreB.txt "$B"/res_extra.txt "$B"/res_pz.txt "$B"/res_t10.txt 2>/dev/null | wc -l)
     echo "libcore compiled=$NCORE0 (기대 0)"
     [ "$NCORE0" = "0" ] || fail "캐시 적중인데 libcore 컴파일 $NCORE0건" 1
@@ -255,6 +370,18 @@ PYEOF6
   fi
   [ "$LIB" -nt "$PIPE" ] || fail "libmain이 빌드 시작보다 오래됨" 1
   echo "fresh compile ok"
+  echo "-- K087 munt 단위 집계 (fresh + cache = 30, SKIP 금지)"
+  MUNTF=$(grep -c '^0 ' "$B/res_munt.txt" 2>/dev/null || true)
+  MUNTC=$(grep -c '^CACHE' "$B/res_munt.txt" 2>/dev/null || true)
+  MUNTN=$(grep -c -e '^0 ' -e '^CACHE' "$B/res_munt.txt" 2>/dev/null || true)
+  echo "munt units fresh=$MUNTF cache=$MUNTC valid=$MUNTN"
+  [ "$MUNTN" = "30" ] || fail "munt 30줄 아님 (valid=$MUNTN)" 1
+  [ "$((MUNTF + MUNTC))" = "30" ] || fail "munt fresh+cache 30 아님" 1
+  [ "$(grep -c '^SKIP' "$B/res_munt.txt" 2>/dev/null || true)" = "0" ] || fail "munt SKIP 재사용 있음 (K-081 재발)" 1
+  {
+    echo "munt_fresh=$MUNTF munt_cache=$MUNTC"
+  } > "$B/k087_munt_units.txt"
+  cat "$B/k087_munt_units.txt"
   echo "-- K015s4 증분 단위 집계 (libcore res + 직접5 + kh 9)"
   S4CACHE=$(grep -h '^CACHE' "$B/k015s4_reuse.log" 2>/dev/null | wc -l)
   S4MISS=$(grep -h '^MISS' "$B/k015s4_reuse.log" 2>/dev/null | wc -l)
@@ -270,34 +397,38 @@ PYEOF6
   cat "$B/k015s4_units.txt"
 fi
 
-echo "-- versionCode 128 확인 (설치 금지)"
+echo "-- versionCode 142 확인 (설치 금지)"
 AAPT=$(ls /home/gfcraig/android-sdk/build-tools/*/aapt2 2>/dev/null | tail -1)
 [ -n "$AAPT" ] || fail "aapt2 없음" 2
 VCODE=$("$AAPT" dump badging "$APK" 2>/dev/null | grep -a -o "versionCode='[0-9]*'" | head -1)
 echo "apk $VCODE"
-[ "$VCODE" = "versionCode='128'" ] || fail "versionCode 128 아님 ($VCODE)" 1
+[ "$VCODE" = "versionCode='142'" ] || fail "versionCode 142 아님 ($VCODE)" 1
 
 echo "-- ④ 표식 검사 (libmain + APK 내장 lib)"
 C_GAIN=$(LC_ALL=C grep -a -o 'kh_gain' "$LIB" | wc -l)
 C_FLUID=$(LC_ALL=C grep -a -o 'fluid_synth' "$LIB" | wc -l)
 C_MIDI=$(LC_ALL=C grep -a -o 'kh_midi_count' "$LIB" | wc -l)
+C_MT32=$(LC_ALL=C grep -a -o 'MT32Emu' "$LIB" | wc -l)
 C_KR=$(LC_ALL=C grep -a -o '_krpatch' "$LIB" | wc -l)
 C_INTEL=$(LC_ALL=C grep -a -o "$M_INTELLIGENT" "$LIB" | wc -l)
-echo "lib marks kh_gain=$C_GAIN fluid_synth=$C_FLUID kh_midi_count=$C_MIDI _krpatch=$C_KR intelligent[$M_INTELLIGENT]=$C_INTEL"
+echo "lib marks kh_gain=$C_GAIN fluid_synth=$C_FLUID kh_midi_count=$C_MIDI mt32=$C_MT32 _krpatch=$C_KR intelligent[$M_INTELLIGENT]=$C_INTEL"
 TMPD=$(mktemp -d /tmp/k015a_apk.XXXXXX)
 trap 'rm -rf "$TMPD"' EXIT
 unzip -o -q "$APK" 'lib/arm64-v8a/libmain.so' -d "$TMPD" 2>/dev/null
 APKLIB="$TMPD/lib/arm64-v8a/libmain.so"
 [ -s "$APKLIB" ] || fail "APK 내 libmain 없음" 1
 A_INTEL=$(LC_ALL=C grep -a -o "$M_INTELLIGENT" "$APKLIB" | wc -l)
+A_MT32=$(LC_ALL=C grep -a -o 'MT32Emu' "$APKLIB" | wc -l)
 A_GAIN=$(LC_ALL=C grep -a -o 'kh_gain' "$APKLIB" | wc -l)
-echo "apk-lib marks kh_gain=$A_GAIN intelligent=$A_INTEL"
+echo "apk-lib marks kh_gain=$A_GAIN intelligent=$A_INTEL mt32=$A_MT32"
 [ "$C_GAIN" -ge 1 ] || fail "표식 kh_gain 0건" 1
 [ "$C_FLUID" -ge 1 ] || fail "표식 fluid_synth 0건" 1
 [ "$C_MIDI" -ge 1 ] || fail "표식 kh_midi_count 0건" 1
+[ "$C_MT32" -ge 1 ] || fail "표식 MT32Emu 0건 (munt 미링크)" 1
 [ "$C_KR" -ge 1 ] || fail "표식 _krpatch 0건" 1
 [ "$C_INTEL" -ge 1 ] || fail "표식 intelligent($M_INTELLIGENT) 0건" 1
 [ "$A_INTEL" -ge 1 ] || fail "APK 내 intelligent 0건" 1
+[ "$A_MT32" -ge 1 ] || fail "APK 내 MT32Emu 0건 (munt 미포함)" 1
 
 if [ "$BOGUS" = "1" ]; then
   echo "-- bogus 모드: compare 생략"
@@ -318,12 +449,13 @@ fi
 
 echo "-- ⑥ 요약"
 {
-  echo "tag=$TAG vb=$VB versionCode=128 date=$(date -Is)"
+  echo "tag=$TAG vb=$VB versionCode=142 date=$(date -Is)"
   echo "apk_size=$(stat -c %s "$APK") apk_sha16=$(sha256sum "$APK" | cut -c1-16)"
   echo "lib_size=$(stat -c %s "$LIB") lib_sha16=$(sha256sum "$LIB" | cut -c1-16)"
   if [ "$BOGUS" = "1" ]; then echo "obj=BOGUS-skip"; else echo "obj_new=$ONEW obj_all=$OALL skip=$NSKIP"; fi
-  echo "lib_marks kh_gain=$C_GAIN fluid_synth=$C_FLUID kh_midi_count=$C_MIDI _krpatch=$C_KR intelligent=$C_INTEL"
-  echo "apk_lib_marks kh_gain=$A_GAIN intelligent=$A_INTEL"
+    echo "munt fresh=${MUNTF:-bogus} cache=${MUNTC:-bogus} (res_munt.txt, SKIP 금지)"
+  echo "lib_marks kh_gain=$C_GAIN fluid_synth=$C_FLUID kh_midi_count=$C_MIDI mt32=$C_MT32 _krpatch=$C_KR intelligent=$C_INTEL"
+  echo "apk_lib_marks kh_gain=$A_GAIN intelligent=$A_INTEL mt32=$A_MT32"
   echo "rc=0"
 } > "$SUM"
 cat "$SUM"
