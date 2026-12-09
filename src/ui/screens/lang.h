@@ -16,7 +16,7 @@ inline void Ui::d_lang(Canvas & c) {
         if (!w.empty()) text(c, 340, 116, fit(w, 270), GY, K);
         { std::vector<std::string> fl = clamp_lines(wrap_words(std::string(phr_("한글판 → 한글 글꼴 / 원판 → 일본어 글꼴")), 270), 3, 270); for (size_t i = 0; i < fl.size(); i++) text(c, 340, 152 + (int)i * 18, fl[i], WH, K); }   /* 4a: 오른쪽에서 잘리던 줄을 접어 쓴다 */
     }
-    desc(c, 264, 64, { dkey(phr_("{○} 또는 ←→:미분류 → 한글판 → 원판 일본어 순으로 바꿉니다.")), phr_("저장 위치: 작품 폴더의 user.ini [game] lang= (미분류면 지움).") });
+    desc(c, 264, 64, { dkey(phr_("{○} 또는 ←→:미분류 → 한글판 → 원판 일본어 순으로 바꿉니다.")), phr_("저장 위치: 작품 폴더의 user.ini [game] game_lang= (미분류면 지움).") });   /* K-001 */
     helpline(c, phr_("↑↓:작품, ○/←→:언어 바꾸기, ×:돌아가기"));
 }
 // t44a (#494): 자동 → 한글판 → 원판 일본어 → 자동

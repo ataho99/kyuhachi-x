@@ -1,0 +1,38 @@
+--- a/ints/bios.cpp
++++ b/ints/bios.cpp
+@@ -4877,11 +4877,17 @@ void PC98_BIOS_SCSI_CALL(void) {
+                     SegValue(es));
+ #endif
+ 
++    /* 0017 INT 1Bh exhaustive trace (ints/bios.cpp PC98_BIOS_SCSI_CALL entry) */
++    LOG_MSG("SASI_TRACE in AX=%04X BX=%04X CX=%04X DX=%04X SI=%04X DI=%04X DS=%04X ES=%04X",
++            reg_ax, reg_bx, reg_cx, reg_dx, reg_si, reg_di, SegValue(ds), SegValue(es));
++
+     idx = (reg_al & 0xF) + 2;
+     if (idx < 0 || idx >= MAX_DISK_IMAGES) {
+         CALLBACK_SCF(true);
+         reg_ah = 0x00;
+         /* TODO? Error code? */
++        /* 0017 trace (PC98_BIOS_SCSI_CALL early-idx) */
++        LOG_MSG("SASI_TRACE out AX=%04X CF=%d ZF=%d (early-idx)", reg_ax, GETFLAG(CF)?1:0, GETFLAG(ZF)?1:0);
+         return;
+     }
+ 
+@@ -4889,6 +4895,8 @@ void PC98_BIOS_SCSI_CALL(void) {
+     if (floppy == NULL) {
+         CALLBACK_SCF(true);
+         reg_ah = 0x60;
++        /* 0017 trace (PC98_BIOS_SCSI_CALL early-null) */
++        LOG_MSG("SASI_TRACE out AX=%04X CF=%d ZF=%d (early-null)", reg_ax, GETFLAG(CF)?1:0, GETFLAG(ZF)?1:0);
+         return;
+     }
+ 
+@@ -5031,6 +5039,8 @@ void PC98_BIOS_SCSI_CALL(void) {
+             CALLBACK_SCF(true);
+             break;
+     }
++    /* 0017 INT 1Bh exhaustive trace (ints/bios.cpp PC98_BIOS_SCSI_CALL exit) */
++    LOG_MSG("SASI_TRACE out AX=%04X CF=%d ZF=%d", reg_ax, GETFLAG(CF)?1:0, GETFLAG(ZF)?1:0);
+ }
+ 
+ void PC98_BIOS_FDC_CALL_GEO_UNPACK(unsigned int &fdc_cyl,unsigned int &fdc_head,unsigned int &fdc_sect,unsigned int &fdc_sz) {

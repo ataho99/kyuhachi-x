@@ -3,6 +3,7 @@
  * 경로는 "시스템 문자열"(Windows 에서는 ANSI) 그대로, 화면에 보이는 글(제목·판정)은 UTF-8. */
 #pragma once
 #include <set>
+#include <algorithm>
 #include <cctype>
 #include "settings/kh_prof.h"
 #include "settings/kh_nkdb.h"
@@ -71,6 +72,138 @@ struct ShaCache {
     }
 };
 
+/* K-038a: game.ini·LISTBLK 행 캐시 (부팅 0~6.2초 구간, 2회차부터).
+ * 키 = 파일 경로·크기·mtime (ShaCache 선례): game.ini + user.ini + 게임폴더 목록 + imgdir 목록 + srcdir 목록.
+ * 캐시 파일은 앱 데이터(settings 옆) exedir\list_cache.tsv. 손상·버전 불일치·전역키 불일치 시 무시하고 재생성.
+ * 값 = 목록 한 줄을 만드는 데 든 입력(행 스칼라·kv·ov·목록)과 stem 입력(disk/swap/imgdir). 실행 항목·변형 연결·
+ * 제목 언어맞춤은 캐시 밖에서 그대로 다시 돈다(같은 입력 → 같은 출력, 바이트 동일). 로그 문자열은 영어만. */
+struct ListCache {
+    struct Rec {
+        std::map<std::string, std::string> s;                        /* 스칼라 */
+        std::map<std::string, std::vector<std::string> > v;          /* 목록 */
+        std::map<std::string, std::map<std::string, std::string> > m;/* 맵 */
+    };
+    std::map<std::string, std::string> g;   /* 전역 키 */
+    std::map<std::string, Rec> r;           /* id → 행 */
+    bool dirty = false;
+    static std::string esc(const std::string & s) {
+        std::string o; for (unsigned char c : s) {
+            if (c == '\\') o += "\\\\"; else if (c == '\t') o += "\\t";
+            else if (c == '\n') o += "\\n"; else if (c == '\r') o += "\\r"; else o += (char)c; }
+        return o;
+    }
+    static std::string unesc(const std::string & s) {
+        std::string o; for (size_t i = 0; i < s.size();) {
+            if (s[i] == '\\' && i + 1 < s.size()) {
+                char n = s[i + 1];
+                if (n == 't') o += '\t'; else if (n == 'n') o += '\n';
+                else if (n == 'r') o += '\r'; else o += n; i += 2;
+            } else o += s[i++];
+        }
+        return o;
+    }
+    static std::vector<std::string> splitab(const std::string & ln) {
+        std::vector<std::string> v; size_t a = 0;
+        for (;;) { size_t b = ln.find('\t', a); if (b == std::string::npos) { v.push_back(ln.substr(a)); break; } v.push_back(ln.substr(a, b - a)); a = b + 1; }
+        return v;
+    }
+    /* 단일 파일 키: 크기:mtime, 없으면 missing: */
+    static std::string fkey(const std::string & p) {
+        uint64_t sz = 0, mt = 0; if (!file_stat(p, sz, mt)) return "missing:";
+        return std::to_string((unsigned long long)sz) + ":" + std::to_string((unsigned long long)mt);
+    }
+    /* K-038d2: 매 부팅 재기록되는 파일용 키 — mtime 제외, 크기+내용 fnv. 내용이 바뀌면 키가 바뀌어 무효화 유지 */
+    static std::string fkey_nomt(const std::string & p) {
+        FILE * fp = fopen(p.c_str(), "rb"); if (!fp) return "missing:";
+        uint64_t h = 1469598103934665603ull, sz = 0; char b[8192]; size_t n;
+        while ((n = fread(b, 1, sizeof b, fp)) > 0) { sz += (uint64_t)n; for (size_t i = 0; i < n; i++) { h ^= (unsigned char)b[i]; h *= 1099511628211ull; } }
+        fclose(fp);
+        char o[48]; snprintf(o, sizeof o, "%llu:%016llx", (unsigned long long)sz, (unsigned long long)h); return o;
+    }
+    /* 폴더 파일 목록 키: 정렬된 이름:크기:mtime 의 fnv, 폴더 없으면 missing: */
+    static std::string dirkey(const std::string & dir) {
+        if (!dir_exists(dir)) return "missing:";
+        std::vector<std::string> fs; list_dir(dir, fs, NULL); std::sort(fs.begin(), fs.end());
+        uint64_t h = 1469598103934665603ull;
+        auto mix = [&](const std::string & s) { for (unsigned char c : s) { h ^= c; h *= 1099511628211ull; } };
+        for (auto & f : fs) { uint64_t sz = 0, mt = 0; file_stat(join(dir, f), sz, mt); mix(f); mix(":"); mix(std::to_string((unsigned long long)sz)); mix(":"); mix(std::to_string((unsigned long long)mt)); mix(";"); }
+        return hex64(h);
+    }
+    void clear() { g.clear(); r.clear(); dirty = false; }
+    bool load(const std::string & path, const std::map<std::string, std::string> & want_g, std::string * why = NULL) {
+        clear();
+        FILE * fp = fopen(path.c_str(), "rb"); if (!fp) { if (why) *why = "open-fail"; return false; }
+        std::string all; char b[8192]; size_t n; while ((n = fread(b, 1, sizeof b, fp)) > 0) all.append(b, n); fclose(fp);
+        std::map<std::string, std::string> lg; std::map<std::string, Rec> lr;
+        std::string cur; bool in_game = false;
+        std::string pv_name; size_t pv_need = 0; std::string pm_name; size_t pm_need = 0;
+        size_t pos = 0; bool ok = true; size_t lineno = 0; std::string badtag;
+        while (ok && pos <= all.size()) {
+            size_t e = all.find('\n', pos); std::string ln = all.substr(pos, e == std::string::npos ? std::string::npos : e - pos); pos = e == std::string::npos ? all.size() + 1 : e + 1; lineno++;
+            if (!ln.empty() && ln.back() == '\r') ln.pop_back();
+            if (ln.empty() || ln[0] == '#') continue;
+            std::vector<std::string> t = splitab(ln);
+            if (pv_need > 0) {
+                if (t.size() != 2 || t[0] != "-") { ok = false; break; }
+                lr[cur].v[pv_name].push_back(unesc(t[1])); if (--pv_need == 0) pv_name.clear(); continue;
+            }
+            if (pm_need > 0) {
+                if (t.size() != 3 || t[0] != "=") { ok = false; break; }
+                lr[cur].m[pm_name][unesc(t[1])] = unesc(t[2]); if (--pm_need == 0) pm_name.clear(); continue;
+            }
+            if (t[0] == "G" && t.size() == 3 && !in_game) { lg[unesc(t[1])] = unesc(t[2]); }
+            else if (t[0] == "GAME" && t.size() == 2 && !in_game) { cur = unesc(t[1]); if (cur.empty() || lr.count(cur)) { ok = false; break; } lr[cur] = Rec(); in_game = true; }
+            else if (t[0] == "S" && t.size() == 3 && in_game) { lr[cur].s[unesc(t[1])] = unesc(t[2]); }
+            else if (t[0] == "V" && t.size() == 3 && in_game) {
+                size_t c = 0; for (auto & ch : t[2]) { if (ch < '0' || ch > '9') { ok = false; break; } c = c * 10 + (size_t)(ch - '0'); }
+                if (!ok || c > 100000) { ok = false; break; }
+                pv_name = unesc(t[1]); pv_need = c; lr[cur].v[pv_name].clear(); if (c == 0) pv_name.clear();
+            }
+            else if (t[0] == "M" && t.size() == 3 && in_game) {
+                size_t c = 0; for (auto & ch : t[2]) { if (ch < '0' || ch > '9') { ok = false; break; } c = c * 10 + (size_t)(ch - '0'); }
+                if (!ok || c > 100000) { ok = false; break; }
+                pm_name = unesc(t[1]); pm_need = c; lr[cur].m[pm_name].clear(); if (c == 0) pm_name.clear();
+            }
+            else if (t[0] == "END" && t.size() == 1 && in_game) { in_game = false; cur.clear(); }
+            else { ok = false; if (!t.empty()) badtag = t[0]; break; }
+        }
+        if (!ok || in_game || pv_need > 0 || pm_need > 0) { clear(); if (why) { char b[160]; snprintf(b, sizeof b, "parse-fail line=%u tag=%s ingame=%d pv=%u pm=%u bytes=%u", (unsigned)lineno, badtag.empty() ? "count" : badtag.c_str(), in_game ? 1 : 0, (unsigned)pv_need, (unsigned)pm_need, (unsigned)all.size()); *why = b; } return false; }
+        if (lg != want_g) {
+            clear();
+            if (why) {
+                std::string w = "globals-mismatch"; int n = 0;
+                for (std::map<std::string, std::string>::const_iterator it = want_g.begin(); it != want_g.end(); ++it) { std::map<std::string, std::string>::const_iterator f = lg.find(it->first); std::string got = (f == lg.end()) ? "(absent)" : f->second; if (got != it->second) { if (n < 4) w += " [" + it->first + " want=" + it->second + " got=" + got + "]"; n++; } }
+                for (std::map<std::string, std::string>::const_iterator it = lg.begin(); it != lg.end(); ++it) if (!want_g.count(it->first)) { if (n < 4) w += " [extra " + it->first + "=" + it->second + "]"; n++; }
+                if (n > 4) { char b[64]; snprintf(b, sizeof b, " (+%d more)", n - 4); w += b; }
+                *why = w;
+            }
+            return false;
+        }   /* 전역키 불일치(DB·플래그·빌드·언어) = 전부 재계산 */
+        if (why) { char b[64]; snprintf(b, sizeof b, "ok rows=%u", (unsigned)lr.size()); *why = b; }
+        g = lg; r = lr; return true;
+    }
+    void save(const std::string & path) {
+        if (!dirty) return;
+        std::string tmp = path + ".tmp"; FILE * fp = fopen(tmp.c_str(), "wb"); if (!fp) return;
+        { std::string h = "#KH-LISTCACHE v=1\n"; fwrite(h.data(), 1, h.size(), fp); }
+        for (auto & kv : g) { std::string l = "G\t" + esc(kv.first) + "\t" + esc(kv.second) + "\n"; fwrite(l.data(), 1, l.size(), fp); }
+        for (auto & ri : r) {
+            std::string l = "GAME\t" + esc(ri.first) + "\n"; fwrite(l.data(), 1, l.size(), fp);
+            for (auto & kv : ri.second.s) { l = "S\t" + esc(kv.first) + "\t" + esc(kv.second) + "\n"; fwrite(l.data(), 1, l.size(), fp); }
+            for (auto & vv : ri.second.v) {
+                l = "V\t" + esc(vv.first) + "\t" + std::to_string((unsigned long long)vv.second.size()) + "\n"; fwrite(l.data(), 1, l.size(), fp);
+                for (auto & it : vv.second) { l = "-\t" + esc(it) + "\n"; fwrite(l.data(), 1, l.size(), fp); }
+            }
+            for (auto & mm : ri.second.m) {
+                l = "M\t" + esc(mm.first) + "\t" + std::to_string((unsigned long long)mm.second.size()) + "\n"; fwrite(l.data(), 1, l.size(), fp);
+                for (auto & kv : mm.second) { l = "=\t" + esc(kv.first) + "\t" + esc(kv.second) + "\n"; fwrite(l.data(), 1, l.size(), fp); }
+            }
+            fwrite("END\n", 1, 4, fp);
+        }
+        fclose(fp); remove(path.c_str()); rename(tmp.c_str(), path.c_str()); dirty = false;
+    }
+};
+
 /* ---- 이미지 후보 확장자(형식 자체는 확장자가 아니라 파일 머리로 판별한다) */
 inline bool img_ext(const std::string & name) {
     static const char * const E[] = { ".fdi", ".hdi", ".nhd", ".d88", ".d77", ".88d", ".98d", ".nfd", ".hdm", ".dup", ".xdf", ".dsk", ".fim", ".flp", ".img", ".ima", ".thd", ".vhd", ".td0", ".iso", ".cue", ".mdf", ".ccd", ".hdd", ".hdn", ".dim", ".tfd", ".fdd", ".bin", NULL };
@@ -91,7 +224,19 @@ struct Work { std::string name, dir; std::vector<std::string> files; /* 파일 �
 inline bool is_zip(const std::string & name) { std::string l = lower(name); return l.size() > 4 && l.compare(l.size() - 4, 4, ".zip") == 0; }
 
 /* 폴더를 훑어 작품 후보를 모은다. 한 폴더에 줄기가 다른 이미지가 여럿이면 줄기별로 나눈다. */
+/* K-038f: saves 폴더(경로 어느 구간이든 이름이 saves, 대소문자 무시) 판별. 세이브용 디스크 사본이 게임으로 등록되는 것을 막는다. */
+inline bool path_has_saves(const std::string & p) {
+    for (size_t i = 0, n = p.size(); i < n;) {
+        while (i < n && (p[i] == '\\' || p[i] == '/')) i++;
+        size_t j = i;
+        while (j < n && p[j] != '\\' && p[j] != '/') j++;
+        if (j > i && (j - i) == 5 && lower(p.substr(i, 5)) == "saves") return true;
+        i = j;
+    }
+    return false;
+}
 inline void collect(const std::string & dir, int depth, std::vector<Work> & out, bool zips = true) {
+    if (path_has_saves(dir)) return;   /* K-038f: saves 하위 전체를 게임 후보에서 뺀다 */
     std::vector<std::string> files, subs; list_dir(dir, files, &subs); std::sort(files.begin(), files.end()); std::sort(subs.begin(), subs.end());
     if (zips) for (auto & f : files) if (is_zip(f)) { Work w; w.dir = dir; w.zip = join(dir, f); w.name = stem_of(f); if (w.name.empty()) w.name = f; out.push_back(w); }
     std::vector<std::string> imgs; for (auto & f : files) if (img_ext(f)) imgs.push_back(f);
@@ -101,7 +246,7 @@ inline void collect(const std::string & dir, int depth, std::vector<Work> & out,
         if (grp.size() <= 1 || imgs.size() <= 6) { Work w; w.dir = dir; w.files = imgs; w.name = base_of(dir); out.push_back(w); }
         else for (auto & k : order) { Work w; w.dir = dir; w.files = grp[k]; w.name = stem_of(grp[k][0]); if (w.name.empty()) w.name = grp[k][0]; out.push_back(w); }
     }
-    if (depth > 0) for (auto & s : subs) { if (!s.empty() && s[0] == '_') continue; collect(join(dir, s), depth - 1, out, zips); }
+    if (depth > 0) for (auto & s : subs) { if (!s.empty() && s[0] == '_') continue; if (lower(s) == "saves") continue; collect(join(dir, s), depth - 1, out, zips); }   /* K-038f: saves 폴더는 내려가지 않는다 */
 }
 /* 직접 고른 파일들(같은 폴더끼리 한 작품) */
 inline void from_files(const std::vector<std::string> & paths, std::vector<Work> & out) {
@@ -142,7 +287,7 @@ inline void index_registered(Ctx & c) {
     c.reg.clear(); c.ids.clear(); c.hashidx.clear(); c.dbidx.clear(); c.nkidx.clear(); std::vector<std::string> files, subs; list_dir(c.games_dir, files, &subs);
     for (auto & s : subs) {
         c.ids.insert(lower(s)); prof::Ini gi; if (!prof::ini_load(join(join(c.games_dir, s), "game.ini"), gi) || !gi.count("game")) continue;
-        auto & g = gi["game"]; const std::string tgt = g.count("dup_of") ? g["dup_of"] : s;   /* 1b-3: 숨긴 중복 작품은 주 작품으로 연결 */
+        auto & g = gi["game"]; const std::string tgt = s;   /* K-038b: 자동 합치기 끔 — dup_of 기록이 있어도 무시(목록에 숨기지 않는다) */
         auto it = g.find("sig"); if (it != g.end() && !it->second.empty()) c.reg[it->second] = tgt;
         auto is = g.find("sigs"); if (is != g.end()) for (auto & x : prof::split_list(is->second)) if (!x.empty()) c.reg[x] = tgt;
         auto ih = g.find("sha1s"); if (ih != g.end()) for (auto & x : prof::split_list(ih->second)) if (x.size() == 40 && !c.hashidx.count(x)) c.hashidx[x] = tgt;
@@ -282,14 +427,42 @@ inline void attach_companion(Ctx & c, const std::string & tgt, const std::string
     ini_patch(join(join(c.games_dir, tgt), "game.ini"), u); c.reg[sig] = tgt;
 }
 /* 옛 등록(r018 이전)에서 생긴 같은 이미지 중복을 합친다: 해시 집합이 같은 자동 등록 작품은 먼저 등록된 것만 남기고 나머지는 games\_중복\ 로 옮긴다(지우지 않음) */
+/* K-037: 증분 스킵 — game.ini·imgdir 의 크기·시각이 merge_sig= 와 같고 files= 가 있으면 dir·sha 재계산 없이 저장된 sha1s= 로 판정(결과 동일, 매 부팅 전수 재스캔 제거) */
+inline std::string merge_sig_of(const std::string & gi, const std::string & imgdir) {
+    uint64_t s1 = 0, m1 = 0, s2 = 0, m2 = 0; file_stat(gi, s1, m1); if (!imgdir.empty()) file_stat(imgdir, s2, m2);
+    char b[96]; snprintf(b, sizeof b, "%llu:%llu:%llu:%llu", (unsigned long long)s1, (unsigned long long)m1, (unsigned long long)s2, (unsigned long long)m2); return b;
+}
 inline int merge_dups(Ctx & c, std::vector<std::string> * log) {
+    /* K-038b: 자동 합치기 끔(슨상 「애초에 안 합치면 되잖어」) — dup 판정·dup_of 기록·merge_sig 기록 모두 하지 않는다 */
+    (void)c; (void)log; return 0;
     std::vector<std::string> files, subs; list_dir(c.games_dir, files, &subs);
     std::sort(subs.begin(), subs.end(), [](const std::string & a, const std::string & b) { return a.size() != b.size() ? a.size() < b.size() : a < b; });
-    std::map<std::string, std::string> first; int moved = 0;
+    std::map<std::string, std::string> first; int moved = 0; int skipped = 0;
     for (auto & s : subs) {
         if (s.empty() || s[0] == '_') continue; std::string gi = join(join(c.games_dir, s), "game.ini"); prof::Ini ini; if (!prof::ini_load(gi, ini) || !ini.count("game")) continue;
         auto & g = ini["game"]; if (g.count("dup_of")) continue; const bool isauto = g.count("auto") && g["auto"] == "1";   /* 1b-3: 이미 중복 표시한 작품은 건너뜀. t723: 직접 지정(auto≠1) 항목도 files= 는 채운다(중복 숨김은 자동 항목만) */
         std::string imgdir = sys_from_ini(g.count("imgdir") ? g["imgdir"] : std::string()); if (imgdir.empty() || !dir_exists(imgdir)) continue;
+        {   /* K-037: 변한 게 없으면 sha 루프를 통째로 건너뛴다 — 저장된 sha1s= 로 first·dup 판정만 */
+            bool has_files = g.count("files") != 0;
+            auto itms = g.find("merge_sig");
+            std::string sig = merge_sig_of(gi, imgdir);
+            if (has_files && itms != g.end() && itms->second == sig) {
+                std::set<std::string> hs; { const std::string & sv = g.count("sha1s") ? g["sha1s"] : std::string(); size_t p = 0; while (p <= sv.size()) { size_t q = sv.find(',', p); if (q == std::string::npos) q = sv.size(); if (q > p) hs.insert(sv.substr(p, q - p)); p = q + 1; } }
+                if (!hs.empty()) {
+                    if (isauto) {
+                        std::string same; bool all = true; for (auto & h : hs) { auto it = first.find(h); if (it == first.end()) { all = false; break; } if (same.empty()) same = it->second; else if (same != it->second) { all = false; break; } }
+                        if (all && !same.empty()) {
+                            std::string src = g.count("srcdir") ? g["srcdir"] : std::string();
+                            if (ini_patch(gi, { { "dup_of", same, 3 } })) { moved++; if (!src.empty()) ini_patch(join(join(c.games_dir, same), "game.ini"), { { "alt_src", src, 2 } }); if (log) log->push_back("중복 합침: " + s + " → " + same + " (목록에서만 숨김, 폴더는 그대로)"); }
+                            skipped++; continue;
+                        }
+                        for (auto & h : hs) if (!first.count(h)) first[h] = s;
+                    }
+                    skipped++; continue;
+                }
+            }
+            ini_patch(gi, { { "merge_sig", sig, 3 } });
+        }
         std::vector<std::string> f2; list_dir(imgdir, f2, NULL); std::set<std::string> hs; std::vector<std::pair<std::string, std::string> > fh; for (auto & f : f2) if (img_ext(f)) { std::string h = c.cache ? c.cache->sha1(join(imgdir, f)) : prof::sha1_file(join(imgdir, f)); if (!h.empty()) { hs.insert(h); fh.push_back(std::make_pair(f, h)); } }
         if (hs.empty()) continue;
         if (!g.count("files") && g.count("sha1s")) {   /* kx-clean: 옛 항목에 files= (갱신 때 같은 작품을 알아보는 열쇠)를 한 번 채운다 - 기록된 sha1 에 맞는 이미지 이름만 */
@@ -337,7 +510,7 @@ inline std::string find_same_source(Ctx & c, const std::string & srcpath, const 
     for (auto & s : subs) {
         if (s.empty() || s[0] == '_') continue;
         prof::Ini gi; if (!prof::ini_load(join(join(c.games_dir, s), "game.ini"), gi) || !gi.count("game")) continue;
-        auto & g = gi["game"]; if (g.count("dup_of")) continue;
+        auto & g = gi["game"]; /* K-038b: dup_of 무시 — 숨김 표시가 있어도 같은 경로 판정에 포함한다 */
         auto it = g.find("srcdir"); if (it == g.end() || norm_path(it->second) != ns) continue;
         std::set<std::string> have; std::vector<std::map<std::string, std::string> *> secs; secs.push_back(&g);
         for (auto & sc : gi) if (sc.first.compare(0, 6, "entry:") == 0) secs.push_back(&sc.second);   /* t723: 직접 지정 항목은 디스크 이름이 [entry:…] 칸에 있다 */
@@ -528,7 +701,7 @@ inline Result register_core(Ctx & c, const Work & w, const std::string & sig, co
     if (!curated) {   /* DB 큐레이션 작품은 디스크 배치를 DB 가 정하므로 적지 않는다 */
         static const char * const dk[4] = { "disk_a", "disk_b", "disk_c", "disk_d" };
         for (int i = 0; i < 4; i++) if (!q.disk[i].empty()) fprintf(f, "%s=%s\n", dk[i], U(q.disk[i]).c_str());
-        fprintf(f, "boot=%c\n", q.bootletter);
+        fprintf(f, "boot_drive=%c\n", q.bootletter);   /* K-001: 작품 부팅 드라이브 (settings boot_global 와 구분) */
         if (!q.swap.empty()) { fprintf(f, "swap="); for (size_t i = 0; i < q.swap.size(); i++) fprintf(f, "%s%s", i ? "," : "", U(q.swap[i]).c_str()); fprintf(f, "\n"); }
         if (q.install_required) fprintf(f, "install_required=1\n");
         { auto cdi = q.kv.find("cd"); if (cdi != q.kv.end() && !cdi->second.empty()) fprintf(f, "cd=%s\n", U(cdi->second).c_str()); }   /* t40: CD 자동 인식 */

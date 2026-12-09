@@ -36,14 +36,14 @@ static const Tpl TPLS[8] = {
 inline Kv tpl_kv(int t) {
     Kv k; k["tpl"] = TPLS[t].id;
     switch (t) {
-    case 0: k["label"] = "HDD 부팅"; k["boot"] = "C"; break;
-    case 1: k["label"] = "HDD 부팅 (FD 부착)"; k["boot"] = "C"; break;
-    case 2: k["label"] = "FD 부팅"; k["boot"] = "A"; break;
-    case 3: k["label"] = "다장 디스크"; k["boot"] = "A"; break;
+    case 0: k["label"] = "HDD 부팅"; k["boot_drive"] = "C"; break;
+    case 1: k["label"] = "HDD 부팅 (FD 부착)"; k["boot_drive"] = "C"; break;
+    case 2: k["label"] = "FD 부팅"; k["boot_drive"] = "A"; break;
+    case 3: k["label"] = "다장 디스크"; k["boot_drive"] = "A"; break;
     case 4: k["label"] = "CD 모드"; k["autoexec"] = "d:|"; break;
-    case 5: k["label"] = "데모 먼저"; k["boot"] = "A"; break;
+    case 5: k["label"] = "데모 먼저"; k["boot_drive"] = "A"; break;
     case 6: k["label"] = "원판 일본어"; k["font_kind"] = "jp"; break;
-    case 7: k["label"] = "설치 필요"; k["install"] = "hdd_new"; k["hdd_mb"] = "40"; k["boot"] = "A"; break;
+    case 7: k["label"] = "설치 필요"; k["install"] = "hdd_new"; k["hdd_mb"] = "40"; k["boot_drive"] = "A"; break;
     }
     return k;
 }
@@ -93,7 +93,7 @@ inline std::vector<Issue> validate(const Kv & kv, const HasFn & has) {
     chk("CD", g("cd")); chk(khtr::tr("데모"), g("demo"));   /* 데모 */
     std::vector<std::string> sw; { std::string s = g("swap"); size_t p = 0; while (p <= s.size() && !s.empty()) { size_t e = s.find(',', p); if (e == std::string::npos) e = s.size(); if (e > p) sw.push_back(s.substr(p, e - p)); p = e + 1; } }
     for (auto & f : sw) chk(khtr::tr("교체"), f);   /* 교체 */
-    std::string b = g("boot"); if (b.size() == 1 && toupper((unsigned char)b[0]) >= 'A' && toupper((unsigned char)b[0]) <= 'D') {
+    std::string b = g("boot_drive"); if (b.empty()) b = g("boot"); if (b.size() == 1 && toupper((unsigned char)b[0]) >= 'A' && toupper((unsigned char)b[0]) <= 'D') {   /* K-001: boot = 옛 이름 호환 */
         int i = toupper((unsigned char)b[0]) - 'A'; if (g(dk[i]).empty() && g("cd").empty()) r.push_back({ true, std::string(khtr::tr("부팅 대상")) + " " + dn[i] + " " + khtr::tr("칸이 비어 있음") });   /* 부팅 대상 X 칸이 비어 있음 */
     }
     if (!g("cd").empty() && g("autoexec").size() <= 3) r.push_back({ false, khtr::tr("CD 모드인데 자동 실행(autoexec)이 없음") });   /* CD 모드인데 자동 실행(autoexec)이 없음 */

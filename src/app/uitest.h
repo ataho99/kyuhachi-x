@@ -1,5 +1,12 @@
 #include <algorithm>
 /* app/uitest.h -- S9b: menu shot, ui main loop, ui test. Moved unchanged from gensei_host.cpp lines 1514-1794 (as of t54t). Included in place; single translation unit. */
+#ifdef KH_USE_FLUIDSYNTH
+#include "midi/kh_midi_fluid.h"   /* K-049: miditest feeder (test-only) */
+#include "midi/kh_midi_testcap.h"   /* K-066: SMF -> wav capture (test-only) */
+#ifdef KH_USE_MT32
+#include "midi/kh_midi.h"   /* K-066: dispatcher (test-only) */
+#endif
+#endif
 /* ---- r012: 작품을 고르기 전 UI 루프. true = 게임 시작(out_id), false = 끝내기 */
 static bool gh_shot_to(const std::string & path) {
     snprintf(gApp.shot_path, sizeof gApp.shot_path, "%s", path.c_str()); gApp.shot_w = gApp.shot_h = 0; gApp.shot_crop = 0; gApp.shot_req = 1;
@@ -55,6 +62,7 @@ static void gh_xtest_poll(ui::Ui & U) {
     gh_log("XTEST 끝");
 }
 static bool gh_ui_main_(std::string & out_id) {
+    static unsigned g_k37_menu_t0_ = 0;   /* K-037: 메뉴 루프 진입 시각 — 첫 그림에서 T37 로그 */
     ui::Ui & U = gApp.ui_;
     /* t858-D: 슬롯 스캔을 별도 스레드로 돌리고 부팅 연출을 바로 시작한다. 결과 반영은 join 뒤(메뉴 진입 전). */
     SlotWorker sw; sw.savedir = gApp.savedir; sw.ok = false;
@@ -95,6 +103,7 @@ static bool gh_ui_main_(std::string & out_id) {
     if (U.games.empty() && U.gamefolder.empty() && !gApp.headless) gh_add_action(2);   /* t55b: first run, no works registered -> pick the game folder */
 #endif
     gh_diag_enter(0);
+    g_k37_menu_t0_ = SDL_GetTicks();   /* K-037: 메뉴 루프 진입 시각(첫 그림 ms) */
     for (;;) {
         gh_inj_poll_menu();   /* t49a: 하니스 inject 를 메뉴 루프에서도 */
         gh_pad_rep();   /* v076zu 4102-46: 런처 메뉴도 방향키·십자 누르고 있기 반복 */
@@ -150,9 +159,10 @@ static bool gh_ui_main_(std::string & out_id) {
         gh_wm_poll();
         if (U.scr != ui::S_SCREEN) gh_apply_settings(U.effective(U.cur), false);
         gApp.cur_game = U.cur;
-        if (U.lang_chg) { U.lang_chg = false; gh_reload_games(); gh_log("T52G 언어 바꿈 -> lang=%d, 목록 다시 만듦", U.lang); }   /* t52g (#133) */
+        if (U.lang_chg) gh_lang_apply_now(U);   /* K-037: 문구만 갈아끼움(DB·목록 재로딩 없음) · t52g (#133) 후속 */
         if (gApp.menushot && !gApp.headless && gApp.win && gh_menushot_tick(U)) return false;   /* t52f 시험 */
         gh_xtest_poll(U); U.fs_now = gh_fs_now(); U.ts_ms = (int)SDL_GetTicks(); U.now_s = (long long)time(NULL); U.draw(c);
+        if (g_k37_menu_t0_) { gh_log("T37 menu first frame %ums", SDL_GetTicks() - g_k37_menu_t0_); g_k37_menu_t0_ = 0; }   /* K-037 */
         if (gApp.note_until && SDL_GetTicks() < gApp.note_until)
             ov::osd_draw(c, gApp.note, false, 336);
         pwr::menu_fade_apply(buf, 640, 400);   /* C10: 0.3s */
@@ -171,12 +181,172 @@ static bool gh_ui_main(std::string & out_id) {
 }
 
 /* ---- r012: 창 없이 UI 를 호스트 코드 그대로 그려 PNG 로 (--uitest 폴더). 화면별 캡처 + 부팅 장면 + 설정 저장/읽기 왕복 */
+#ifdef KH_USE_FLUIDSYNTH
+/* K-049: SMF -> MPU-401 UART feed + FluidSynth render (measurement-chain control, test only).
+ * The bytes enter through kh_mpu401_data, the same counting entry the MPU-401
+ * port uses, and render through the same synth. No product sound path added. */
+static void gh_miditest_feed(const std::string & path) {
+    FILE * f = fopen(path.c_str(), "rb");
+    if (!f) { gh_log("uikeys: MIDITEST open fail %s", path.c_str()); return; }
+    std::vector<unsigned char> d;
+    { char b[4096]; size_t n; while ((n = fread(b, 1, sizeof b, f)) > 0) d.insert(d.end(), b, b + n); }
+    fclose(f);
+    auto u16 = [&](size_t p) -> unsigned { return ((unsigned)d[p] << 8) | d[p + 1]; };
+    auto u32 = [&](size_t p) -> unsigned long { return ((unsigned long)u16(p) << 16) | u16(p + 2); };
+    if (d.size() < 14 || memcmp(&d[0], "MThd", 4) != 0 || u32(4) != 6) { gh_log("uikeys: MIDITEST bad header %s", path.c_str()); return; }
+    unsigned ntrk = u16(10), div = u16(12);
+    if (div & 0x8000) { gh_log("uikeys: MIDITEST smpte timebase unsupported"); return; }
+    struct Ev { unsigned long tick; unsigned char m[3]; int n; };
+    std::vector<Ev> evs;
+    unsigned long tempo = 500000;
+    struct TC { unsigned long tick; unsigned long us; };
+    std::vector<TC> tmap;
+    tmap.push_back(TC{ 0, 500000 });
+    size_t p = 14;
+    for (unsigned t = 0; t < ntrk; t++) {
+        if (p + 8 > d.size() || memcmp(&d[p], "MTrk", 4) != 0) break;
+        size_t len = (size_t)u32(p + 4), q = p + 8, end = q + len;
+        if (end > d.size()) break;
+        unsigned long tick = 0;
+        unsigned char rs = 0;
+        while (q < end) {
+            unsigned long dt = 0;
+            for (;;) { if (q >= end) break; unsigned char c = d[q++]; dt = (dt << 7) | (c & 0x7F); if (!(c & 0x80)) break; }
+            tick += dt;
+            if (q >= end) break;
+            unsigned char s = d[q];
+            if (s < 0x80) s = rs; else { q++; rs = (s < 0xF0) ? s : 0; }
+            if (s == 0xFF) {
+                if (q + 1 >= end) break;
+                unsigned char ty = d[q++];
+                unsigned long L = 0;
+                for (;;) { if (q >= end) break; unsigned char c = d[q++]; L = (L << 7) | (c & 0x7F); if (!(c & 0x80)) break; }
+                if (ty == 0x51 && L == 3 && q + 3 <= end)
+                    tmap.push_back(TC{ tick, ((unsigned long)d[q] << 16) | ((unsigned long)d[q + 1] << 8) | d[q + 2] });
+                if (q + (size_t)L > end) break;
+                q += (size_t)L;
+            } else if (s == 0xF0 || s == 0xF7) {
+                unsigned long L = 0;
+                for (;;) { if (q >= end) break; unsigned char c = d[q++]; L = (L << 7) | (c & 0x7F); if (!(c & 0x80)) break; }
+                if (q + (size_t)L > end) break;
+                q += (size_t)L; rs = 0;
+            } else if (s >= 0x80) {
+                unsigned char hi = s & 0xF0;
+                int nd = (hi == 0xC0 || hi == 0xD0) ? 1 : 2;
+                if (q + (size_t)nd > end) break;
+                Ev e; e.tick = tick; e.n = nd + 1; e.m[0] = s; e.m[1] = d[q]; e.m[2] = nd > 1 ? d[q + 1] : 0;
+                q += (size_t)nd;
+                if (hi >= 0x80 && hi <= 0xE0) evs.push_back(e);
+            } else break;
+        }
+        p = end;
+    }
+    if (evs.empty()) { gh_log("uikeys: MIDITEST no voice events %s", path.c_str()); return; }
+    std::stable_sort(evs.begin(), evs.end(), [](const Ev & a, const Ev & b) { return a.tick < b.tick; });
+    std::stable_sort(tmap.begin(), tmap.end(), [](const TC & a, const TC & b) { return a.tick < b.tick; });
+    kh_mpu401_begin_arg ba;
+    ba.resolved = 1; ba.sf_name = ""; ba.sf_dir = ""; ba.rate = 0;
+    if (kh_mpu401_begin(&ba) != 0 || kh_fluid_ready() != 0) { gh_log("uikeys: MIDITEST synth open fail"); return; }
+    double sec = 0.0, sum = 0.0, sumsq = 0.0;
+    long long nsamp = 0;
+    unsigned long cur_tp = 0, cur_us = 500000;
+    size_t tmi = 0;
+    static int16_t rb[4096];
+    long noteon = 0, fed = 0;
+    for (size_t i = 0; i < evs.size(); i++) {
+        while (tmi + 1 < tmap.size() && tmap[tmi + 1].tick <= evs[i].tick) { tmi++; cur_us = tmap[tmi].us; }
+        double t = (double)evs[i].tick * (double)cur_us / 1e6 / (double)div;
+        double dt = t - sec;
+        if (dt < 0) dt = 0;
+        long frames = (long)(dt * 44100.0);
+        if (frames > 44100 * 120) frames = 44100 * 120;
+        while (frames > 0) { long n = frames > 4096 ? 4096 : frames; for (int k = 0; k < n; k++) rb[k] = 0; kh_fluid_render_add(rb, (int)n); for (long k = 0; k < n; k++) { double v = (double)rb[k]; sum += v; sumsq += v * v; } nsamp += n; frames -= n; }
+        sec = t;
+        Ev & e = evs[i];
+        if (kh_mpu401_data(e.m, (unsigned long)e.n) >= 0) {
+            fed++;
+            if ((e.m[0] & 0xF0) == 0x90 && e.m[2]) noteon++;
+        }
+    }
+    { long tail = 44100 * 2; while (tail > 0) { long n = tail > 4096 ? 4096 : tail; for (int k = 0; k < n; k++) rb[k] = 0; kh_fluid_render_add(rb, (int)n); for (long k = 0; k < n; k++) { double v = (double)rb[k]; sum += v; sumsq += v * v; } nsamp += n; tail -= n; } }
+    double rms = nsamp ? sqrt(sumsq / (double)nsamp) : 0.0;
+    kh_midi_log_count();
+    gh_log("uikeys: MIDITEST file=%s events=%d fed=%d noteon=%d rendered=%lldsamp rms=%.1f", path.c_str(), (int)evs.size(), fed, (int)noteon, nsamp, rms);
+    (void)cur_tp;
+    kh_mpu401_end();
+}
+/* K-066: SMF -> backend render -> .wav (test only). spec:
+ *   gm|<smf>|<wav>              GM(fluid) backend
+ *   dsp|<smf>|<wav>             dispatcher with GM selected (MT32 build only)
+ *   mt32|<smf>|<romdir>|<wav>   dispatcher MT-32 (falls back to GM, MT32 build only)
+ * Render rate is forced to 48000 on every backend before begin so runs are
+ * comparable; event timing uses the same rate. */
+static void gh_k66cap(const std::string &spec) {
+    size_t p1 = spec.find('|');
+    if (p1 == std::string::npos) { gh_log("uikeys: K66CAP bad spec %s", spec.c_str()); return; }
+    std::string be = spec.substr(0, p1), rest = spec.substr(p1 + 1), smf, rom, wav;
+    size_t p2 = rest.find('|');
+    if (be == "mt32") {
+        size_t p3 = (p2 == std::string::npos) ? std::string::npos : rest.find('|', p2 + 1);
+        if (p2 == std::string::npos || p3 == std::string::npos) { gh_log("uikeys: K66CAP bad spec %s", spec.c_str()); return; }
+        smf = rest.substr(0, p2); rom = rest.substr(p2 + 1, p3 - p2 - 1); wav = rest.substr(p3 + 1);
+    } else {
+        if (p2 == std::string::npos) { gh_log("uikeys: K66CAP bad spec %s", spec.c_str()); return; }
+        smf = rest.substr(0, p2); wav = rest.substr(p2 + 1);
+    }
+    kh_tc_song song;
+    if (!kh_tc_parse(smf, song)) { gh_log("uikeys: K66CAP parse fail %s", smf.c_str()); return; }
+    const unsigned rate = 48000;
+    std::vector<int16_t> pcm;
+    kh_tc_stats st = {};
+    bool ok = false;
+    const char *fellback = "";
+    if (be == "gm") {
+        kh_fluid_vol_midi_set(100);
+        kh_fluid_set_rate(rate);
+        kh_mpu401_begin_arg ba;
+        ba.resolved = 1; ba.sf_name = ""; ba.sf_dir = ""; ba.rate = 0;
+        if (kh_mpu401_begin(&ba) != 0 || kh_fluid_ready() != 0) { gh_log("uikeys: K66CAP gm open fail"); return; }
+        ok = kh_tc_render(song, rate,
+                          [](const unsigned char *m, unsigned long n) { return kh_mpu401_data(m, n); },
+                          [](int16_t *o, int n) { return kh_fluid_render_add_stereo(o, n); },
+                          pcm, st);
+        kh_mpu401_end();
+#ifdef KH_USE_MT32
+    } else if (be == "dsp" || be == "mt32") {
+        kh_midi_vol_set(100);
+        kh_midi_set_rate(rate);
+        kh_mpu401_begin_arg ba;
+        ba.resolved = 1; ba.sf_name = ""; ba.sf_dir = ""; ba.rate = 0;
+        int want = (be == "mt32") ? KH_SYNTH_MT32 : KH_SYNTH_GM;
+        kh_midi_begin_sel(want, &ba, rom.empty() ? NULL : rom.c_str());
+        if (kh_midi_ready_sel() != 0) { gh_log("uikeys: K66CAP %s open fail", be.c_str()); kh_midi_end_sel(); return; }
+        ok = kh_tc_render(song, rate,
+                          [](const unsigned char *m, unsigned long n) { return kh_midi_data_sel(m, n); },
+                          [](int16_t *o, int n) { return kh_midi_render_add_stereo(o, n); },
+                          pcm, st);
+        if (be == "mt32" && kh_midi_current() != KH_SYNTH_MT32) fellback = " fallback=GM";
+        const char *nn = kh_midi_no_rom_note();
+        if (nn) kh_midi_log_count_sel();
+        kh_midi_end_sel();
+#endif
+    } else { gh_log("uikeys: K66CAP bad backend %s", be.c_str()); return; }
+    if (!ok) { gh_log("uikeys: K66CAP %s render fail", be.c_str()); return; }
+    bool wok = kh_tc_wav_write(wav, pcm, rate);
+    kh_midi_log_count();
+    gh_log("uikeys: K66CAP be=%s%s events=%d fed=%d noteon=%d rate=%u frames=%lld rms=%.1f rmsL=%.1f rmsR=%.1f peak=%d wav=%s %s",
+           be.c_str(), fellback, (int)song.evs.size(), st.fed, st.noteon, rate, st.frames,
+           st.rms, st.rmsL, st.rmsR, st.peak, wav.c_str(), wok ? "WROTE" : "WRITEFAIL");
+}
+#endif
 static void gh_uitest(void) {
+    const unsigned ut0_ = SDL_GetTicks();   /* K-037: 헤드리스 메뉴 진입 단계 ms */
     ui::Ui & U = gApp.ui_; static uint32_t buf[640 * 400]; ov::Canvas c = { buf, 640, 400 }; int n = 0;
     plat::mkdir(gApp.uitest_dir.c_str());
     for (size_t i = 0; i < U.games.size(); i++) gh_refresh_game_slots((int)i);
+    gh_log("T37 uitest slots %ums (games=%d)", SDL_GetTicks() - ut0_, (int)U.games.size());
     U.cur = U.pick = 2; gApp.cur_game = 2;
-    auto shot = [&](const char * nm) { ov::g_ovf_n = 0; ov::g_ovf_first.clear(); U.draw(c); if (ov::g_ovf_on) gh_log("uikeys: OVFL %s scr=%d n=%d %s", ov::g_ovf_n ? "FAIL" : "ok", (int)U.scr, ov::g_ovf_n, ov::g_ovf_first.c_str()); { std::string bw = gh_builtin_warn(); if (!bw.empty()) ov::osd_draw(c, bw, false, 336); } char p[700]; if (!gApp.uikeys_file.empty()) snprintf(p, sizeof p, "%s\\ui_%02d_%s_s%02dt%dc%d.png", gApp.uitest_dir.c_str(), ++n, nm, (int)U.scr, (int)U.tab, U.sel); else snprintf(p, sizeof p, "%s\\ui_%02d_%s.png", gApp.uitest_dir.c_str(), ++n, nm);   /* t39ui4: 스크립트 캡처 이름에 화면 번호·탭·선택 줄을 붙인다 */ gh_png(p, buf, 640, 400); };
+    auto shot = [&](const char * nm) { ov::g_ovf_n = 0; ov::g_ovf_first.clear(); U.draw(c); { static bool f1_ = true; if (f1_) { f1_ = false; gh_log("T37 uitest first draw %ums", SDL_GetTicks() - ut0_); } } if (ov::g_ovf_on) gh_log("uikeys: OVFL %s scr=%d n=%d %s", ov::g_ovf_n ? "FAIL" : "ok", (int)U.scr, ov::g_ovf_n, ov::g_ovf_first.c_str()); { std::string bw = gh_builtin_warn(); if (!bw.empty()) ov::osd_draw(c, bw, false, 336); } char p[700]; if (!gApp.uikeys_file.empty()) snprintf(p, sizeof p, "%s\\ui_%02d_%s_s%02dt%dc%d.png", gApp.uitest_dir.c_str(), ++n, nm, (int)U.scr, (int)U.tab, U.sel); else snprintf(p, sizeof p, "%s\\ui_%02d_%s.png", gApp.uitest_dir.c_str(), ++n, nm);   /* t39ui4: 스크립트 캡처 이름에 화면 번호·탭·선택 줄을 붙인다 */ gh_png(p, buf, 640, 400); };
     auto boot = [&](const char * nm, int stage, bool cells) {
         c.rect(0, 0, 640, 400, ov::K);
         if (stage >= 1) ov::text(c, 40, 112, std::string(KH_DISPNAME), ov::WH, ov::K); /*E1R*/
@@ -213,6 +383,7 @@ static void gh_uitest(void) {
                 ov::g_pos_on = false; ov::g_ovf_on = ovs_; U.scr = ui::S_MAIN; U.pick = U.cur; continue;
             }
             if (tk.compare(0, 6, "ulang:") == 0) { U.lang = atoi(tk.c_str() + 6) % 3; phr_set_lang(U.lang); gh_log("uikeys: ULANG %d", U.lang); continue; }   /* t851 시험 전용: UI 언어 0 ko 1 en 2 ja */
+            if (tk.compare(0, 8, "langkey:") == 0) { U.ts_ms = (int)SDL_GetTicks(); U.lang_step(atoi(tk.c_str() + 8)); if (U.lang_chg) gh_lang_apply_now(U); gh_log("uikeys: LANGKEY lang=%d", U.lang); continue; }   /* K-037 시험 전용: 실제 언어 키 경로(lang_step→전환 적용) + T37 ms 로그 */
             if (tk.compare(0, 6, "goscr:") == 0) { U.entg = U.cur; U.go((ui::Scr)atoi(tk.c_str() + 6), 0); continue; }   /* t851 시험 전용: 화면 번호로 바로 */
             if (tk.compare(0, 5, "shot:") == 0) { shot(tk.substr(5).c_str()); continue; }
             if (tk.compare(0, 5, "ov16:") == 0) {   /* t848 시험: 16:10 창(800x600)에서 그림 위치(0 가운데 1 위 2 아래)와 오버레이 4:3 틀을 GL 과 같은 식(gl_rect·gl_ovrect·kbov::draw)으로 합성해 PNG. ov16:<위치>:<이름> (GL 창 캡처는 오버레이를 건너뛰므로 시험 전용) */
@@ -235,11 +406,6 @@ static void gh_uitest(void) {
                 const bool on = tk.compare(0, 6, "crton:") == 0; std::string pv = tk.substr(tk.find(':') + 1); int clv = -1; { size_t c2 = pv.find(':'); if (c2 != std::string::npos) { clv = atoi(pv.c_str() + c2 + 1); pv.resize(c2); } } static uint32_t snap_[640 * 400]; if (!on) { U.draw(c); memcpy(snap_, buf, sizeof snap_); }
                 gh_crt_frame(buf, on, (float)atof(pv.c_str()), snap_, clv); char pp[700]; snprintf(pp, sizeof pp, "%s\\ui_%02d_%s_%s.png", gApp.uitest_dir.c_str(), ++n, on ? "crton" : "crtoff", pv.c_str()); gh_png(pp, buf, 640, 400); continue; }
             if (tk.compare(0, 5, "text:") == 0) { U.text_in(tk.substr(5)); continue; }
-            if (tk.compare(0, 5, "vals:") == 0) {   /* t48a (#614 ③): 전 작품 적용값 표를 TSV 로 저장(시험 전용) */
-                std::string vp = gApp.uitest_dir + "\\" + tk.substr(5); FILE * vf = fopen(vp.c_str(), "wb"); int nr = 0;
-                if (vf) { for (size_t i = 0; i < U.games.size(); i++) { std::vector<ui::ValRow> rows; if (!U.env.values || !U.env.values((int)i, rows)) continue; for (auto & r : rows) { fprintf(vf, "%s\t%s\t%s\t%s\t%s\n", U.games[i].id.c_str(), r.key.c_str(), r.val.c_str(), r.src.c_str(), r.cov.c_str()); nr++; } } fclose(vf); }
-                gh_log("uikeys: 적용값 표 %d줄 저장 %s", nr, vp.c_str()); continue; }
-            if (tk == "open_vals") { U.open_vals(); continue; }
             if (tk.compare(0, 4, "dev:") == 0) { ov::g_helpdev = (tk.substr(4) == "kbd") ? 1 : 0; continue; }   /* t49a 시험 전용: 조작 설명 표기 장치 지정 (pad / kbd) */
             if (tk.compare(0, 11, "stagelabel:") == 0) { std::string sl = tk.substr(11); for (auto & ch3 : sl) if (ch3 == '_') ch3 = ' '; U.stage_next_label = sl; continue; }   /* t49a 시험 전용: 일시정지 메뉴의 「다음 단계」 줄 켜기 (_ = 공백) */
             if (tk.compare(0, 3, "hk:") == 0) { U.hk_script(tk.substr(3)); continue; }   /* t48b 시험 전용: 한글 키보드 키 누르기 열 */
@@ -282,7 +448,7 @@ if (tk == "blocks") { for (auto & gg : U.games) gh_log("uikeys: BLOCKS %s block=
                 gh_log("uikeys: PREDUMP %s scr=%d scope=%d np=%d pre_i=%d pos=%d ovm=%x eff[%d,%d,%d,%d,%d,%d,%d] presets=%s", tk.c_str() + 8, (int)U.scr, U.scope, (int)U.presets.size(), U.pre_i, U.pre_pos(), (pci >= 0 && pci < (int)ui::Ui::MAXG) ? U.ovm[pci] : 0u, pe.ratio, pe.shader, pe.curve, pe.bleed, pe.glow, pe.scan, pe.mask, pl.c_str()); continue; }
             if (tk == "save") { std::string sp = gApp.uitest_dir + "\\settings_uikeys.ini"; ui::settings_save(U, sp); gh_log("uikeys: 설정 저장 %s (bleed=%d)", sp.c_str(), U.g.bleed); continue; }   /* t42: 저장 시험 */
             if (tk == "ingame") { U.in_game = true; U.scr = ui::S_GAME; U.sel = 0; continue; }   /* t39ui4: 게임 중 메뉴로 진입 */
-            if (tk.compare(0, 4, "tab:") == 0) { std::string t = tk.substr(4); int want = t == "fav" ? 1 : t == "rec" ? 2 : (t == "pat" || t == "ko") ? 3 : 0; for (int gg = 0; gg < 5 && (int)U.tab != want; gg++) U.key(ui::UK_R); continue; }   /* t39ui4: 탭 맞추기 */
+            if (tk.compare(0, 4, "tab:") == 0) { std::string t = tk.substr(4); int want = t == "fav" ? 1 : t == "rec" ? 2 : (t == "pat" || t == "ko") ? 3 : t == "tool" ? 4 : 0; for (int gg = 0; gg < 5 && (int)U.tab != want; gg++) U.key(ui::UK_R); continue; }   /* t39ui4: 탭 맞추기 */   /* K-049: tool */
             if (tk.compare(0, 3, "go:") == 0) { for (size_t i = 0; i < U.games.size(); i++) if (U.games[i].id == tk.substr(3)) { int b = U.base_of((int)i); if (!U.row_in_tab(b)) U.tab = ui::Ui::TAB_ALL; U.rebuild_vis((int)i); } continue; }
             if (tk.compare(0, 4, "sel:") == 0) { U.sel = atoi(tk.c_str() + 4); continue; }   /* t44c: 시험 전용 - 선택 행 직접 지정 */
             if (tk == "entlang") { U.sel = (int)std::max<size_t>(U.vents(U.entg).size(), 1) + 1; continue; }   /* t44c: S_ENT 의 「언어」 행 */
@@ -317,7 +483,7 @@ if (tk == "blocks") { for (auto & gg : U.games) gh_log("uikeys: BLOCKS %s block=
                 gh_log("uikeys: KBSTATE scr=%d sel=%d name=%s n=%d row=%d used[%s]", (int)U.scr, U.kb_sel, nm.c_str(), (int)U.kb_cells.size(), U.pk_row, us.c_str()); continue; }
             if (tk == "shtest") {
                 std::map<std::string, std::string> fk = { { "a.hdm", std::string(40, 'a') }, { "b.hdm", std::string(40, 'b') }, { "c.hdm", std::string(40, 'c') } };
-                ent::Kv kv; kv["label"] = "T"; kv["tpl"] = "T4"; kv["boot"] = "A"; kv["disk_a"] = "a.hdm"; kv["disk_b"] = "b.hdm"; kv["swap"] = "a.hdm,b.hdm,c.hdm";
+                ent::Kv kv; kv["label"] = "T"; kv["tpl"] = "T4"; kv["boot_drive"] = "A"; kv["disk_a"] = "a.hdm"; kv["disk_b"] = "b.hdm"; kv["swap"] = "a.hdm,b.hdm,c.hdm";   /* K-001 */
                 kv["autoexec"] = "d:|"; kv["bootkeys"] = "3000:enter,5000:type=hi"; kv["font_kind"] = "jp"; kv["dosexe"] = "GAME.EXE";
                 const std::string ttl = "\xEB\x82\x98\xEB\x94\x94 X";
                 auto sha = [&](const std::string & n) { auto q = fk.find(n); return q == fk.end() ? std::string() : q->second; };
@@ -347,8 +513,27 @@ if (tk == "blocks") { for (auto & gg : U.games) gh_log("uikeys: BLOCKS %s block=
             if (tk == "ynstate") { gh_log("uikeys: YNSTATE scr=%d ynsel=%d lock=%d fr=%d", (int)U.scr, U.ynsel, U.yn_lock_frames, U.yn_frames); continue; }
             if (tk == "scrstate") { std::string rr; if (U.scr == ui::S_CONF) for (int id : U.rowids(ui::S_CONF)) rr += std::to_string(id) + " ";
                 gh_log("uikeys: SCRSTATE scr=%d sel=%d grp=%d sm=%d ig=%d n=%d rows[%s]", (int)U.scr, U.sel, U.conf_grp, U.save_mode ? 1 : 0, U.in_game ? 1 : 0, U.nitems(), rr.c_str()); continue; }
+            if (tk.compare(0, 10, "synthdump:") == 0) {   /* K-066b 시험 전용: MIDI 음원 실효값 + 출처 (gamedb 기본값 · 사용자 덮개 증명용) */
+                const int ci = U.cur; const bool ok = ci >= 0 && ci < (int)U.games.size();
+                const ui::Settings ef = ok ? U.effective(ci) : U.g;
+                std::string ov = "-"; if (ok) { auto it = U.games[ci].ov.find("midi_synth"); if (it != U.games[ci].ov.end()) ov = it->second; }
+                gh_log("uikeys: SYNTHDUMP %s id=%s eff=%d(%s) ov[midi_synth]=%s ovm52=%d has_rom=%d", tk.c_str() + 10, ok ? U.games[ci].id.c_str() : "-", ef.midi_synth, ef.midi_synth ? "MT-32" : "GM", ov.c_str(), (ok && (U.ovm[ci] & (1ull << 52))) ? 1 : 0, ui::midi_has_rom("midi_roms") ? 1 : 0); continue; }
             if (tk == "extscr") { U.scr = ui::S_EXT; U.sel = 0; U.ext_wait = false; continue; }   /* test only: extra-buttons tab */
             if (tk.compare(0, 6, "xbadd:") == 0) { int fs = -1; for (int xi = 0; xi < 8 && fs < 0; xi++) if (U.xb_get(xi).empty()) fs = xi; if (fs >= 0) U.gpad[std::string("btn_xreg") + std::to_string(fs)] = tk.substr(6); if (U.env.pad_cap) { int z = 0; bool zb = false; U.env.pad_cap(3, z, zb); } continue; }   /* test only: register an extra button */
+            if (tk.compare(0, 9, "miditest:") == 0) {   /* K-049: SMF control feed (test only) */
+#ifdef KH_USE_FLUIDSYNTH
+                gh_miditest_feed(tk.substr(9));
+#else
+                gh_log("uikeys: MIDITEST skipped (fluid off)");
+#endif
+                continue; }
+            if (tk.compare(0, 7, "k66cap:") == 0) {   /* K-066: SMF -> backend -> wav (test only) */
+#ifdef KH_USE_FLUIDSYNTH
+                gh_k66cap(tk.substr(7));
+#else
+                gh_log("uikeys: K66CAP skipped (fluid off)");
+#endif
+                continue; }
             if (tk == "xbstate") { std::string xs, xr; for (int xi = 0; xi < 8; xi++) if (!U.xb_get(xi).empty()) xs += std::to_string(xi) + ":" + U.xb_get(xi) + "=" + U.pad_val(ui::Ui::PAD_N + xi) + " "; for (int xi = 0; xi < 8; xi++) xr += std::to_string(xi) + ":" + std::to_string(kh_xb[xi].kind) + "/" + std::to_string(kh_xb[xi].code) + " "; gh_log("uikeys: XBSTATE scr=%d sel=%d cnt=%d rows[%s] xb[%s]", (int)U.scr, U.sel, U.xb_cnt(), xs.c_str(), xr.c_str()); continue; }
             if (tk == "hotstate") {
                 std::string gp, tb, rw; for (auto & kv : U.gpad) if (kv.first.compare(0, 8, "btn_hot_") == 0) gp += kv.first + "=" + kv.second + " ";
@@ -420,7 +605,7 @@ if (tk == "blocks") { for (auto & gg : U.games) gh_log("uikeys: BLOCKS %s block=
       gh_log("T52G lang cycle bad=%d flag=%d roundtrip=%d (phrases ko=%d) -> %s", bad, (int)flag_ok, (int)rt, phr_loaded_count, (bad == 0 && flag_ok && rt) ? "PASS" : "FAIL"); }
     /* t52e (#131): 확인창 3종 + 동작 환경 설정 × 복원 검사 */
     if (U.games.size() >= 3) { U.cur = U.pick = 2; gApp.cur_game = 2; } for (auto & gg0 : U.games) { gg0.slot[0].used = true; gg0.slot[0].stamp = "2026-11-02 07:00"; gg0.lastslot = 0; }
-    U.in_game = true; U.scr = ui::S_GAME; U.sel = 7; U.key(ui::UK_OK); shotg("yn_mainmenu"); U.key(ui::UK_CANCEL); gh_log("T52E yn_mainmenu back scr=%d (S_GAME=%d)", (int)U.scr, (int)ui::S_GAME);
+    U.in_game = true; U.scr = ui::S_GAME; U.sel = 8; U.key(ui::UK_OK); shotg("yn_mainmenu"); U.key(ui::UK_CANCEL); gh_log("T52E yn_mainmenu back scr=%d (S_GAME=%d)", (int)U.scr, (int)ui::S_GAME);   /* K-060b #15: GAME 행 +1 (치트 7→8) */
     U.in_game = false; U.scr = ui::S_SAVE; U.slotsel = 0; gh_log("T52E delslot pre cur=%d used=%d", U.cur, U.game() ? (int)U.game()->slot[0].used : -1); U.key(ui::UK_TRI); gh_log("T52E delslot after TRI scr=%d (S_YN=%d)", (int)U.scr, (int)ui::S_YN); shotg("yn_delslot"); U.key(ui::UK_CANCEL); gh_log("T52E yn_delslot back scr=%d (S_SAVE=%d)", (int)U.scr, (int)ui::S_SAVE);
     U.scr = ui::S_EXTRA; U.sel = ui::Ui::extra_row(6); U.key(ui::UK_OK); shotg("yn_diskreset"); U.key(ui::UK_CANCEL); gh_log("T52E yn_diskreset back scr=%d (S_EXTRA=%d)", (int)U.scr, (int)ui::S_EXTRA);
     { U.scr = ui::S_MAIN; U.scope = 0; U.mainsel = ui::Ui::mi(ui::S_SET); U.key(ui::UK_OK); U.conf_grp = 0; U.go(ui::S_CONF, 0); U.key(ui::UK_DOWN); int b0 = U.g.bgm; U.key(b0 < 8 ? ui::UK_RIGHT : ui::UK_LEFT); int b1 = U.g.bgm; ui::Act ra = U.key(ui::UK_CANCEL); int b2 = U.g.bgm; gh_log("T52E conf_restore before=%d changed=%d after=%d act=%d -> %s", b0, b1, b2, (int)ra.t, (b0 != b1 && b0 == b2) ? "PASS" : "FAIL"); U.scr = ui::S_MAIN; U.in_game = false; }

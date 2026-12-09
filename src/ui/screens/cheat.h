@@ -92,7 +92,7 @@ inline void Ui::k_cheat(UKey k, Act & a) {
     (void)a; std::string io;
     if (ch_lvl == 0) {
         if (k == UK_UP) ch_sel = (ch_sel + 5) % 6; else if (k == UK_DOWN) ch_sel = (ch_sel + 1) % 6;
-        else if (k == UK_CANCEL) go(S_GAME, 6);
+        else if (k == UK_CANCEL) go(S_GAME, 7);   /* K-060b #15: GAME 행 +1 */
         else if (k == UK_OK) {
             ch_msg.clear();
             if (ch_sel == 0) { ch_buf = ch_val; ch_tgt = 0; ch_pad = 0; ch_lvl = 1; }

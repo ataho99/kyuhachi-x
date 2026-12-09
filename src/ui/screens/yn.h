@@ -2,7 +2,7 @@
 /* screens/yn.h -- S8c: S_YN screen. Code moved unchanged from kh_ui.h (members of struct Ui, defined out of line). */
 inline void Ui::d_yn(Canvas & c, Scr under) {
     if (yn_frames < 1000000) yn_frames++;   /* t854: 입력 잠금용 프레임 수 */
-    if (!(in_game && c.xf() && g_ui_panel_fn && g_ui_panel_fn())) switch (under) { case S_EDIT: d_edit(c); break; case S_ENT: d_ent(c); break; case S_MAIN: d_main(c, 0); break; case S_ENTMENU: d_ent(c); break; case S_GAME: c.rect(0, 376, 640, 24, K); break; /* t853b #1647: 일시정지 상자를 뒤에 그리지 않는다(확인창과 겹침) */ case S_SAVE: d_save(c); break; case S_EXTRA: d_extra(c); break; case S_TIDY: d_tidy(c); break; default: break; }   /* t52e (#131): 게임 메뉴·슬롯·부가 위에도 확인창 */
+    if (!(in_game && c.xf() && g_ui_panel_fn && g_ui_panel_fn())) switch (under) { case S_EDIT: d_edit(c); break; case S_KEYSEQ: d_keyseq(c); break; case S_ENT: d_ent(c); break; case S_MAIN: d_main(c, 0); break; case S_ENTMENU: d_ent(c); break; case S_GAME: c.rect(0, 376, 640, 24, K); break; /* t853b #1647: 일시정지 상자를 뒤에 그리지 않는다(확인창과 겹침) */ case S_SAVE: d_save(c); break; case S_EXTRA: d_extra(c); break; case S_TIDY: d_tidy(c); break; default: break; }   /* t52e (#131): 게임 메뉴·슬롯·부가 위에도 확인창 */
     if (in_game && c.xf() && g_ui_panel_fn && g_ui_panel_fn()) {   /* v076zn #4102-19: 아래 화면 새 틀 확인창 — 본문 2줄+안내줄, 버튼 「취소 / <실행 이름>」 */
         g_pause_full = true; const int PHr = c.PH() > 200 ? c.PH() : 400; const int RX = c.ox, RW = (int)(640.0f * c.k), mg = 8, gp = 10;
         const int c2 = (RW - 2 * mg - gp) / 2; const int bh = PHr * 14 / 100, by0 = PHr * 66 / 100;

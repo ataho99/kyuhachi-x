@@ -36,6 +36,7 @@ inline void Ui::k_main(UKey k, Act & a) {
             if (k == UK_OK && mainsel >= 4) { std::vector<int> rc; recent_runs(rc); const int ri = mainsel - 4; if (ri < (int)rc.size()) { cur = rc[ri]; back = S_MAIN; startsel = has_save(game()) ? 0 : 1; start_ret = S_MAIN; go(S_START, 0); } }   /* t855: 최근 실행 = 그 작품 시작 팝업 */
             else if (k == UK_OK) {
                 static const Scr to[4] = { S_START, S_PICK, S_SET, S_QUIT };
+                if (to[mainsel] == S_QUIT && !in_game) { a.t = A_QUIT; a.arg = 1; break; }   /* K-060b #12: 게임 밖 = 확인 없이 종료(저장할 게 없음) */
                 back = S_MAIN; if (to[mainsel] == S_SET) { conf_grp = 0; scope = 0; scope_lock = 1; enter_conf_cfg(); } if (to[mainsel] == S_PICK) { pick = pos_of(cur); reorder = false; } if (to[mainsel] == S_QUIT) quitsel = 0;
                 if (to[mainsel] == S_START) { startsel = has_save(game()) ? 0 : 1; start_ret = S_MAIN; }
                 go(to[mainsel], 0);

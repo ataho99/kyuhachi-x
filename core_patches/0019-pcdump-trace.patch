@@ -1,0 +1,11 @@
+--- a/ints/bios.cpp
++++ b/ints/bios.cpp
+@@ -4881,6 +4881,8 @@ void PC98_BIOS_SCSI_CALL(void) {
+     /* 0017 INT 1Bh exhaustive trace (ints/bios.cpp PC98_BIOS_SCSI_CALL entry) */
+     LOG_MSG("SASI_TRACE in AX=%04X BX=%04X CX=%04X DX=%04X SI=%04X DI=%04X DS=%04X ES=%04X",
+             reg_ax, reg_bx, reg_cx, reg_dx, reg_si, reg_di, SegValue(ds), SegValue(es));
++    /* 0019 guest PC at INT 1Bh entry (live CS:IP + INT-pushed return frame) */
++    LOG_MSG("SASI_PC live=%04X:%04X ret=%04X:%04X fl=%04X", SegValue(cs), reg_ip, mem_readw(SegPhys(ss)+reg_sp+2), mem_readw(SegPhys(ss)+reg_sp), mem_readw(SegPhys(ss)+reg_sp+4));
+ 
+     idx = (reg_al & 0xF) + 2;
+     if (idx < 0 || idx >= MAX_DISK_IMAGES) {

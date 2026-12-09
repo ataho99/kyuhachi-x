@@ -12,7 +12,7 @@ inline void Ui::d_edit(Canvas & c) {
     const char * lab[] = { phr_("이름"), phr_("디스크 A"), phr_("디스크 B"), phr_("디스크 C"), phr_("디스크 D"), "CD", phr_("부팅 대상"), phr_("자동 입력"), phr_("교체 목록"), phr_("글꼴"), phr_("마우스"), phr_("설치"), phr_("실행 파일"), phr_("실행 인자") };
     std::vector<std::string> v(14);
     v[0] = ed_name; const char * dk[] = { "disk_a", "disk_b", "disk_c", "disk_d", "cd" }; for (int i = 0; i < 5; i++) v[1 + i] = disk_label(kv_get(dk[i]));
-    { std::string b = kv_get("boot"); v[6] = b.empty() ? std::string(phr_("자동")) : b; }
+    { std::string b = kv_get("boot_drive"); if (b.empty()) b = kv_get("boot"); v[6] = b.empty() ? std::string(phr_("자동")) : b; }   /* K-001: boot = 옛 이름 호환 */
     { std::string s = kv_get("bootkeys"); v[7] = s.empty() ? std::string(phr_("없음")) : std::to_string((int)ent::parse_steps(s).size()) + phr_("단계"); }
     { std::string s = kv_get("swap"); int n = 0; if (!s.empty()) { n = 1; for (char ch : s) if (ch == ',') n++; } v[8] = std::to_string(n) + phr_("장"); }
     v[9] = font_label(kv_get("font"), kv_get("font_kind")); v[10] = mouse_label(kv_get("mouse"));
@@ -41,7 +41,7 @@ inline void Ui::k_edit(UKey k, Act & a) {
             mv(sel, 14); if (k == UK_UP || k == UK_DOWN) { msg.clear(); break; }
             if (k == UK_LEFT || k == UK_RIGHT) {
                 int d = k == UK_RIGHT ? 1 : -1; msg.clear();
-                if (sel == 6) { static const char * bs[] = { "", "A", "B", "C", "D" }; int cu = 0; std::string b = kv_get("boot"); for (int i = 0; i < 5; i++) if (b == bs[i]) cu = i; cu = (cu + d + 5) % 5; kv_set("boot", bs[cu]); }
+                if (sel == 6) { static const char * bs[] = { "", "A", "B", "C", "D" }; int cu = 0; std::string b = kv_get("boot_drive"); if (b.empty()) b = kv_get("boot"); for (int i = 0; i < 5; i++) if (b == bs[i]) cu = i; cu = (cu + d + 5) % 5; kv_set("boot_drive", bs[cu]); if (!bs[cu][0]) ed.erase("boot"); }   /* K-001: 옛 boot 줄은 지운다 */
                 else if (sel == 10) { static const char * ms[] = { "", "none", "required" }; int cu = 0; std::string m = kv_get("mouse"); if (m == "optional" || m == "pointer") m = "required"; for (int i = 0; i < 3; i++) if (m == ms[i]) cu = i; cu = (cu + d + 3) % 3;   /* t869: 기본 / 사용 안 함 / 사용 (옛 optional·pointer 는 사용으로 읽음) */ kv_set("mouse", ms[cu]); }
                 else if (sel == 11) { if (kv_get("install") == "hdd_new") { ed.erase("install"); ed.erase("hdd_mb"); } else { ed["install"] = "hdd_new"; if (!ed.count("hdd_mb")) ed["hdd_mb"] = "40"; } }
                 break;

@@ -1,0 +1,22 @@
+--- a/hardware/mixer.cpp
++++ b/hardware/mixer.cpp
+@@ -886,6 +886,9 @@
+                 }
+             }
+ #endif
++            /* K-018s: 배속 경로 최종 출력(신스 가산 뒤) 덤프. */
++            { extern int kh_wavdump_on; extern void kh_wavdump_feed(const char * name, unsigned freq, unsigned len, const int16_t * lr);
++                if (kh_wavdump_on) { if ((Bitu)want > 0) kh_wavdump_feed("MIXFINAL", (unsigned)mixer.freq, (unsigned)(Bitu)want, (const int16_t *)stream); } }
+             return;
+         }
+     }
+@@ -976,6 +979,9 @@
+         }
+     }
+ #endif
++    /* K-018s: 최종 출력(신스 가산 뒤) 덤프 — 채널별이 아닌 믹서 최종 stereo. */
++    { extern int kh_wavdump_on; extern void kh_wavdump_feed(const char * name, unsigned freq, unsigned len, const int16_t * lr);
++        if (kh_wavdump_on) { Bitu ff_ = (Bitu)len / MIXER_SSIZE; if (ff_ > 0) kh_wavdump_feed("MIXFINAL", (unsigned)mixer.freq, (unsigned)ff_, (const int16_t *)stream); } }
+ }
+ 
+ std::string mixerinfo() {

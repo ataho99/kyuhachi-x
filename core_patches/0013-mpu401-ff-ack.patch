@@ -1,0 +1,12 @@
+--- a/hardware/mpu401.cpp
++++ b/hardware/mpu401.cpp
+@@ -272,7 +272,8 @@
+ 				mpu.state.reset=true;
+ 				if (mpu.mode==M_UART) {
+ 					MPU401_Reset();
+-					return;	//do not send ack in UART mode
++					QueueByte(MSG_MPU_ACK); // K-018e(0013): queue FE on FF reset in UART mode (game waits for FF ACK)
++					return;
+ 				}
+ 				MPU401_Reset();
+ 				break;

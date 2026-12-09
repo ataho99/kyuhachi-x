@@ -1,0 +1,10 @@
+--- a/ints/bios.cpp
++++ b/ints/bios.cpp
+@@ -5004,6 +5004,7 @@ void PC98_BIOS_SCSI_CALL(void) {
+             else if (reg_ah == 0x04 || reg_ah == 0x14) {
+                 reg_ah = 0x00;
+                 CALLBACK_SCF(false);
++                break;
+             }
+             else {
+                 goto default_goto;

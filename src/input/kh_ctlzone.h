@@ -12,6 +12,7 @@
  * 이 파일 = 순수 판정만(SDL·KEYBOARD 모름). 호스트(app/kbd_event.h)가 콜백·좌표를 잇는다.
  * 터치 외 기능·기본 입력(키보드·게임패드) 경로는 건드리지 않는다. */
 #include <stdint.h>
+#include "kh_padconst.h"   /* K-060b #14: 트랙패드·L/R 상수 공유 */
 
 namespace ctlzone {
 
@@ -20,11 +21,11 @@ namespace ctlzone {
 static inline bool landscape_locked(void) { return true; }
 static inline bool geom_ok(int dw, int dh) { return dw >= dh && dw > 0 && dh > 0; }
 
-/* ---- E-2/E-3/E-4 상수 (§8 제안 기반. 가정 A1: 방 실측 전까지 이 기본값) */
-static const unsigned TAP_MS = 250;    /* 탭 판정 시간(ms). RetroArch식 0.2초 계열 */
-static const float SLOP_PX = 16.0f;    /* 탭 이동 허용(가상 640x400 px). 넘으면 드래그/무시 */
-static const unsigned HOLD_MS = 200;   /* 누른 채 0.2초 뒤 끌기 = 왼쪽 드래그 유지(기존 gh_tpad_finger 와 같은 값) */
-static const float PAD_GAIN = 1.5f;    /* 상대 이동 게인(기존 1.5*640/ww 계열) */
+/* ---- E-2/E-3/E-4 상수 (§8 제안 기반. 가정 A1: 방 실측 전까지 이 기본값) — K-060b #14: 값은 kh_padconst.h 공유 */
+static const unsigned TAP_MS = padconst::TAP_MS;    /* 탭 판정 시간(ms). RetroArch식 0.2초 계열 */
+static const float SLOP_PX = padconst::SLOP_PX;    /* 탭 이동 허용(가상 640x400 px). 넘으면 드래그/무시 */
+static const unsigned HOLD_MS = padconst::HOLD_MS;   /* 누른 채 0.2초 뒤 끌기 = 왼쪽 드래그 유지(기존 gh_tpad_finger 와 같은 값) */
+static const float PAD_GAIN = padconst::PAD_GAIN;  /* 상대 이동 게인(기존 1.5*640/ww 계열) */
 static const int VW = 640, VH = 400;   /* 가상 캔버스(기존 kbov 와 동일) */
 static const int KEY_H = 44;           /* 하단 키 줄 높이 */
 static int g_key_y = VH - 4 - KEY_H;   /* t860: 오버레이 줄이 아래에 있으면 그 위로 올림(kbov::sync_ky) */
@@ -39,7 +40,7 @@ static inline bool in_rect(const Rect & r, int x, int y) { return x >= r.x && x 
 /* E2: 칸 너비: 화살표 44·중간(Enter·Esc·Spc·Tab·Menu·Kbd) 52·L/R 60, 간격 2.
  * 합 608+22=630 ≤ 640. 가운데 정렬(x0=(640-630)/2=5). L/R 60px 유지(지시서). */
 static inline void layout(Rect out[NKEYS]) {
-    static const int W[NKEYS] = { 44, 44, 44, 44, 52, 52, 52, 52, 52, 52, 60, 60 };
+    static const int W[NKEYS] = { 44, 44, 44, 44, 52, 52, 52, 52, 52, 52, padconst::LR_W, padconst::LR_W };
     static const int GAP = 2;
     int tot = 0; for (int i = 0; i < NKEYS; i++) tot += W[i]; tot += GAP * (NKEYS - 1);
     int x = (VW - tot) / 2;

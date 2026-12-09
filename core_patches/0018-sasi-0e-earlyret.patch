@@ -1,0 +1,11 @@
+--- a/ints/bios.cpp
++++ b/ints/bios.cpp
+@@ -5002,6 +5002,8 @@ void PC98_BIOS_SCSI_CALL(void) {
+             CALLBACK_SCF(false);
+             break;
+         case 0x0E: /* unknown, always fails */
++            /* 0018 Neko-style early return (AH bit7 set: no register/flag change) */
++            if (reg_ah & 0x80) return;
+             reg_ah = 0x40;
+             CALLBACK_SCF(true);
+             break;

@@ -8,6 +8,7 @@ Kyuhachi X is distributed under GPL-2.0 (see `LICENSE`). It bundles or links the
 | SDL2 | zlib | linked |
 | zlib | zlib | linked |
 | libpng | libpng | linked |
+| munt libmt32emu 2.8.6 (Roland MT-32/CM-32L emulation library, © munt project contributors) | LGPL-2.1 | `../third_party/munt` (read only, statically linked; full text below in `LICENSE`. Control/PCM ROMs are the user's own and are never bundled) |
 | Neodgm (NeoDunggeunmo), © 2017-2021 Eunbin Jeong (Dalgona.) | SIL OFL 1.1 | source: `legacy/work_t52i/OFL_neodgm.txt` |
 | built-in bitmap font (derived from Neodgm by the Kyuhachi team, embedded in the program as `src/gensei_embed.h`) | SIL OFL 1.1 | built in |
 | Galmuri (menu font sheets `res/fonts/menu/galmuri14.bmp`, `galmuri14b.bmp`, rasterized by the Kyuhachi team; https://github.com/quiple/galmuri) | SIL OFL 1.1 | `res/fonts/menu/LICENSE_Galmuri_OFL.md` |
@@ -22,3 +23,5 @@ The full license texts of the bundled fonts and the GPL are in the `LICENSE` fil
 Not distributed (and never committed): game images, NEC BIOS / font ROMs, FREECG98, original game fonts, YM2608 rhythm samples.
 - stb_image v2.32 (https://github.com/nothings/stb, Sean Barrett) — public domain / MIT. PNG decoding for user touch-marker images (src/ui/stb_image.h, unmodified).
 - stb_truetype v1.28 (https://github.com/nothings/stb, Sean Barrett) - public domain / MIT. Bakes the user's own TTF/OTF into bitmap fonts at runtime; fonts are read from the user's device and not bundled (src/text/stb_truetype.h, unmodified).
+
+소개 출처: 한줌팩 정리자 (K-022: 한줌팩-PC98 gamelist.xml 137개 한국어 소개·제목을 gamedb_nk.tsv에 파일명 매칭으로 반영)

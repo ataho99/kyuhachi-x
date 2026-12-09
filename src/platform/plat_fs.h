@@ -23,6 +23,10 @@ namespace plat {
 inline bool remove_file(const std::string & p) { return DeleteFileA(p.c_str()) != 0; }
 inline bool copy_file(const std::string & a, const std::string & b, bool fail_if_exists) { return CopyFileA(a.c_str(), b.c_str(), fail_if_exists ? 1 : 0) != 0; }
 inline bool replace_file(const std::string & tmp, const std::string & dst) { return MoveFileExA(tmp.c_str(), dst.c_str(), 1 /*REPLACE_EXISTING*/ | 8 /*WRITE_THROUGH*/) != 0; }
+/* K-018j2: narrow-only TU (PLAT_NARROW) — same names, narrow behavior (no change). */
+inline FILE * fopen_any_rb(const std::string & p) { return fopen(p.c_str(), "rb"); }
+inline FILE * fopen_any_wb(const std::string & p) { return fopen(p.c_str(), "wb"); }
+inline bool exists_any(const std::string & p) { FILE * f = fopen(p.c_str(), "rb"); if (f) { fclose(f); return true; } return false; }
 }
 #else
 #if defined(_WIN32)
@@ -79,6 +83,36 @@ inline bool find_a(const std::string & pattern, const std::function<bool(const D
     FindClose(h); return true;
 }
 
+/* K-018j2: 와이드 재시도 열기·존재 확인 (K-018j와 같은 방식 — 1차 narrow 그대로, 실패 때만 와이드).
+ * path bytes are ACP (GetModuleFileNameA/exedir flow, sys_from_ini output) or UTF-8 (kv font= raw) —
+ * either way a Korean path opens. When the 1st narrow try succeeds nothing changes. */
+inline FILE * fopen_any_rb(const std::string & p) {
+    FILE * f = fopen(p.c_str(), "rb"); if (f) return f;
+    if (p.empty()) return NULL;
+    int na = MultiByteToWideChar(CP_ACP, MB_PRECOMPOSED, p.c_str(), -1, NULL, 0);
+    if (na > 0) { std::vector<wchar_t> w((size_t)na); if (MultiByteToWideChar(CP_ACP, MB_PRECOMPOSED, p.c_str(), -1, w.data(), na) == na) { f = _wfopen(w.data(), L"rb"); if (f) return f; } }
+    int nu = MultiByteToWideChar(CP_UTF8, MB_ERR_INVALID_CHARS, p.c_str(), -1, NULL, 0);
+    if (nu > 0) { std::vector<wchar_t> w((size_t)nu); if (MultiByteToWideChar(CP_UTF8, MB_ERR_INVALID_CHARS, p.c_str(), -1, w.data(), nu) == nu) f = _wfopen(w.data(), L"rb"); }
+    return f;
+}
+inline FILE * fopen_any_wb(const std::string & p) {
+    FILE * f = fopen(p.c_str(), "wb"); if (f) return f;
+    if (p.empty()) return NULL;
+    int na = MultiByteToWideChar(CP_ACP, MB_PRECOMPOSED, p.c_str(), -1, NULL, 0);
+    if (na > 0) { std::vector<wchar_t> w((size_t)na); if (MultiByteToWideChar(CP_ACP, MB_PRECOMPOSED, p.c_str(), -1, w.data(), na) == na) { f = _wfopen(w.data(), L"wb"); if (f) return f; } }
+    int nu = MultiByteToWideChar(CP_UTF8, MB_ERR_INVALID_CHARS, p.c_str(), -1, NULL, 0);
+    if (nu > 0) { std::vector<wchar_t> w((size_t)nu); if (MultiByteToWideChar(CP_UTF8, MB_ERR_INVALID_CHARS, p.c_str(), -1, w.data(), nu) == nu) f = _wfopen(w.data(), L"wb"); }
+    return f;
+}
+inline bool exists_any(const std::string & p) {
+    if (exists(p)) return true;
+    if (p.empty()) return false;
+    int na = MultiByteToWideChar(CP_ACP, MB_PRECOMPOSED, p.c_str(), -1, NULL, 0);
+    if (na > 0) { std::vector<wchar_t> w((size_t)na); if (MultiByteToWideChar(CP_ACP, MB_PRECOMPOSED, p.c_str(), -1, w.data(), na) == na && GetFileAttributesW(w.data()) != INVALID_FILE_ATTRIBUTES) return true; }
+    int nu = MultiByteToWideChar(CP_UTF8, MB_ERR_INVALID_CHARS, p.c_str(), -1, NULL, 0);
+    if (nu > 0) { std::vector<wchar_t> w((size_t)nu); if (MultiByteToWideChar(CP_UTF8, MB_ERR_INVALID_CHARS, p.c_str(), -1, w.data(), nu) == nu && GetFileAttributesW(w.data()) != INVALID_FILE_ATTRIBUTES) return true; }
+    return false;
+}
 /* 폴더 훑기(작품 추가용): 와이드(UTF-16) API 로 훑고, 현재 코드 페이지에 없는 글자가 든 이름은 짧은 이름(8.3)으로 돌려준다(그대로 열 수 있게). 파일 → files, 폴더 → subs */
 inline void list_dir_acp(const std::string & dir, std::vector<std::string> & files, std::vector<std::string> * subs) {
     std::wstring wd; { int n = MultiByteToWideChar(CP_ACP, 0, dir.c_str(), (int)dir.size(), NULL, 0); wd.assign((size_t)(n > 0 ? n : 0), L'\0'); if (n > 0) MultiByteToWideChar(CP_ACP, 0, dir.c_str(), (int)dir.size(), &wd[0], n); }
@@ -105,6 +139,10 @@ inline void list_dir_acp(const std::string & dir, std::vector<std::string> & fil
 /* S9e-N 4: POSIX bodies of the calls the app layer makes. Same names, same results as the Windows bodies above. */
 inline bool exists(const std::string & p) { struct stat st; return stat(p.c_str(), &st) == 0; }
 inline bool exists(const char * p) { struct stat st; return stat(p, &st) == 0; }
+/* K-018j2: POSIX — narrow is the system string already, same call (no change). */
+inline FILE * fopen_any_rb(const std::string & p) { return fopen(p.c_str(), "rb"); }
+inline FILE * fopen_any_wb(const std::string & p) { return fopen(p.c_str(), "wb"); }
+inline bool exists_any(const std::string & p) { return exists(p); }
 inline void mkdir(const std::string & p) { ::mkdir(p.c_str(), 0755); }
 inline bool remove_file(const std::string & p) { return unlink(p.c_str()) == 0; }
 inline bool remove_dir(const std::string & p) { return rmdir(p.c_str()) == 0; }

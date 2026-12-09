@@ -1,0 +1,26 @@
+--- a/hardware/mixer.cpp
++++ b/hardware/mixer.cpp
+@@ -61,6 +61,10 @@
+ #include "programs.h"
+ #include "midi.h"
+ 
++#if defined(__ANDROID__)
++#include <android/log.h>  /* K-034b-0014: overrun 경고를 안드 로그로 */
++#endif
++
+ #define MIXER_SSIZE 4
+ #define MIXER_VOLSHIFT 13
+ 
+@@ -567,7 +571,11 @@
+     last_sample_write = (Bits)mixer.samples_rendered_ms.w;
+ 
+     if (msbuffer_o >= 2048) {
++#if defined(__ANDROID__)
++        __android_log_print(ANDROID_LOG_WARN, "kh", "WARNING: addSample overrun (immediate)");  /* K-034b-0014: 안드 stderr는 null FILE*라 FORTIFY abort */
++#else
+         fprintf(stderr,"WARNING: addSample overrun (immediate)\n");
++#endif
+         return;
+     }
+ 
+

@@ -1,0 +1,17 @@
+--- a/ints/bios.cpp
++++ b/ints/bios.cpp
+@@ -4980,6 +4980,14 @@ void PC98_BIOS_SCSI_CALL(void) {
+             CALLBACK_SCF(false);
+             // NTS: This is needed for an HDI image to boot that apparently contains FreeDOS98
+             break;
++        case 0x00: /* SASI reset (cf. Neko scsicmd_bios case 0x00: AH=0x40,ZF=1,CF=0); AH==0x00 only */
++            if (reg_ah == 0x00) {
++                reg_ah = 0x40;
++                CALLBACK_SZF(true);
++                CALLBACK_SCF(false);
++                break;
++            }
++            goto default_goto;
+         case 0x07: /* unknown, always succeeds */
+             reg_ah = 0x00;
+             CALLBACK_SCF(false);

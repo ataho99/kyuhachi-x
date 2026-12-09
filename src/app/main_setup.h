@@ -227,6 +227,7 @@ static void gh_main_select(std::string & id, const bool & ui_mode, const bool & 
               if (nlg) { if (gApp.log) { fflush(gApp.log); fclose(gApp.log); } gApp.outdir = d; gApp.log = nlg; gApp.log_t0 = SDL_GetTicks(); }
               else gh_log("LOGFALLBACK: cannot open game log folder, continuing in the shared (menu) log: %s (errno=%d)", d.c_str(), errno); }
             gh_log("gensei_host " GENSEI_BUILD_ID " game start from UI: '%s' resume_slot=%d noB=%d", id.c_str(), gApp.resume_slot, (int)gApp.noB);
+            gh_input_flush_entry("menu-game-entry");   /* K-041R-s1: 메뉴→게임 진입 입력 큐 비우기 */
         }
     } else {
         for (size_t i = 0; i < gApp.ui_.games.size(); i++) if (gApp.ui_.games[i].id == id) gApp.cur_game = (int)i;

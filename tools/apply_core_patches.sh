@@ -12,8 +12,16 @@ while read -r sha rel; do case "$sha" in \#*|"") continue;; esac
   mkdir -p "$T/$(dirname "$rel")"; cp "$f" "$T/$rel"; done < "$LOCK"
 [ $bad = 0 ] || exit 3
 cd "$T" || exit 2
-np=0; for p in "$R"/core_patches/*.patch; do [ -f "$p" ] || continue; np=$((np+1))
-  git apply --check -p1 --whitespace=nowarn "$p" 2>&1 || { echo "apply_core: --check 실패 $(basename "$p")"; exit 4; }; done
-for p in "$R"/core_patches/*.patch; do [ -f "$p" ] || continue; git apply -p1 --whitespace=nowarn "$p" || { echo "apply_core: 적용 실패 $(basename "$p")"; exit 4; }; done
+cd "$T" || exit 2
+SKIP="${KH_SKIP_CORE_PATCHES-}"; [ -n "$SKIP" ] && echo "apply_core: skip 집합 [$SKIP]"   # K-039: 공백 구분 베이스네임. 비어 있으면 기존과 완전히 동일하게 전부 적용
+np=0; ns=0; sklist=""
+for p in "$R"/core_patches/*.patch; do [ -f "$p" ] || continue; b="$(basename "$p")"
+  case " $SKIP " in *" $b "*) echo "apply_core: 건너뜀 $b"; ns=$((ns+1)); sklist="$sklist $b"; continue;; esac   # K-039: 파일 삭제·이동 없이 목록에서만 제외
+  np=$((np+1))
+  git apply --check -p1 --whitespace=nowarn "$p" 2>&1 || { echo "apply_core: --check 실패 $b"; exit 4; }
+  git apply -p1 --whitespace=nowarn "$p" || { echo "apply_core: 적용 실패 $b"; exit 4; }; done
 mkdir -p "$OUT" && cp "$T/ints/bios.cpp" "$OUT/bios_B.cpp" && cp "$T/hardware/mixer.cpp" "$OUT/mixer_P.cpp" || exit 5
-echo "apply_core: 원본 $n개 sha 일치 · 패치 $np개 --check/적용 OK · bios_B.cpp $(sha256sum "$OUT/bios_B.cpp" | cut -c1-12) mixer_P.cpp $(sha256sum "$OUT/mixer_P.cpp" | cut -c1-12)"
+echo "apply_core: 원본 $n개 sha 일치 · 패치 적용 ${np}개 · 건너뜀 ${ns}개${sklist} · bios_B.cpp $(sha256sum "$OUT/bios_B.cpp" | cut -c1-12) mixer_P.cpp $(sha256sum "$OUT/mixer_P.cpp" | cut -c1-12)"
+# K-062d: localDrive basedir bypass TU (= dos/drive_local.cpp + 0020). win/android both compile this instead of the prebuilt/$ANA original.
+mkdir -p "$OUT" && cp "$T/dos/drive_local.cpp" "$OUT/drive_local_K062d.cpp" || exit 5
+echo "apply_core: drive_local_K062d.cpp $(sha256sum "$OUT/drive_local_K062d.cpp" | cut -c1-12)"

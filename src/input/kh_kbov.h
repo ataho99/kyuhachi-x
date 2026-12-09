@@ -71,8 +71,16 @@ static int g_topctl = -1;               /* v076c #3851: 위 화면 조작 표시
 static bool (*g_panel_fn)(void) = 0;    /* v076c: 아래 화면 조작판이 켜져 있는가(호스트가 채움) */
 static inline bool ov_on(void) { return g_ov_on && !(g_ov_auto && g_pad_fn && g_pad_fn()) && !(g_panel_fn && g_panel_fn() && g_topctl <= 0); }   /* v076k: 아래 조작판이 켜져 있으면 위 버튼 줄 숨김(위 화면 조작 표시를 「켬」으로 두면 보임) */
 static int g_kbswap = 0;   /* v076zq #4102-28/29: 아래 화면 키보드 배치 0 = 트랙패드 아래·키 위(기본 B) 1 = 트랙패드 위·키 아래(A). settings.ini kbswap */
-static int g_padmode = 0;   /* v076k: 아래 화면 배치 0 = 배치1(키보드+트랙패드+L·R) 1 = 배치2(키보드 없음, 트랙패드 위·L·R 아래) */
+static int g_padmode = 0;   /* v076k: 아래 화면 배치 0 = 배치1(키보드+트랙패드+L·R) 1 = 배치2(키보드 없음, 트랙패드 위·L·R 아래) (K-025: kbswap=1 과 함께면 새 배치 — 트랙패드+L·R 위, 키 2줄 아래) */
 static int g_padlayout = 0;   /* v076e: 아래 화면 배치 0 트랙패드 있음 1 없음 (설정 반영은 state_io.h) */
+static int g_kset = 0;   /* K-039: 아래 화면 세트 0=A(풀배열+트랙패드·L/R) 1=B(간단 2줄) 2=C(예전 풀배열). 배치 버튼 짧게 누름으로 순환. 런타임만(저장 없음) */
+static int g_kswap[3] = { 0, 0, 0 };   /* K-039: 세트별 위·아래 스왑 기억. A=kswap[0]→kbswap, B=kswap[1]→키 위/아래 뒤집기, C=kswap[2]→kbswap(키 위/아래 앵커) */
+static int g_k39_used = 0;   /* K-039: 배치 버튼을 한 번이라도 눌렀으면 1 — 이후 설정 다시 읽어도 k39 배치를 되살림(state_io.h) */
+static inline void k39_apply(void) {   /* K-039: (kset,kswap) → (padmode,kbswap). 호출 뒤 kd::g_dirty=true 필요(호출처가) */
+    if (g_kset == 1) { g_padmode = 1; g_kbswap = 1; }   /* B: K-025 2줄. 위/아래 뒤집기는 calc_layout 이 g_kset/g_kswap[1] 로 직접 */
+    else if (g_kset == 2) { g_padmode = 3; g_kbswap = g_kswap[2] ? 1 : 0; }   /* C: 키보드만(예전 풀배열). 스왑=키 위/아래 앵커 */
+    else { g_padmode = 0; g_kbswap = g_kswap[0] ? 1 : 0; }   /* A: 풀배열+트랙패드·L/R. 스왑=kbswap(키 위↔패드 위) */
+}
 static bool (*g_hwin_fn)(void) = 0;    /* v076c: 패드·물리 키보드가 연결돼 있는가 */
 static unsigned g_topctl_flash = 0;     /* v076c: 숨김 중 화면을 만지면 잠깐 다시 보임(만료 ms) */
 static inline bool topctl_on(void) { const bool pn = g_panel_fn && g_panel_fn(); const bool want = g_topctl < 0 ? !pn : g_topctl != 0; if (!want) return false; if (g_hwin_fn && g_hwin_fn()) return g_topctl_flash && SDL_GetTicks() < g_topctl_flash; return true; }

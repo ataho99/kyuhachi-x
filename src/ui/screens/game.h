@@ -4,7 +4,7 @@ inline void Ui::d_game(Canvas & c) {
     /* the host lays the game picture underneath (draw does not clear it) */
     const int exr = stage_next_label.empty() ? 0 : 22;
     if (c.xf() && g_ui_panel_fn && g_ui_panel_fn()) {   /* v076zc #4029·#4033: 아래 화면 전용 일시정지 = 2열 큰 버튼. 칸을 누르면 바로 실행(기존 탭 처리기가 선택+결정), 이어하기 위·끝내기 아래 전폭, 남는 높이는 줄마다 균등 배분, 안내줄·정보창 없음 */
-        std::vector<std::string> a = { phr_("pg_resume"), phr_("pg_save"), phr_("pg_load"), phr_("pg_swap"), phr_("pg_set"), T("전역으로 저장"), phr_("pg_kb"), phr_("pg_cheat"), phr_("pg_main"), phr_("pg_quit") };
+        std::vector<std::string> a = { phr_("pad_assign"), phr_("pg_resume"), phr_("pg_save"), phr_("pg_load"), phr_("pg_swap"), phr_("pg_set"), T("전역으로 저장"), phr_("pg_kb"), phr_("pg_cheat"), phr_("pg_main"), phr_("pg_quit") };   /* K-060b #15: 맨 위에 바로가기 */
         const bool nx_ = !stage_next_label.empty(); if (nx_) a.push_back(fit(stage_next_label, 280));
         const bool sn_ = save_note_until > ts_ms && !save_note.empty();
         g_pause_full = true; const int PHr = c.PH() > 200 ? c.PH() : 400; const int RX = c.ox, RY = 130, RW = (int)(640.0f * c.k), RH = PHr - 130, mg = 8, gp = 10;   /* v076zd #4033 6b: 위 130px 는 ← 자리, 그 아래 패널 끝까지 줄 높이 균등 */
@@ -15,7 +15,7 @@ inline void Ui::d_game(Canvas & c) {
         int r_ = 0; int ci_ = 0;
         auto cell_ = [&](int idx, int col, int ncol) {
             const int cw = ncol == 1 ? c1 : c2; const int X0 = RX + mg + (ncol == 1 ? 0 : col * (c2 + gp)), Y0 = RY + mg + r_ * (rh + gp);
-            const bool on = idx == sel && g_curvis; const bool qt_ = idx == 9;   /* v076ze #4062: 터치로 열면 선택 칠함 없음(이어하기만 흰 칸 현상 해소). 끝내기 = 시안 빨강(순수 RD 는 글씨가 안 그려져서 FF5A5A) */
+            const bool on = idx == sel && g_curvis; const bool qt_ = idx == 10;   /* v076ze #4062: 터치로 열면 선택 칠함 없음(이어하기만 흰 칸 현상 해소). 끝내기 = 시안 빨강(순수 RD 는 글씨가 안 그려져서 FF5A5A) */
             const uint32_t RDq_ = 0xFF5A5A; const uint32_t fillc_ = qt_ ? RDq_ : WH, linec_ = qt_ ? RDq_ : WH, txtc_ = qt_ ? RDq_ : CY;
             if (qt_ && !on) c.pfill(X0, Y0, X0 + cw, Y0 + rh, 0x2A0000); if (on) c.pfill(X0, Y0, X0 + cw, Y0 + rh, fillc_);
             ob_(X0, Y0, cw, rh, on ? (qt_ ? WH : K) : linec_);
@@ -24,14 +24,14 @@ inline void Ui::d_game(Canvas & c) {
             else put_(main_, 3, X0 + cw / 2, Y0 + rh / 2, cw - 24, on ? (qt_ ? WH : K) : txtc_, on ? fillc_ : (qt_ ? NOBG : K));
             Hit ht = { (int)floorf((float)(X0 - RX) / c.k), (int)floorf((float)Y0 * 400.0f / (float)PHr), (int)ceilf((float)cw / c.k), (int)ceilf((float)rh * 400.0f / (float)PHr), idx, sel }; hits.push_back(ht); (void)ci_; };
         cell_(0, 0, 1); r_++;
-        for (int i = 1; i <= 8; i += 2) { cell_(i, 0, 2); cell_(i + 1, 1, 2); r_++; }
-        if (nx_) { cell_(10, 0, 1); r_++; }
-        cell_(9, 0, 1);
+        for (int i = 1; i <= 9; i += 2) { cell_(i, 0, 2); cell_(i + 1, 1, 2); r_++; }   /* K-060b #15: 1줄 추가로 2열 5행 */
+        if (nx_) { cell_(11, 0, 1); r_++; }
+        cell_(10, 0, 1);
         return;
     }
     g_pause_full = false; if (!c.bgfill) c.rect(40, 8, 560, 366, K); rbox(c, 48, 12, 544, 358, WH, phr_("pg_title"));   /* v076t: 상자를 화면 폭에 가깝게 */   /* t822: 줄 하나 늘어 상자 22px 키움 */
-    std::vector<std::string> a = { phr_("pg_resume"), phr_("pg_save"), phr_("pg_load"), phr_("pg_swap"),
-        phr_("pg_set"), T("전역으로 저장"), phr_("pg_kb"), phr_("pg_cheat"), phr_("pg_main"), phr_("pg_quit") };
+    std::vector<std::string> a = { phr_("pad_assign"), phr_("pg_resume"), phr_("pg_save"), phr_("pg_load"), phr_("pg_swap"),
+        phr_("pg_set"), T("전역으로 저장"), phr_("pg_kb"), phr_("pg_cheat"), phr_("pg_main"), phr_("pg_quit") };   /* K-060b #15: 맨 위에 「패드 배정」 바로가기 1줄 → 6단→2단 */
     if (!stage_next_label.empty()) a.push_back(fit(stage_next_label, 280));
     items(c, 96, 40, 450, a, sel, 26);
     { const std::string h0 = phr_("pg_help"), hc = help_common(h0);   /* t862d (#167 D): 안내 줄은 창 안 맨 아래 줄 — 화면 밑 별도 상자 폐지 */
@@ -42,16 +42,17 @@ inline void Ui::k_game(UKey k, Act & a) {
     if (k == UK_CANCEL) { a.t = A_RESUME; return; }
     if (k != UK_OK) return;
     switch (sel) {
-    case 0: a.t = A_RESUME; break;
-    case 1: save_mode = true; go(S_SAVE, 0); break;
-    case 2: save_mode = false; go(S_SAVE, 0); break;
-    case 3: swapdrv = 0; go(S_SWAP, 0); break;
-    case 4: conf_grp = 0; scope = 1; scope_lock = 0; enter_conf_cfg(); go(S_SET, 0); break;   /* v076r: 게임 중 설정 = 이 작품 즉시 저장으로 열림 (위 「전역」 탭도 고를 수 있음) */
-    case 5: if (cur >= 0 && cur < MAXG) { g = effective(cur); dirty = true; save_now = true; a.t = A_APPLY; save_note = T("전역 기본값으로 저장했습니다"); save_note_until = ts_ms + 2500; } break;   /* v076r: 이 작품의 현재 설정 전부를 전역으로 저장 */   /* t822: 게임 중 「이 작품 설정」 (범위 고정 = 이 작품) */
-    case 6: go(S_GKB, 0); break;
-    case 7: open_cheat(); break;
-    case 8: yn_open(S_GAME, YN_MAINMENU, phr_("pg_yn1"), phr_("pg_yn2"), phr_("pg_yn3")); break;
-    case 9: go(S_QUIT, 0); quitsel = (g_ui_panel_fn && g_ui_panel_fn()) ? 2 : 0; break;   /* v076ze: 아래 화면 확인창은 취소가 먼저 선택 */
-    case 10: if (!stage_next_label.empty()) a.t = A_NEXTSTAGE; break;
+    case 0: pad_from_game = true; go(S_PAD, 0); break;   /* K-060b #15: 패드 배정 바로가기 (GAME→PAD→PADKEY = 2단) */
+    case 1: a.t = A_RESUME; break;
+    case 2: save_mode = true; go(S_SAVE, 0); break;
+    case 3: save_mode = false; go(S_SAVE, 0); break;
+    case 4: swapdrv = 0; go(S_SWAP, 0); break;
+    case 5: conf_grp = 0; scope = 1; scope_lock = in_game ? 0 : 1; enter_conf_cfg(); go(S_SET, 0); break;   /* K-060b #9: 게임 중 설정은 들어온 길과 무관하게 게임 중이면 6줄 (v076r: 이 작품 즉시 저장으로 열림) */
+    case 6: if (cur >= 0 && cur < MAXG) { g = effective(cur); dirty = true; save_now = true; a.t = A_APPLY; save_note = T("전역 기본값으로 저장했습니다"); save_note_until = ts_ms + 2500; } break;   /* v076r: 이 작품의 현재 설정 전부를 전역으로 저장 */   /* t822: 게임 중 「이 작품 설정」 (범위 고정 = 이 작품) */
+    case 7: go(S_GKB, 0); break;
+    case 8: open_cheat(); break;
+    case 9: yn_open(S_GAME, YN_MAINMENU, phr_("pg_yn1"), phr_("pg_yn2"), phr_("pg_yn3")); break;
+    case 10: go(S_QUIT, 0); quitsel = (g_ui_panel_fn && g_ui_panel_fn()) ? 2 : 0; break;   /* v076ze: 아래 화면 확인창은 취소가 먼저 선택 */
+    case 11: if (!stage_next_label.empty()) a.t = A_NEXTSTAGE; break;
     }
 }

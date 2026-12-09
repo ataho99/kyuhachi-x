@@ -74,7 +74,7 @@ inline void Ui::k_pad(UKey k, Act & a) {
                 }
                 else if (cur >= 0 && cur < (int)games.size()) { if (env.pad_get && env.pad_set) { std::map<std::string, std::string> m; env.pad_get(cur, m); for (auto & kv : m) env.pad_set(cur, kv.first, std::string()); } gp.have = false; ov_set(cur, ovm[cur] & ~(1ull << 9)); sync_t(cur); }
                 dirty = true; a.t = A_APPLY;
-            } else if (k == UK_CANCEL) { go(S_CONF, rowidx(S_CONF, conf_grp >= 4 ? 41 : 4)); }
+            } else if (k == UK_CANCEL) { if (pad_from_game) { pad_from_game = false; go(S_GAME, 0); } else go(S_CONF, rowidx(S_CONF, conf_grp >= 4 ? 41 : 4)); }   /* K-060b #15: 바로가기 복귀 */
             break; }
     } while (0);
 }

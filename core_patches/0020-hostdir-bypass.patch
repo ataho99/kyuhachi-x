@@ -1,0 +1,226 @@
+--- a/dos/drive_local.cpp
++++ b/dos/drive_local.cpp
+@@ -1087,6 +1087,52 @@
+     return cpcnv_temp;
+ }
+ 
++/* K-062d host-dir bypass: `basedir` keeps HOST-native bytes (ACP on Windows,
++ * UTF-8 on Linux/macOS) and must not pass the guest codepage (932 on PC-98).
++ * Old code fed basedir+guest through CodePageGuestToHost and garbled every
++ * non-ASCII host byte, so an app under a CJK path mounted an empty drive.
++ * Convert the parts separately (basedir in the host encoding, guest tail in
++ * the guest codepage) and join. `combined` must start with `basedir` (built
++ * by strcpy/strcat above, tail maybe dirCache-expanded); else fall back to
++ * the old whole-string conversion. */
++#if defined(host_cnv_use_wchar)
++static const host_cnv_char_t *kh_host_join(const char *basedir, const char *combined) {
++    static host_cnv_char_t kh_b[CROSS_LEN * 4], kh_j[CROSS_LEN * 8];
++    size_t bl = strlen(basedir);
++    const char *tail = combined;
++    const char *base = basedir;
++    if (bl == 0 || strncmp(combined, basedir, bl) != 0) { base = ""; tail = combined; }
++    else tail = combined + bl;
++    int n = MultiByteToWideChar(CP_ACP, MB_PRECOMPOSED, base, -1, kh_b, CROSS_LEN * 4);
++    if (n <= 0) return CodePageGuestToHost(combined);
++    const host_cnv_char_t *wt = CodePageGuestToHost(tail);
++    if (wt == NULL) return NULL;
++    size_t bn = 0, tn = 0;
++    while (bn < (size_t)(CROSS_LEN * 4) && kh_b[bn] != 0) bn++;
++    while (tn < (size_t)CROSS_LEN && wt[tn] != 0) tn++;
++    if (bn + tn + 1 > (size_t)(CROSS_LEN * 8)) return NULL;
++    memcpy(kh_j, kh_b, (bn + 1) * sizeof(host_cnv_char_t));
++    memcpy(kh_j + bn, wt, (tn + 1) * sizeof(host_cnv_char_t));
++    return kh_j;
++}
++#else
++static const host_cnv_char_t *kh_host_join(const char *basedir, const char *combined) {
++    static char kh_j[CROSS_LEN * 8];
++    size_t bl = strlen(basedir);
++    const char *tail = combined;
++    const char *base = basedir;
++    if (bl == 0 || strncmp(combined, basedir, bl) != 0) { base = ""; tail = combined; }
++    else tail = combined + bl;
++    const host_cnv_char_t *wt = CodePageGuestToHost(tail);
++    if (wt == NULL) return NULL;
++    size_t bn = strlen(base), tn = strlen(wt);
++    if (bn + tn + 1 > sizeof(kh_j)) return NULL;
++    memcpy(kh_j, base, bn);
++    memcpy(kh_j + bn, wt, tn + 1);
++    return kh_j;
++}
++#endif
++
+ char *CodePageHostToGuest(const host_cnv_char_t *s) {
+ #if defined(host_cnv_use_wchar)
+     uint16_t cp = GetACP(), cpbak = dos.loaded_codepage;
+@@ -1389,7 +1435,7 @@
+     bool special_attributes=false;
+ 
+     // guest to host code page translation
+-    const host_cnv_char_t* host_name = CodePageGuestToHost(temp_name);
++    const host_cnv_char_t* host_name = kh_host_join(basedir, temp_name);
+     if (host_name == NULL) {
+         LOG_MSG("%s: Filename '%s' from guest is non-representable on the host filesystem through code page conversion",__FUNCTION__,newname);
+ 		DOS_SetError(DOSERR_FILE_NOT_FOUND); // FIXME
+@@ -1610,7 +1656,7 @@
+         }
+ 
+     // guest to host code page translation
+-    const host_cnv_char_t* host_name = CodePageGuestToHost(newname);
++    const host_cnv_char_t* host_name = kh_host_join(basedir, newname);
+     if (host_name == NULL) {
+         LOG_MSG("%s: Filename '%s' from guest is non-representable on the host filesystem through code page conversion",__FUNCTION__,newname);
+ 		DOS_SetError(DOSERR_FILE_NOT_FOUND);
+@@ -1680,7 +1726,7 @@
+ 	dirCache.ExpandName(newname);
+ 
+     // guest to host code page translation
+-    const host_cnv_char_t* host_name = CodePageGuestToHost(newname);
++    const host_cnv_char_t* host_name = kh_host_join(basedir, newname);
+     if (host_name == NULL) {
+         LOG_MSG("%s: Filename '%s' from guest is non-representable on the host filesystem through code page conversion",__FUNCTION__,newname);
+         return NULL;
+@@ -1709,7 +1755,7 @@
+ 	dirCache.ExpandName(sysName);
+ 
+     // guest to host code page translation
+-    const host_cnv_char_t* host_name = CodePageGuestToHost(sysName);
++    const host_cnv_char_t* host_name = kh_host_join(basedir, sysName);
+     if (host_name == NULL) {
+         LOG_MSG("%s: Filename '%s' from guest is non-representable on the host filesystem through code page conversion",__FUNCTION__,sysName);
+         return false;
+@@ -1737,7 +1783,7 @@
+ 	char *fullname = dirCache.GetExpandName(newname);
+ 
+     // guest to host code page translation
+-    const host_cnv_char_t* host_name = CodePageGuestToHost(fullname);
++    const host_cnv_char_t* host_name = kh_host_join(basedir, fullname);
+     if (host_name == NULL) {
+         LOG_MSG("%s: Filename '%s' from guest is non-representable on the host filesystem through code page conversion",__FUNCTION__,fullname);
+ 		DOS_SetError(DOSERR_FILE_NOT_FOUND);
+@@ -1899,7 +1945,7 @@
+ 	char *temp_name = dirCache.GetExpandName(full_name);
+ 
+ 	// guest to host code page translation
+-	const host_cnv_char_t* host_name = CodePageGuestToHost(temp_name);
++	const host_cnv_char_t* host_name = kh_host_join(basedir, temp_name);
+ 	if (host_name == NULL) {
+ 		LOG_MSG("%s: Filename '%s' from guest is non-representable on the host filesystem through code page conversion",__FUNCTION__,temp_name);
+ 		goto again;//No symlinks and such
+@@ -1970,7 +2016,7 @@
+ void localDrive::remove_special_file_from_disk(const char* dosname, const char* operation) {
+ #if !defined (WIN32)
+ 	std::string newname = create_filename_of_special_operation(dosname, operation, true);
+-	const host_cnv_char_t* host_name = CodePageGuestToHost(newname.c_str());
++	const host_cnv_char_t* host_name = kh_host_join(basedir, newname.c_str());
+ 	if (host_name != NULL)
+ 		ht_unlink(host_name);
+ 	else
+@@ -1999,7 +2045,7 @@
+ bool localDrive::add_special_file_to_disk(const char* dosname, const char* operation, uint16_t value, bool isdir) {
+ #if !defined (WIN32)
+ 	std::string newname = create_filename_of_special_operation(dosname, operation, true);
+-	const host_cnv_char_t* host_name = CodePageGuestToHost(newname.c_str());
++	const host_cnv_char_t* host_name = kh_host_join(basedir, newname.c_str());
+ 	FILE* f = fopen_wrap(host_name!=NULL?host_name:newname.c_str(),"wb+");
+ 	if (!f) return false;
+ 	size_t len = 0;
+@@ -2029,7 +2075,7 @@
+ 	dirCache.ExpandName(newname);
+ 
+ 	// guest to host code page translation
+-	const host_cnv_char_t* host_name = CodePageGuestToHost(newname);
++	const host_cnv_char_t* host_name = kh_host_join(basedir, newname);
+ 	if (host_name == NULL) {
+ 		LOG_MSG("%s: Filename '%s' from guest is non-representable on the host filesystem through code page conversion",__FUNCTION__,newname);
+ 		DOS_SetError(DOSERR_FILE_NOT_FOUND);
+@@ -2078,7 +2124,7 @@
+ 	dirCache.ExpandName(newname);
+ 
+     // guest to host code page translation
+-    const host_cnv_char_t* host_name = CodePageGuestToHost(newname);
++    const host_cnv_char_t* host_name = kh_host_join(basedir, newname);
+     if (host_name == NULL) {
+         LOG_MSG("%s: Filename '%s' from guest is non-representable on the host filesystem through code page conversion",__FUNCTION__,newname);
+ 		DOS_SetError(DOSERR_FILE_NOT_FOUND);
+@@ -2135,7 +2181,7 @@
+ 	strcat(newname,name);
+ 	CROSS_FILENAME(newname);
+ 	dirCache.ExpandName(newname);
+-	const host_cnv_char_t* host_name = CodePageGuestToHost(newname);
++	const host_cnv_char_t* host_name = kh_host_join(basedir, newname);
+ 	ht_stat_t temp_stat;
+ 	static std::string hostname; hostname = host_name != NULL && ht_stat(host_name,&temp_stat)==0 ? newname : "";
+ 	return hostname;
+@@ -2213,7 +2259,7 @@
+     const char* temp_name = dirCache.GetExpandName(newdir);
+ 
+     // guest to host code page translation
+-    const host_cnv_char_t* host_name = CodePageGuestToHost(temp_name);
++    const host_cnv_char_t* host_name = kh_host_join(basedir, temp_name);
+     if (host_name == NULL) {
+         LOG_MSG("%s: Filename '%s' from guest is non-representable on the host filesystem through code page conversion",__FUNCTION__,newdir);
+ 		DOS_SetError(DOSERR_FILE_NOT_FOUND); // FIXME
+@@ -2245,7 +2291,7 @@
+     const char* temp_name = dirCache.GetExpandName(newdir);
+ 
+     // guest to host code page translation
+-    const host_cnv_char_t* host_name = CodePageGuestToHost(temp_name);
++    const host_cnv_char_t* host_name = kh_host_join(basedir, temp_name);
+     if (host_name == NULL) {
+         LOG_MSG("%s: Filename '%s' from guest is non-representable on the host filesystem through code page conversion",__FUNCTION__,newdir);
+ 		DOS_SetError(DOSERR_FILE_NOT_FOUND);
+@@ -2271,7 +2317,7 @@
+ 	dirCache.ExpandName(newdir);
+ 
+     // guest to host code page translation
+-    const host_cnv_char_t* host_name = CodePageGuestToHost(newdir);
++    const host_cnv_char_t* host_name = kh_host_join(basedir, newdir);
+     if (host_name == NULL) {
+         LOG_MSG("%s: Filename '%s' from guest is non-representable on the host filesystem through code page conversion",__FUNCTION__,newdir);
+         return false;
+@@ -2314,7 +2360,7 @@
+     dirCache.ExpandName(newnew);
+ 
+     // guest to host code page translation
+-    ht = CodePageGuestToHost(newold);
++    ht = kh_host_join(basedir, newold);
+     if (ht == NULL) {
+         LOG_MSG("%s: Filename '%s' from guest is non-representable on the host filesystem through code page conversion",__FUNCTION__,newold);
+ 		DOS_SetError(DOSERR_FILE_NOT_FOUND);
+@@ -2323,7 +2369,7 @@
+     host_cnv_char_t *o_temp_name = ht_strdup(ht);
+ 
+     // guest to host code page translation
+-    ht = CodePageGuestToHost(newnew);
++    ht = kh_host_join(basedir, newnew);
+     if (ht == NULL) {
+         free(o_temp_name);
+         LOG_MSG("%s: Filename '%s' from guest is non-representable on the host filesystem through code page conversion",__FUNCTION__,newnew);
+@@ -2588,7 +2634,7 @@
+ 	dirCache.ExpandName(newname);
+ 
+     // guest to host code page translation
+-    const host_cnv_char_t* host_name = CodePageGuestToHost(newname);
++    const host_cnv_char_t* host_name = kh_host_join(basedir, newname);
+     if (host_name == NULL) {
+         LOG_MSG("%s: Filename '%s' from guest is non-representable on the host filesystem through code page conversion",__FUNCTION__,newname);
+         return false;
+@@ -2610,7 +2656,7 @@
+ 	dirCache.ExpandName(newname);
+ 
+     // guest to host code page translation
+-    const host_cnv_char_t* host_name = CodePageGuestToHost(newname);
++    const host_cnv_char_t* host_name = kh_host_join(basedir, newname);
+     if (host_name == NULL) {
+         LOG_MSG("%s: Filename '%s' from guest is non-representable on the host filesystem through code page conversion",__FUNCTION__,newname);
+         return false;
+@@ -2667,7 +2713,7 @@
+ /* helper functions for drive cache */
+ void *localDrive::opendir(const char *name) {
+     // guest to host code page translation
+-    const host_cnv_char_t* host_name = CodePageGuestToHost(name);
++    const host_cnv_char_t* host_name = kh_host_join(basedir, name);
+     if (host_name == NULL) {
+         LOG_MSG("%s: Filename '%s' from guest is non-representable on the host filesystem through code page conversion",__FUNCTION__,name);
+         return NULL;

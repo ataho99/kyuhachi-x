@@ -88,22 +88,103 @@ static void gh_dump_stubs(void) {
 
 static void Gh_Null_Init(Section *) {}
 
+/* K-041R-s1: 메뉴→게임 진입 때 입력 큐 비우기. 진입 직후 1줄 로그.
+ * 터치(kd 대기열·눌림) · 키보드(kbov·tlay 눌림·래치) · SDL 이벤트 큐를 함께 비운다.
+ * 이미 비우는 곳(menu_boot.h gh_menu_run 앞부분)은 메뉴 열림 때, 여기는 메뉴에서 게임을 골라
+ * 들어갈 때라 위치가 다르다. 중복 해제는 넣지 않는다(각 release는 1회씩만). */
+static void gh_input_flush_entry(const char * why) {
+    kbov::release_all();
+    tlay::release_all();
+    SDL_PumpEvents();
+    {
+        static const Uint32 fl_[] = { SDL_KEYDOWN, SDL_KEYUP, SDL_MOUSEBUTTONDOWN, SDL_MOUSEBUTTONUP, SDL_MOUSEMOTION,
+            SDL_FINGERDOWN, SDL_FINGERUP, SDL_FINGERMOTION,
+            SDL_CONTROLLERBUTTONDOWN, SDL_CONTROLLERBUTTONUP, SDL_CONTROLLERAXISMOTION,
+            SDL_JOYBUTTONDOWN, SDL_JOYBUTTONUP, SDL_JOYAXISMOTION, SDL_JOYHATMOTION };
+        for (size_t i = 0; i < sizeof(fl_) / sizeof(fl_[0]); i++) SDL_FlushEvent(fl_[i]);
+    }
+#if defined(__ANDROID__)
+    { std::lock_guard<std::mutex> lk(kd::g_mx); kd::g_q.clear(); for (int i = 0; i < 10; i++) kd::g_own[i].on = false; kd::g_strip_dn = -1; kd::g_l_dn = kd::g_r_dn = kd::g_pad_dn = false; kd::g_dirty = true; }
+#endif
+    int kr = 0, tr = 0;
+    for (int i = 0; i < 160; i++) if (kbov::g_pressed[i] || kbov::g_latch[i]) kr++;
+    for (int i = 0; i < 8; i++) if (tlay::g_p[i].act) tr++;
+    gh_log("K041R-S1 input-flush %s kbov_resid=%d tlay_resid=%d", why ? why : "-", kr, tr);
+}
+
 /* dump + hard exit: the extracted modules are not built to be torn down (skip static/Config destructors) */
+#if defined(__ANDROID__)
+#include <unistd.h>   /* 주의: 안드 빌드 -I$ANA/vs 의 빈 그림자(vs/unistd.h, 내용 empty)가
+                       * NDK 진짜 unistd.h 를 가리므로 syscall/_exit C 선언이 안 들어온다 */
+#include <sys/syscall.h>   /* 그림자 없음 → SYS_exit_group(__NR_exit_group) 정상 정의 */
+/* K-038d3: 안드 _exit 스텁 회피. 빌드 shim(build/<TAG>_and/shim/kh_shim.h:36)이
+ * void _exit(int)를 extern "C" 밖에서 선언해 C++ 이름(_Z5_exiti)으로 링크되고
+ * 빈 스텁(stubs_gen.S:673-675)에 연결돼 프로세스가 남는다. 진짜 unistd.h의
+ * extern "C" 선언은 위 빈 그림자에 가려져 보이지 않는다. 종료는 커널에 직접
+ * 요청한다(syscall exit_group). 윈도 분기는 기존 _exit 그대로. */
+/* perfdiag.h:16 선례 — syscall 실체는 Bionic 에 있고 unistd.h 가 비어 있으므로 직접 선언 */
+extern "C" long syscall(long, ...) __asm__("syscall");
+static void kh_hard_exit(int rc) {
+    syscall(SYS_exit_group, rc);
+    for (;;) { }   /* 복귀 방지 — exit_group은 복귀하지 않는다 */
+}
+#endif
 static void gh_finish(int rc) {
     gh_log("exit rc=%d frames=%llu", rc, gApp.frames);
-    if (gApp.stage_go) { gApp.stage_go = false; gh_spawn_stage(gApp.stage_next); }   /* t49a (#845): 다음 단계 = 새 프로세스 */
+    unsigned fz0_ = SDL_GetTicks();   /* K-038d: 끝내기 잔류 위치 특정용 단계 시각 */
+#ifdef KH_USE_FLUIDSYNTH
+    { extern void kh_midi_log_count(void); kh_midi_log_count(); } /* K-018c: 종료 시 입구 계수 1줄 */
+#endif
+    /* K-037: 정상 종료(rc=0, 사용자가 끝내기 확인) 때는 재기동하지 않는다 — spawn 은 메뉴·다음 단계 요청 때만(plat::spawn→안드 kha_relaunch_c), 여기서는 호출 없음 */
+    if (gApp.stage_go) { gApp.stage_go = false; gh_log("T37 finish: stage_go -> spawn next"); gh_spawn_stage(gApp.stage_next); }   /* t49a (#845): 다음 단계 = 새 프로세스 */
     if (!gApp.headless && gApp.wm_dirty) { gApp.wm_dirty = false; ui::settings_save(gApp.ui_, gApp.cfgpath); }
+    gh_log("T37 finish: cache save");   /* K-037: 「exit」 뒤 프로세스가 남으면 이 줄 뒤(저장·덤프·_exit) 중 어디서 멈췄는지 로그로 가름 */
     gApp.shacache.save();
+    gh_log("T37 finish step sha-saved +%ums", SDL_GetTicks() - fz0_);   /* K-038d */
     if (!gApp.headless && gApp.boot_tick && gh_play_commit()) ui::settings_save(gApp.ui_, gApp.cfgpath);
+    gh_log("T37 finish: stubs dump");
     gh_dump_stubs();
+    gh_log("T37 finish step stubs-dumped +%ums", SDL_GetTicks() - fz0_);   /* K-038d */
+#if defined(__ANDROID__)
+    if (g_kha_relaunch_ok) { gh_log("T37 finish: keep next_args (K-050 relaunch intent)"); }   /* K-050: kha_relaunch_c 성공 뒤 gh_finish 는 삭제 건너뜀 */
+    else {
+    gh_log("T37 finish: consume next_args (clean quit leaves no stale relaunch intent)");
+    { const char * ip = SDL_AndroidGetInternalStoragePath(); if (ip && *ip) { std::string p = std::string(ip) + "/next_args.txt"; remove(p.c_str()); } }
+    gh_log("T37 finish step nextargs-consumed +%ums", SDL_GetTicks() - fz0_);   /* K-038d */
+    }
+    /* K-038d2: nextargs 뒤 단계 로그(가람용) — 로그를 닫기 전에 남겨야 파일에 남는다.
+     * 이 네이티브 경로는 SDL_Quit·오디오 닫기·fluid 종료·atexit를 따로 부르지 않고 _exit로 끝낸다.
+     * pid가 아래 줄들 뒤에도 살아 있으면 네이티브 밖(자바 Activity) 문제. */
+    gh_log("T37 finish step K038d2 sdl-quit-skipped(native _exit path) +%ums", SDL_GetTicks() - fz0_);
+    gh_log("T37 finish step K038d2 audio-close-skipped +%ums", SDL_GetTicks() - fz0_);
+    gh_log("T37 finish step K038d2 fluid-close-skipped +%ums", SDL_GetTicks() - fz0_);
+    gh_log("T37 finish step K038d2 atexit-none +%ums", SDL_GetTicks() - fz0_);
+    if (gApp.log) { fflush(gApp.log); }
+    fflush(NULL);
+    gh_log("T37 finish step K038d2 flushed +%ums", SDL_GetTicks() - fz0_);
+    if (rc == 0) {
+        /* K-038d2: rc=0 정상 종료는 여기서 확실히 끝낸다. KhPhoenix 재기동은 위 stage_go 때만 spawn하므로 기존 조건 유지. 안드 분기 안, 윈도 불변 */
+        gh_log("T37 finish step K038d2 android-hard-exit +%ums", SDL_GetTicks() - fz0_);
+        if (gApp.log) { fflush(gApp.log); fclose(gApp.log); gApp.log = NULL; }
+        fflush(NULL);
+        kh_hard_exit(0);   /* K-038d3: _exit는 빈 스텁(_Z5_exiti)이라 아무것도 안 함 */
+    }
+    gh_log("T37 finish step K038d2 continue-common rc=%d +%ums", rc, SDL_GetTicks() - fz0_);
+#endif
     if (gApp.log) { fflush(gApp.log); fclose(gApp.log); gApp.log = NULL; }
     fflush(NULL);
+    gh_log("T37 finish step pre-exit +%ums", SDL_GetTicks() - fz0_);   /* K-038d: 이 줄 뒤에는 로그가 나올 수 없음(_exit) */
+    gh_log("T37 finish: _exit");   /* 이 줄 뒤에는 로그가 나올 수 없음(_exit) — 토르에서 이 줄 뒤 프로세스가 남으면 네이티브 밖(자바 Activity) 문제 */
 #if defined(WIN32)
     if (rc >= 2 && rc <= 4) gh_msgbox(rc == 2 ? (gApp.errmsg.empty() ? std::string(phr_("게임 디스크 이미지를 열 수 없습니다.\nimg 폴더에 이미지가 있는지 확인해 주세요. (자세한 내용: logs 폴더의 kyuhachi_log.txt)")) : gApp.errmsg + phr_("\n(자세한 내용: logs 폴더의 kyuhachi_log.txt)")).c_str()
                                    : phr_("실행 중 오류로 종료했습니다.\n(자세한 내용: logs 폴더의 kyuhachi_log.txt)"));
     else if (gApp.eexit_seen) gh_msgbox(phr_("에뮬레이터 내부 오류로 종료했습니다.\n(자세한 내용: logs 폴더의 kyuhachi_log.txt)"));
 #endif
+#if defined(__ANDROID__)
+    kh_hard_exit(rc);   /* K-038d3: _exit는 빈 스텁(_Z5_exiti)에 걸리므로 syscall로 종료 */
+#else
     _exit(rc);
+#endif
 }
 
 /* ---- t51a (#878 묶음 2): 창 안 전환. 일시정지 메뉴의 「다음 단계」·「메인 메뉴로」 를 창·프로세스 그대로 처리한다.
@@ -169,6 +250,7 @@ static bool gh_inwin_cycle(void) {
             if (!ok) { gh_log("ui: quit (창 안 메인 메뉴)"); gh_finish(0); }
             sel_id = chosen; gApp.inw_sel_id = chosen; gApp.inw_menu_pick = true;
             gh_log("INWIN 메인 메뉴에서 고름: '%s' 항목='%s' resume=%d", chosen.c_str(), prof::g_entry_req.c_str(), gApp.resume_slot);
+            gh_input_flush_entry("inwin-menu-pick");   /* K-041R-s1: 메뉴→게임 진입 입력 큐 비우기 */
         } else prof::g_entry_req = gApp.inwin_target;
         GProfile np; if (!gh_profile(sel_id, np)) return fail("프로필 읽기");
         if (gApp.dosmode || gApp.dosfd) return fail("지금 내장 DOS/CD 부팅(범위 밖)");
@@ -196,6 +278,7 @@ static bool gh_inwin_cycle(void) {
             if (gApp.win) SDL_SetWindowTitle(gApp.win, gh_window_title(gApp.ui_.games[gApp.cur_game], gApp.titlelegacy).c_str());
         }
         gh_stage_init();
+        if (kind == 1) gh_input_flush_entry("inwin-next-stage");   /* K-041R-s1: 인게임 리셋 진입 입력 큐 비우기 */
         if (gApp.inwin_testfail == "throw") throw std::runtime_error("시험 주입: 예외");
         /* 원본 reboot 순서 (sdlmain.cpp L10601~10628) */
         void CPU_Snap_Back_To_Real_Mode(); void CPU_Snap_Back_Forget(); void MAPPER_ReleaseAllKeys(); void MAPPER_LosingFocus(void);

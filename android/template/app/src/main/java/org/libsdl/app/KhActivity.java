@@ -19,6 +19,7 @@ import java.io.OutputStream;
 // (c) super.onCreate
 public class KhActivity extends SDLActivity {
     private static final String TAG = "KhActivity";
+    private static boolean sRestarting = false;   // K-038d: khRestart path guard (exit watchdog must not fire on relaunch)
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -181,11 +182,35 @@ public class KhActivity extends SDLActivity {
     }
 
     public void khRestart() {
+        sRestarting = true;   // K-038d: relaunch in progress — exit watchdog stays off
         try {
             Intent i = new Intent(this, KhPhoenix.class);
             i.putExtra("pid", android.os.Process.myPid());
             i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
             startActivity(i);
         } catch (Exception e) { Log.v(TAG, "khRestart fail " + e); }
+    }
+
+    // K-037 (8c): 끝내기 뒤 KhActivity·프로세스가 남는 프리징 대책.
+    // SDL_main 반환 뒤 SDLActivity 가 finish() 를 부르면 여기서 작업을 통째로 제거한다.
+    // 재기동(khRestart→KhPhoenix, 별 :khphoenix 프로세스)에는 영향 없음 — 옛 프로세스는 KhPhoenix 가 끝낸다.
+    // 정상 종료 rc=0 때는 네이티브 gh_finish 가 next_args.txt 를 지우므로 KhPhoenix 가 다시 뜨지 않는다.
+    @Override
+    public void finish() {
+        try {
+            if (android.os.Build.VERSION.SDK_INT >= 21) finishAndRemoveTask();
+            else super.finish();
+        } catch (Throwable t) { try { super.finish(); } catch (Throwable t2) { } }
+        // K-038d: cached process may outlive Activity (pid survives quit) — guarantee death unless relaunching.
+        if (!sRestarting) {
+            try {
+                final int pid = android.os.Process.myPid();
+                new android.os.Handler(android.os.Looper.getMainLooper()).postDelayed(new Runnable() { public void run() {
+                    if (sRestarting) return;
+                    try { android.os.Process.killProcess(pid); } catch (Throwable t) { }
+                    try { System.exit(0); } catch (Throwable t2) { }
+                } }, 800);
+            } catch (Throwable t) { }
+        }
     }
 }

@@ -1,0 +1,330 @@
+#!/bin/bash
+# build_and.sh -- K-015a 고정 안드 빌드 (쫄 판단 없이 cmd 한 줄).
+# 사용: bash build_and.sh <태그> [--expect-bogus]   (WSL에서 실행)
+#   <태그> 필수, 없으면 실패. 예: bash 작업본/tools/build_and.sh K015a
+# 고정: K-034b_and.sh 파이프라인을 그대로 부름(로직 동일, TAG 토큰만 치환한
+#   사본 재개/K-015a/and_<태그>.sh 생성 후 all 1회). VB=851, versionCode=128 유지.
+# ⑤libmain 새 컴파일 확인(.o mtime ≥ 시작시각·SKIP 0)·compare_zz19 ⑥요약 1파일.
+# --expect-bogus: 빌드를 다시 하지 않고 검사 단계만 돌며 intelligent 표식 문자열을
+#   틀린 값으로 지정 → 표식 0건 → exit 1 (지시 ⑦).
+# 설치 금지: adb·설치 명령 없음.
+set -u
+SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
+W="$(cd "$SCRIPT_DIR/.." && pwd)"
+# K-015-s2: 사본에서 실행 — W=사본(소스·목록·산출), 정본은 읽기전용 참조+증거(새 태그만).
+# K-015-s6: 정본에서도 동작 — WB는 재개/K-015a 존재로 검증, 없으면 W 자체가 정본.
+WB="$(cd "$W/../.." && pwd)"
+[ -d "$WB/../재개/K-015a" ] || { [ -d "$W/../재개/K-015a" ] && WB="$W"; }
+R15="$WB/../재개/K-015a"
+R34="$WB/../재개/K-034b"
+export K015S2_W="$W" K015S2_SRCS="${K015S2_SRCS:-$W/tools/common_srcs.tsv}"
+VB=851
+TAG=""
+BOGUS=0
+for a in "$@"; do
+  case "$a" in
+    --expect-bogus) BOGUS=1 ;;
+    -*) echo "거부: 알 수 없는 옵션 $a"; exit 2 ;;
+    *) [ -z "$TAG" ] && TAG="$a" || { echo "거부: 태그 2개 ($TAG, $a)"; exit 2; } ;;
+  esac
+done
+[ -z "$TAG" ] && { echo "사용: bash build_and.sh <태그> [--expect-bogus]"; exit 2; }
+PIPE_SRC="$R34/K034b_and.sh"
+PIPE="$R15/and_${TAG}.sh"
+B="$W/build/${TAG}_and"
+LIB="$B/libmain.so"
+APK="$R15/kyuhachi-${TAG}.apk"
+SUM="$R15/빌드결과/${TAG}_and_요약.txt"
+RUNLOG="$R15/build_and_${TAG}.log"
+mkdir -p "$R15/빌드결과"
+exec > >(tee "$RUNLOG") 2>&1
+echo "== K015a build_and TAG=$TAG VB=$VB BOGUS=$BOGUS $(date -Is)"
+M_INTELLIGENT="kh_hook_intelligent"
+[ "$BOGUS" = "1" ] && M_INTELLIGENT="kh_hook_intelligent_BOGUS_XXXX"
+fail() { echo "FAIL: $1"; echo "rc=$2 TAG=$TAG" >> "$SUM"; exit "$2"; }
+
+# K-015-s2: 공용 소스 목록 라이트 게이트 (상세 그룹 게이트는 파이프라인 prep에서, 실패 시 exit 1)
+TSV="${K015S2_SRCS:-$W/tools/common_srcs.tsv}"
+[ -f "$TSV" ] || fail "공용 목록 없음 $TSV" 2
+TSV_N=$(wc -l < "$TSV"); [ "$TSV_N" = 327 ] || fail "공용 목록 행수 $TSV_N != 327" 1
+TSV_CORE=$(awk -F'\t' '$2=="CORE"' "$TSV" | wc -l); TSV_MIDI=$(awk -F'\t' '$2=="MIDI"' "$TSV" | wc -l); TSV_APP=$(awk -F'\t' '$2=="APP"' "$TSV" | wc -l)
+[ "$TSV_CORE" = 317 ] && [ "$TSV_MIDI" = 2 ] && [ "$TSV_APP" = 8 ] || fail "공용 목록 덩어리 CORE=$TSV_CORE MIDI=$TSV_MIDI APP=$TSV_APP (317/2/8 기대)" 1
+TSV_DUP=$(cut -f1 "$TSV" | sort | uniq -d | wc -l); [ "$TSV_DUP" = 0 ] || fail "공용 목록 경로 중복 $TSV_DUP" 1
+for k in src/gensei_host.cpp src/pc98_savestate.cpp src/pc98_fm_state.cpp src/midi/kh_midi_fluid.cpp src/kh_mpu401_hook.cpp core_patch/vga_draw.cpp core_patch/vga_pc98_cg.cpp core_added/vga_pc98_state.cpp android/kh_flock.cpp; do
+  grep -F -q "$k" "$TSV" || fail "공용 목록에 없음 $k" 1
+  [ -f "$W/$k" ] || fail "사본에 원본 없음 $W/$k" 1
+done
+echo "== K015s2 tsv gate ok lines=$TSV_N CORE=$TSV_CORE MIDI=$TSV_MIDI APP=$TSV_APP src=$TSV"
+
+if [ "$BOGUS" = "1" ]; then
+  echo "-- bogus 모드: 빌드 생략, 검사 단계만"
+  [ -s "$LIB" ] || fail "bogus 대상 libmain 없음 $LIB" 1
+  [ -s "$APK" ] || fail "bogus 대상 APK 없음 $APK" 1
+else
+  echo "-- 파이프라인 사본 (K034b_and.sh 그대로, TAG 토큰만 치환)"
+  [ -f "$PIPE_SRC" ] || fail "파이프라인 원본 없음 $PIPE_SRC" 2
+  [ -e "$B" ] && fail "기존 산출물 있음(덮어쓰기 금지) $B" 2
+  [ -e "$APK" ] && fail "기존 APK 있음(덮어쓰기 금지) $APK" 2
+  for h in mixfinal_patch.py apply_0014.py make_fluidcopy.py; do
+    [ -f "$R15/$h" ] || cp "$R34/$h" "$R15/$h"
+  done
+  sed -e "s/K034b/${TAG}/g" -e "s/^VB=850\$/VB=${VB}/" "$PIPE_SRC" > "$PIPE"
+  grep -q "^TAG=${TAG}$" "$PIPE" || fail "파이프라인 TAG 치환 실패" 2
+  grep -q "^VB=${VB}$" "$PIPE" || fail "파이프라인 VB 치환 실패" 2
+  echo "pipeline copy ok $(grep -c "$TAG" "$PIPE")곳 TAG 토큰"
+  echo "-- 호환 심 (K034b 이후 정식 반영된 build-dir 패치 2종 스킵)"
+  python3 - "$PIPE" <<'PYEOF'
+import sys
+p = sys.argv[1]
+s = open(p, encoding="utf-8").read()
+old1 = 'python3 "$R/apply_0014.py" "$B/core_gen/mixer_P.cpp" || { echo "거부: 0014 적용 실패"; exit 3; }'
+new1 = 'python3 "$R/apply_0014.py" "$B/core_gen/mixer_P.cpp" || { if grep -q "K-034b-0014" "$B/core_gen/mixer_P.cpp"; then echo "0014 skip(이미 정식 반영: core_patches/0014)"; else echo "거부: 0014 적용 실패"; exit 3; fi; }'
+assert s.count(old1) == 1, "0014 anchor x1 아님"
+s = s.replace(old1, new1)
+open(p, "w", encoding="utf-8", newline="").write(s)
+print("shim 0014 ok")
+PYEOF
+  [ "$?" = "0" ] || fail "호환 심 0014 실패" 2
+  python3 - "$PIPE" "$W" <<'PYEOF2'
+import sys
+p, w = sys.argv[1], sys.argv[2]
+s = open(p, encoding="utf-8").read()
+old2 = 'python3 "$R/make_fluidcopy.py" "$W/src/midi/kh_midi_fluid.cpp" "$B/kh_midi_fluid_K%s.cpp" || { echo "거부: fluid 사본 실패"; exit 3; }' % "TAGFIX"
+lines = [l for l in s.split("\n") if "make_fluidcopy.py" in l]
+assert len(lines) == 1, "fluid anchor x1 아님: %d" % len(lines)
+new2 = '{ python3 %s || { if grep -q "kh_fluid_log_android" "$W/src/midi/kh_midi_fluid.cpp"; then cp "$W/src/midi/kh_midi_fluid.cpp" %s && echo "fluid copy skip(이미 정식 반영, plain copy)"; else echo "거부: fluid 사본 실패"; exit 3; fi; }; }' % (lines[0].split("||")[0].strip(), lines[0].split("||")[0].strip().split()[-1])
+s = s.replace(lines[0], new2)
+open(p, "w", encoding="utf-8", newline="").write(s)
+print("shim fluid ok: " + new2[:80])
+PYEOF2
+  [ "$?" = "0" ] || fail "호환 심 fluid 실패" 2
+  echo "-- K015s2 심 (공용 목록 원천 + 사본 W + 정본 참조)"
+  python3 - "$PIPE" "$W" <<'PYEOF3'
+import sys
+p, w = sys.argv[1], sys.argv[2]
+s = open(p, encoding="utf-8").read()
+def rep(old, new, n=1):
+    global s
+    assert s.count(old) == n, "anchor x%d 아님: %s" % (n, old[:70])
+    s = s.replace(old, new)
+head = open(w + "/tools/k015s2_frag_head.sh", encoding="utf-8").read()
+prep = open(w + "/tools/k015s2_frag_prep.sh", encoding="utf-8").read()
+rep('W="$(cd "$SCRIPT_DIR/../../작업본" && pwd)"',
+    'W="$(cd "$SCRIPT_DIR/../../작업본" && pwd)"\n' + head.rstrip("\n"))
+rep('OLDAND="$W/../../../build/and"', 'OLDAND="$WB/../../../build/and"')
+rep('FLUID_SRC="$W/../third_party/fluidsynth"', 'FLUID_SRC="$WB/../third_party/fluidsynth"')
+rep('-DGCEM_INCLUDE_DIR="$W/third_party/gcem"', '-DGCEM_INCLUDE_DIR="$WB/third_party/gcem"')
+rep('K14E_STAGED="$W/build/K014e_and/build/andstage/app/src/main/assets/kha"',
+    'K14E_STAGED="$WB/build/K014e_and/build/andstage/app/src/main/assets/kha"')
+old_t10 = ('# K-014c t10 추가 목록: t137 all_t10 첫토큰에서 제외 25종을 뺀 67종\n'
+    r'''awk '{print $1}' "$T137/all_t10.lst" | grep -a -v -e "vs/freetype/" -e "vs/libpng/" -e "vs/zlib/" -e "vs/sdlnet/SDLnet\.c$" -e "misc/ethernet\.cpp$" -e "serialport/softmodem\.cpp$" -e "hardware/mpu401\.cpp$" -e "fluidsynth/fluid_seq\.c$" -e "mic_input_win32\.cpp$" -e "sdl2/src/timer/SDL_timer\.c$" | sort > "$B/t10add.list"'''
+    + '\nwc -l "$B/t10add.list"')
+rep(old_t10, prep.rstrip("\n") + '\nwc -l "$B/t10add.list"')
+rep('grep -v -e "hardware/vga_draw.cpp" -e "hardware/vga_pc98_cg.cpp" "$T9/srcs_core.txt" > "$B/core.list"',
+    'cp "$B/k015s2_core.list" "$B/core.list"\n[ "$(wc -l < "$B/core.list")" = 159 ] || { echo "거부: core.list 159 아님"; exit 3; }')
+rep('grep -v -e "/ints/bios.cpp" -e "/hardware/mixer.cpp" "$T9/srcs_extra.txt" > "$B/extra.list"',
+    'cp "$B/k015s2_extra.list" "$B/extra.list"\n[ "$(wc -l < "$B/extra.list")" = 61 ] || { echo "거부: extra.list 61 아님"; exit 3; }')
+rep('xargs -P 8 -I{} bash -c \'one_pz {}\' < "$T11/png_zlib_srcs.txt" | sort -k2 > "$B/res_pz.txt" || true',
+    'xargs -P 8 -I{} bash -c \'one_pz {}\' < "$B/k015s2_pz.list" | sort -k2 > "$B/res_pz.txt" || true')
+open(p, "w", encoding="utf-8", newline="").write(s)
+print("shim K015s2 tsv ok")
+PYEOF3
+  [ "$?" = "0" ] || fail "K015s2 tsv 심 실패" 2
+  echo "-- K015s3 libcore 캐시 심 (복원=prep후·저장=t10후·직접5종 가드)"
+  python3 -I - "$PIPE" "$W" <<'PYEOF4'
+import sys
+p, w = sys.argv[1], sys.argv[2]
+s = open(p, encoding="utf-8").read()
+def rep(old, new, n=1):
+    global s
+    assert s.count(old) == n, "anchor x%d 아님: %s" % (n, old[:70])
+    s = s.replace(old, new)
+restore = open(w + "/tools/k015s3_frag_restore.sh", encoding="utf-8").read()
+save = open(w + "/tools/k015s3_frag_save.sh", encoding="utf-8").read()
+rep('touch "$B/.prep_done"', 'touch "$B/.prep_done"\n' + restore.rstrip("\n"))
+rep('timeout 1200 $CXX28 -std=c++17 -x c++ -c -fPIC -O3 -w -ferror-limit=0 -D_M_ARM64 $CORE_DEF $INC_BASE "$W/core_patch/vga_draw.cpp" -o "$B/obj/vga_draw.cpp.o" > "$B/log/vga_draw.cpp.log" 2>&1; echo "vga_draw rc=$?"',
+    'if [ -f "$B/.libcore_hit" ]; then echo "CACHE vga_draw (libcore hit, 컴파일 생략)"; else timeout 1200 $CXX28 -std=c++17 -x c++ -c -fPIC -O3 -w -ferror-limit=0 -D_M_ARM64 $CORE_DEF $INC_BASE "$W/core_patch/vga_draw.cpp" -o "$B/obj/vga_draw.cpp.o" > "$B/log/vga_draw.cpp.log" 2>&1; echo "vga_draw rc=$?"; fi')
+rep('timeout 1200 $CXX28 -std=c++17 -x c++ -c -fPIC -O2 -w -ferror-limit=0 -D_M_ARM64 $CORE_DEF $INC_BASE "$W/core_patch/vga_pc98_cg.cpp" -o "$B/obj/vga_pc98_cg.cpp.o" > "$B/log/vga_pc98_cg.cpp.log" 2>&1; echo "vga_pc98_cg rc=$?"',
+    'if [ -f "$B/.libcore_hit" ]; then echo "CACHE vga_pc98_cg (libcore hit, 컴파일 생략)"; else timeout 1200 $CXX28 -std=c++17 -x c++ -c -fPIC -O2 -w -ferror-limit=0 -D_M_ARM64 $CORE_DEF $INC_BASE "$W/core_patch/vga_pc98_cg.cpp" -o "$B/obj/vga_pc98_cg.cpp.o" > "$B/log/vga_pc98_cg.cpp.log" 2>&1; echo "vga_pc98_cg rc=$?"; fi')
+rep('timeout 1200 $CXX28 -std=c++17 -x c++ -c -fPIC -O3 -w -ferror-limit=0 -D_M_ARM64 $CORE_DEF $INC_BASE $CINC -I"$B/shim_compat" "$B/core_gen/bios_B.cpp" -o "$B/obj/bios_B.cpp.o" > "$B/log/bios_B.cpp.log" 2>&1; echo "bios_B rc=$?"',
+    'if [ -f "$B/.libcore_hit" ]; then echo "CACHE bios_B (libcore hit, 컴파일 생략)"; else timeout 1200 $CXX28 -std=c++17 -x c++ -c -fPIC -O3 -w -ferror-limit=0 -D_M_ARM64 $CORE_DEF $INC_BASE $CINC -I"$B/shim_compat" "$B/core_gen/bios_B.cpp" -o "$B/obj/bios_B.cpp.o" > "$B/log/bios_B.cpp.log" 2>&1; echo "bios_B rc=$?"; fi')
+rep('timeout 1200 $CXX28 -std=c++17 -x c++ -c -fPIC -O3 -w -ferror-limit=0 -D_M_ARM64 $KH_DEF $KH_INC_ALL "$B/core_gen/mixer_P.cpp" -o "$B/obj/mixer_P.cpp.o" > "$B/log/mixer_P.cpp.log" 2>&1; echo "mixer_P rc=$?"',
+    'if [ -f "$B/.libcore_hit" ]; then echo "CACHE mixer_P (libcore hit, 컴파일 생략)"; else timeout 1200 $CXX28 -std=c++17 -x c++ -c -fPIC -O3 -w -ferror-limit=0 -D_M_ARM64 $KH_DEF $KH_INC_ALL "$B/core_gen/mixer_P.cpp" -o "$B/obj/mixer_P.cpp.o" > "$B/log/mixer_P.cpp.log" 2>&1; echo "mixer_P rc=$?"; fi')
+rep('timeout 1200 $CXX28 -std=c++17 -x c++ -c -fPIC -O3 -w -ferror-limit=0 -D_M_ARM64 $CORE_DEF $INC_BASE "$W/core_added/vga_pc98_state.cpp" -o "$B/obj/vga_pc98_state.cpp.o" > "$B/log/vga_pc98_state.cpp.log" 2>&1; echo "vga_pc98_state rc=$?"',
+    'if [ -f "$B/.libcore_hit" ]; then echo "CACHE vga_pc98_state (libcore hit, 컴파일 생략)"; else timeout 1200 $CXX28 -std=c++17 -x c++ -c -fPIC -O3 -w -ferror-limit=0 -D_M_ARM64 $CORE_DEF $INC_BASE "$W/core_added/vga_pc98_state.cpp" -o "$B/obj/vga_pc98_state.cpp.o" > "$B/log/vga_pc98_state.cpp.log" 2>&1; echo "vga_pc98_state rc=$?"; fi')
+rep('touch "$B/.t10_done"', 'touch "$B/.t10_done"\n' + save.rstrip("\n"))
+open(p, "w", encoding="utf-8", newline="").write(s)
+print("shim K015s3 cache ok")
+PYEOF4
+  [ "$?" = "0" ] || fail "K015s3 cache 심 실패" 2
+  echo "-- K015s4 libmidi·APP 캐시 심 (복원=s3뒤·저장=s3뒤·kh 9종 가드)"
+  python3 -I - "$PIPE" "$W" "$TAG" <<'PYEOF5'
+import sys
+p, w, TAG = sys.argv[1], sys.argv[2], sys.argv[3]
+s = open(p, encoding="utf-8").read()
+def rep(old, new, n=1):
+    global s
+    assert s.count(old) == n, "anchor x%d 아님: %s" % (n, old[:70])
+    s = s.replace(old, new)
+restore = open(w + "/tools/k015s4_frag_restore.sh", encoding="utf-8").read()
+save = open(w + "/tools/k015s4_frag_save.sh", encoding="utf-8").read()
+rep('echo "K015s3 libcore key=$K015S3_KEY"',
+    'echo "K015s3 libcore key=$K015S3_KEY"\n' + restore.rstrip("\n"))
+rep('cat "$B/k015s3_libcore_compiled.txt"',
+    'cat "$B/k015s3_libcore_compiled.txt"\n' + save.rstrip("\n"))
+rep('"r024%s"' % TAG, '"r024K015s4"')
+def guard(flag, line):
+    return 'if [ -f "$B/%s" ]; then echo "CACHE %s (s4 hit, 컴파일 생략)"; else %s; fi' % (flag, flag, line)
+rep('timeout 1200 $CXX28 -std=c++17 -x c++ -c -fPIC -O3 -w -ferror-limit=0 -D_M_ARM64 $KH_DEF $KH_INC_ALL "$W/src/gensei_host.cpp" -o "$B/obj/gensei_host.cpp.o" -include "$B/cfg/gensei_build_id.h" > "$B/log/gensei_host.cpp.log" 2>&1; echo "gensei_host rc=$?"',
+    guard(".app_gensei_host_cpp_o_hit", 'timeout 1200 $CXX28 -std=c++17 -x c++ -c -fPIC -O3 -w -ferror-limit=0 -D_M_ARM64 $KH_DEF $KH_INC_ALL "$W/src/gensei_host.cpp" -o "$B/obj/gensei_host.cpp.o" -include "$B/cfg/gensei_build_id.h" > "$B/log/gensei_host.cpp.log" 2>&1; echo "gensei_host rc=$?"'))
+rep('timeout 1200 $CXX28 -std=c++17 -x c++ -c -fPIC -O3 -w -ferror-limit=0 -D_M_ARM64 $CORE_DEF $INC_BASE "$W/src/pc98_savestate.cpp" -o "$B/obj/pc98_savestate.cpp.o" > "$B/log/pc98_savestate.cpp.log" 2>&1; echo "pc98_savestate rc=$?"',
+    guard(".app_pc98_savestate_cpp_o_hit", 'timeout 1200 $CXX28 -std=c++17 -x c++ -c -fPIC -O3 -w -ferror-limit=0 -D_M_ARM64 $CORE_DEF $INC_BASE "$W/src/pc98_savestate.cpp" -o "$B/obj/pc98_savestate.cpp.o" > "$B/log/pc98_savestate.cpp.log" 2>&1; echo "pc98_savestate rc=$?"'))
+rep('timeout 1200 $CXX28 -std=c++17 -x c++ -c -fPIC -O3 -w -ferror-limit=0 -D_M_ARM64 $CORE_DEF $INC_BASE "$W/src/pc98_fm_state.cpp" -o "$B/obj/pc98_fm_state.cpp.o" > "$B/log/pc98_fm_state.cpp.log" 2>&1; echo "pc98_fm_state rc=$?"',
+    guard(".app_pc98_fm_state_cpp_o_hit", 'timeout 1200 $CXX28 -std=c++17 -x c++ -c -fPIC -O3 -w -ferror-limit=0 -D_M_ARM64 $CORE_DEF $INC_BASE "$W/src/pc98_fm_state.cpp" -o "$B/obj/pc98_fm_state.cpp.o" > "$B/log/pc98_fm_state.cpp.log" 2>&1; echo "pc98_fm_state rc=$?"'))
+FLUIDC = '"$B/kh_midi_fluid_%s.cpp"' % TAG
+rep('timeout 1200 $CXX28 -std=c++17 -x c++ -c -fPIC -O3 -w -ferror-limit=0 -D_M_ARM64 $KH_DEF $KH_INC_ALL %s -o "$B/obj/kh_midi_fluid.cpp.o" > "$B/log/kh_midi_fluid.cpp.log" 2>&1; echo "kh_midi_fluid rc=$?"' % FLUIDC,
+    guard(".midi_fluid_hit", 'timeout 1200 $CXX28 -std=c++17 -x c++ -c -fPIC -O3 -w -ferror-limit=0 -D_M_ARM64 $KH_DEF $KH_INC_ALL %s -o "$B/obj/kh_midi_fluid.cpp.o" > "$B/log/kh_midi_fluid.cpp.log" 2>&1; echo "kh_midi_fluid rc=$?"' % FLUIDC))
+rep('timeout 1200 $CXX28 -std=c++17 -x c++ -c -fPIC -O3 -w -ferror-limit=0 -D_M_ARM64 $KH_DEF $KH_INC_ALL "$B/kh_mpu401_hook_c.cpp" -o "$B/obj/kh_mpu401_hook.cpp.o" > "$B/log/kh_mpu401_hook.cpp.log" 2>&1; echo "kh_mpu401_hook rc=$?"',
+    guard(".midi_hook_hit", 'timeout 1200 $CXX28 -std=c++17 -x c++ -c -fPIC -O3 -w -ferror-limit=0 -D_M_ARM64 $KH_DEF $KH_INC_ALL "$B/kh_mpu401_hook_c.cpp" -o "$B/obj/kh_mpu401_hook.cpp.o" > "$B/log/kh_mpu401_hook.cpp.log" 2>&1; echo "kh_mpu401_hook rc=$?"'))
+rep('timeout 600 "$CXX21" -c -fPIC -O2 -w "$W/android/kh_flock.cpp" -o "$B/obj/kh_flock.cpp.o" > "$B/log/kh_flock.cpp.log" 2>&1; echo "kh_flock rc=$?"',
+    guard(".app_kh_flock_cpp_o_hit", 'timeout 600 "$CXX21" -c -fPIC -O2 -w "$W/android/kh_flock.cpp" -o "$B/obj/kh_flock.cpp.o" > "$B/log/kh_flock.cpp.log" 2>&1; echo "kh_flock rc=$?"'))
+rep('timeout 600 "$CXX21" -c -fPIC -O2 -w "$B/and_main.cpp" -o "$B/obj/and_main.cpp.o" > "$B/log/and_main.cpp.log" 2>&1; echo "and_main rc=$?"',
+    guard(".app_and_main_cpp_o_hit", 'timeout 600 "$CXX21" -c -fPIC -O2 -w "$B/and_main.cpp" -o "$B/obj/and_main.cpp.o" > "$B/log/and_main.cpp.log" 2>&1; echo "and_main rc=$?"'))
+rep('timeout 600 "$CXX21" -c -fPIC -O2 -w "$B/kh_seek64.cpp" -o "$B/obj/kh_seek64.cpp.o" > "$B/log/kh_seek64.cpp.log" 2>&1; echo "kh_seek64 rc=$?"',
+    guard(".app_kh_seek64_cpp_o_hit", 'timeout 600 "$CXX21" -c -fPIC -O2 -w "$B/kh_seek64.cpp" -o "$B/obj/kh_seek64.cpp.o" > "$B/log/kh_seek64.cpp.log" 2>&1; echo "kh_seek64 rc=$?"'))
+rep('timeout 600 "$CXX21" -c -fPIC -O2 -w "$B/and_wraps.cpp" -o "$B/obj/and_wraps.cpp.o" > "$B/log/and_wraps.cpp.log" 2>&1; echo "and_wraps rc=$?"',
+    guard(".app_and_wraps_cpp_o_hit", 'timeout 600 "$CXX21" -c -fPIC -O2 -w "$B/and_wraps.cpp" -o "$B/obj/and_wraps.cpp.o" > "$B/log/and_wraps.cpp.log" 2>&1; echo "and_wraps rc=$?"'))
+open(p, "w", encoding="utf-8", newline="").write(s)
+print("shim K015s4 midi/app ok")
+PYEOF5
+  [ "$?" = "0" ] || fail "K015s4 cache 심 실패" 2
+  echo "-- K-062d shadow drive_local 심 (0020 bypass, coreB 뒤 명시 컴파일)"
+  python3 -I - "$PIPE" <<'PYEOF6'
+import sys
+p = sys.argv[1]
+s = open(p, encoding="utf-8").read()
+def rep(old, new, n=1):
+    global s
+    assert s.count(old) == n, "anchor x%d 아님: %s" % (n, old[:70])
+    s = s.replace(old, new)
+block = ('echo "-- K-062d shadow drive_local (0020 bypass, $ANA TU 대신)";\n'
+ 'timeout 1200 $CXX28 -std=c++17 -x c++ -c -fPIC -O3 -w -ferror-limit=0 -D_M_ARM64 $CORE_DEF $INC_BASE -I$ANA/src/dos "$K062D_SH" -o "$B/obj/drive_local.cpp.o" > "$B/log/drive_local.cpp.log" 2>&1; echo "K062d drive_local rc=$?";\n'
+ '[ -s "$B/obj/drive_local.cpp.o" ] || { echo "거부: K062d shadow obj 없음"; exit 3; }')
+rep('touch "$B/.coreB_done"', block + '\ntouch "$B/.coreB_done"')
+open(p, "w", encoding="utf-8", newline="").write(s)
+print("shim K062d shadow ok")
+PYEOF6
+  [ "$?" = "0" ] || fail "K062d shadow 심 실패" 2
+  echo "-- K055 fluid prebuilt 심 (해시 고정 + K055MARK)"
+  python3 -I "$W/tools/k015s5_patch_fluid.py" "$PIPE" "$W"
+  [ "$?" = "0" ] || fail "K055 fluid 심 실패" 2
+  echo "-- 안드 풀빌드 (all 1회)"
+  # K-015-s6: T0는 NTFS 시계로 — WSL date는 NTFS보다 수십 초 앞서 복원 .o가 T0보다 "늙어" 보여 MISS 판정이 흔들림(s2·g). 방금 만든 PIPE의 mtime을 기준(NTFS 도메인)으로 쓴다.
+  T0=$(stat -c %Y "$PIPE")
+  echo "T0=$T0 (stat $PIPE)"
+  bash "$PIPE" all 2>&1 | tr -d '\r'
+  RC_BUILD=${PIPESTATUS[0]}
+  echo "== pipeline rc=$RC_BUILD"
+  [ "$RC_BUILD" = "0" ] || fail "파이프라인 rc=$RC_BUILD" 1
+  T1=$(stat -c %Y "$B" 2>/dev/null || date +%s)
+  echo "T1=$T1 S4_SECS=$((T1-T0))"
+  [ -s "$LIB" ] || fail "libmain 없음 $LIB" 1
+  [ -s "$APK" ] || fail "APK 없음 $APK" 1
+
+  echo "-- ⑤ 새 컴파일 확인 (MISS면 .o mtime ≥ T0·SKIP 0, HIT면 키 적중+libcore 0)"
+  ONEW=$(find "$B/obj" -name '*.o' -newermt "@$T0" | wc -l)
+  OALL=$(ls "$B/obj/"*.o 2>/dev/null | wc -l)
+  echo "obj new=$ONEW all=$OALL"
+  [ "$OALL" -gt 0 ] || fail ".o 없음" 1
+  # WSL 시계가 NTFS보다 수십 초 앞서(touch 복원본이 T0보다 늙어 보임, s2 기지) HIT 때는 mtime 비교를 쓰지 않는다
+  NSKIP=$(grep -h '^SKIP' "$B"/res_*.txt 2>/dev/null | wc -l)
+  echo "SKIP=$NSKIP"
+  if [ -f "$B/.libcore_hit" ]; then
+    echo "-- K015s3 cache-HIT 경로: libcore는 SKIP(재사용), APP/MIDI는 새 컴파일"
+    [ "$OALL" = "327" ] || fail "캐시 적중인데 .o $OALL개 (기대 327)" 1
+    [ "$ONEW" = "10" ] || echo "주의: 새 .o $ONEW개 (기대 APP/MIDI 10, mtime 판정은 참고만)"
+    NCORE0=$(grep -h '^0 ' "$B"/res_coreA.txt "$B"/res_coreB.txt "$B"/res_extra.txt "$B"/res_pz.txt "$B"/res_t10.txt 2>/dev/null | wc -l)
+    echo "libcore compiled=$NCORE0 (기대 0)"
+    [ "$NCORE0" = "0" ] || fail "캐시 적중인데 libcore 컴파일 $NCORE0건" 1
+    NREUSE=$(cat "$B/k015s3_reuse.log" 2>/dev/null | wc -l)
+    echo "reuse log lines=$NREUSE (기대 1)"
+    [ "$NREUSE" = "1" ] || fail "재사용 로그 1줄 아님 ($NREUSE)" 1
+  else
+    [ "$ONEW" = "$OALL" ] || fail "옛 .o 재사용 의심 new=$ONEW all=$OALL" 1
+    [ "$NSKIP" = "0" ] || fail "SKIP 재사용 $NSKIP건" 1
+  fi
+  [ "$LIB" -nt "$PIPE" ] || fail "libmain이 빌드 시작보다 오래됨" 1
+  echo "fresh compile ok"
+  echo "-- K015s4 증분 단위 집계 (libcore res + 직접5 + kh 9)"
+  S4CACHE=$(grep -h '^CACHE' "$B/k015s4_reuse.log" 2>/dev/null | wc -l)
+  S4MISS=$(grep -h '^MISS' "$B/k015s4_reuse.log" 2>/dev/null | wc -l)
+  S4LIBCORE=$(grep -h '^0 ' "$B"/res_coreA.txt "$B"/res_coreB.txt "$B"/res_extra.txt "$B"/res_pz.txt "$B"/res_t10.txt 2>/dev/null | wc -l)
+  S4DIRECT=$(grep -E '^(vga_draw|vga_pc98_cg|bios_B|mixer_P|vga_pc98_state) rc=0' "$RUNLOG" | wc -l)
+  S4KH9=$(grep -E '^(gensei_host|pc98_savestate|pc98_fm_state|kh_midi_fluid|kh_mpu401_hook|kh_flock|and_main|kh_seek64|and_wraps) rc=0' "$RUNLOG" | wc -l)
+  echo "s4 units libcore_res=$S4LIBCORE libcore_direct=$S4DIRECT kh9=$S4KH9 reuse_cache=$S4CACHE reuse_miss=$S4MISS"
+  [ "$((S4CACHE + S4MISS))" = "9" ] || fail "s4 재사용 로그 9줄 아님 (cache=$S4CACHE miss=$S4MISS)" 1
+  {
+    echo "s4_secs=$((T1-T0))"
+    echo "s4_libcore_res=$S4LIBCORE s4_libcore_direct=$S4DIRECT s4_kh9=$S4KH9 s4_cache=$S4CACHE s4_miss=$S4MISS"
+  } > "$B/k015s4_units.txt"
+  cat "$B/k015s4_units.txt"
+fi
+
+echo "-- versionCode 128 확인 (설치 금지)"
+AAPT=$(ls /home/gfcraig/android-sdk/build-tools/*/aapt2 2>/dev/null | tail -1)
+[ -n "$AAPT" ] || fail "aapt2 없음" 2
+VCODE=$("$AAPT" dump badging "$APK" 2>/dev/null | grep -a -o "versionCode='[0-9]*'" | head -1)
+echo "apk $VCODE"
+[ "$VCODE" = "versionCode='128'" ] || fail "versionCode 128 아님 ($VCODE)" 1
+
+echo "-- ④ 표식 검사 (libmain + APK 내장 lib)"
+C_GAIN=$(LC_ALL=C grep -a -o 'kh_gain' "$LIB" | wc -l)
+C_FLUID=$(LC_ALL=C grep -a -o 'fluid_synth' "$LIB" | wc -l)
+C_MIDI=$(LC_ALL=C grep -a -o 'kh_midi_count' "$LIB" | wc -l)
+C_KR=$(LC_ALL=C grep -a -o '_krpatch' "$LIB" | wc -l)
+C_INTEL=$(LC_ALL=C grep -a -o "$M_INTELLIGENT" "$LIB" | wc -l)
+echo "lib marks kh_gain=$C_GAIN fluid_synth=$C_FLUID kh_midi_count=$C_MIDI _krpatch=$C_KR intelligent[$M_INTELLIGENT]=$C_INTEL"
+TMPD=$(mktemp -d /tmp/k015a_apk.XXXXXX)
+trap 'rm -rf "$TMPD"' EXIT
+unzip -o -q "$APK" 'lib/arm64-v8a/libmain.so' -d "$TMPD" 2>/dev/null
+APKLIB="$TMPD/lib/arm64-v8a/libmain.so"
+[ -s "$APKLIB" ] || fail "APK 내 libmain 없음" 1
+A_INTEL=$(LC_ALL=C grep -a -o "$M_INTELLIGENT" "$APKLIB" | wc -l)
+A_GAIN=$(LC_ALL=C grep -a -o 'kh_gain' "$APKLIB" | wc -l)
+echo "apk-lib marks kh_gain=$A_GAIN intelligent=$A_INTEL"
+[ "$C_GAIN" -ge 1 ] || fail "표식 kh_gain 0건" 1
+[ "$C_FLUID" -ge 1 ] || fail "표식 fluid_synth 0건" 1
+[ "$C_MIDI" -ge 1 ] || fail "표식 kh_midi_count 0건" 1
+[ "$C_KR" -ge 1 ] || fail "표식 _krpatch 0건" 1
+[ "$C_INTEL" -ge 1 ] || fail "표식 intelligent($M_INTELLIGENT) 0건" 1
+[ "$A_INTEL" -ge 1 ] || fail "APK 내 intelligent 0건" 1
+
+if [ "$BOGUS" = "1" ]; then
+  echo "-- bogus 모드: compare 생략"
+else
+  echo "-- K-038f 안드 가드 밖 stderr/stdout 직접 호출 검사"
+[ -f "$W/tools/check_android_stderr.py" ] || fail "stderr 검사 스크립트 없음 $W/tools/check_android_stderr.py" 2
+python3 "$W/tools/check_android_stderr.py" "$W/src" 2>&1 | tr -d '\r'
+RC_STDERR=${PIPESTATUS[0]}
+echo "== stderr-guard rc=$RC_STDERR"
+[ "$RC_STDERR" = "0" ] || fail "가드 밖 stderr/stdout 직접 호출 있음" 1
+
+echo "-- ⑤ compare_zz19"
+  bash "$R34/compare_K034b.sh" "$APK" 2>&1 | tr -d '\r'
+  RC_CMP=${PIPESTATUS[0]}
+  echo "== compare rc=$RC_CMP"
+  [ "$RC_CMP" = "0" ] || fail "compare rc=$RC_CMP" 1
+fi
+
+echo "-- ⑥ 요약"
+{
+  echo "tag=$TAG vb=$VB versionCode=128 date=$(date -Is)"
+  echo "apk_size=$(stat -c %s "$APK") apk_sha16=$(sha256sum "$APK" | cut -c1-16)"
+  echo "lib_size=$(stat -c %s "$LIB") lib_sha16=$(sha256sum "$LIB" | cut -c1-16)"
+  if [ "$BOGUS" = "1" ]; then echo "obj=BOGUS-skip"; else echo "obj_new=$ONEW obj_all=$OALL skip=$NSKIP"; fi
+  echo "lib_marks kh_gain=$C_GAIN fluid_synth=$C_FLUID kh_midi_count=$C_MIDI _krpatch=$C_KR intelligent=$C_INTEL"
+  echo "apk_lib_marks kh_gain=$A_GAIN intelligent=$A_INTEL"
+  echo "rc=0"
+} > "$SUM"
+cat "$SUM"
+echo "== build_and $TAG done rc=0"

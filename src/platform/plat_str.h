@@ -4,6 +4,9 @@
 #include <vector>
 #include <stdint.h>
 #include <stdio.h>
+#if defined(__ANDROID__)
+#include <android/log.h>  /* K-034: 안드 stderr null FILE*라 로그로 */
+#endif
 #if !defined(_WIN32)
 #include <iconv.h>
 #endif
@@ -94,6 +97,12 @@ inline int wchar_to_cp(unsigned codepage, wchar_t wc, char * mb, int cap, bool *
     size_t r = iconv(ic, &ip, &il, &op, &ol); iconv_close(ic); if (r == (size_t)-1 || il) return 0;
     if (bad) *bad = false; return cap - (int)ol;
 }
-inline void msgbox_utf8(const char * text, int icon, int) { fprintf(stderr, "[%s] %s\n", icon ? "error" : "info", text); }
+inline void msgbox_utf8(const char * text, int icon, int) {
+#if defined(__ANDROID__)
+    __android_log_print(ANDROID_LOG_INFO, "kh", "[%s] %s", icon ? "error" : "info", text);  /* K-034 */
+#else
+    fprintf(stderr, "[%s] %s\n", icon ? "error" : "info", text);
+#endif
+}
 #endif
 }

@@ -1,4 +1,5 @@
 /* app/res_prof.h -- S9b: shared state, resources, fonts, key names, hdd scan, profile load. Moved unchanged from gensei_host.cpp lines 362-633 (as of t54t). Included in place; single translation unit. */
+#include "settings/kh_mimpi.h"   /* K-049: tools\ kind=tool (gh_profile registry) */
 /* r011: 믹서 계수(mixer.cpp 사본 패치에서 정의) */
 extern unsigned gensei_mix_cb, gensei_mix_under, gensei_mix_drop;
 extern int gensei_audio_obt_freq, gensei_audio_obt_samples;
@@ -92,10 +93,10 @@ static std::string gh_default_font_path(void) {    /* t855 (#1732): 게임 기�
 static bool gh_font_guard(void) { if (gh_any_font_bmp(NULL)) return true; gh_log("WARN: 글꼴 BMP 없음 -> 막지 않고 빈 글꼴로 시작 (%s\\res\\fonts) [#500]", gApp.exedir.c_str()); gApp.note = phr_("res/fonts 에 anex86 형식 글꼴 BMP 를 넣어 주세요"); gApp.note_until = SDL_GetTicks() + 8000u; return true; }   /* #500: 막는 건 디스크 이미지가 없을 때뿐 */
 static std::string gh_sha1_buf(const std::vector<uint8_t> & b) { prof::Sha1 s; if (!b.empty()) s.add(&b[0], b.size()); return s.hex(); }
 static bool gh_read_all(const std::string & p, std::vector<uint8_t> & out) {
-    FILE * f = fopen(p.c_str(), "rb"); if (!f) return false; fseek(f, 0, SEEK_END); long n = ftell(f); fseek(f, 0, SEEK_SET); if (n < 0) { fclose(f); return false; }
+    FILE * f = plat::fopen_any_rb(p); if (!f) return false; fseek(f, 0, SEEK_END); long n = ftell(f); fseek(f, 0, SEEK_SET); if (n < 0) { fclose(f); return false; }
     out.resize((size_t)n); size_t r = n ? fread(&out[0], 1, (size_t)n, f) : 0; fclose(f); return r == (size_t)n;
 }
-static bool gh_write_all(const std::string & p, const std::vector<uint8_t> & b) { FILE * f = fopen(p.c_str(), "wb"); if (!f) return false; if (!b.empty()) fwrite(&b[0], 1, b.size(), f); fclose(f); return true; }
+static bool gh_write_all(const std::string & p, const std::vector<uint8_t> & b) { FILE * f = plat::fopen_any_wb(p); if (!f) return false; if (!b.empty()) fwrite(&b[0], 1, b.size(), f); fclose(f); return true; }
 /* res\fonts\fonts.ini: 이름=sha1 (한 줄에 하나, ; 주석) — 가져올 때 해시가 맞으면 그 이름으로 등록 */
 static std::string gh_font_name_for(const std::string & sha) {
     std::vector<uint8_t> b; if (!gh_read_all(gApp.exedir + "\\res\\fonts\\fonts.ini", b)) return std::string();
@@ -297,7 +298,7 @@ static bool gh_profile(const std::string & id, GProfile & p, bool quick = false)
     p = GProfile();
     gh_db_load_once();
     bool path = id.find('\\') != std::string::npos || id.find('/') != std::string::npos || id.find(':') != std::string::npos;
-    std::string dir = path ? id : gApp.exedir + "\\games\\" + id;
+    std::string dir = path ? id : (mim::is_tool_id(id) ? gApp.exedir + "\\tools\\" + id : gApp.exedir + "\\games\\" + id);   /* K-049: tools\ kind=tool */
     std::vector<std::string> files, subs; gh_list_dir(dir, files, &subs);
     prof::Ini gi; bool have_ini = prof::ini_load(dir + "\\game.ini", gi) && gi.count("game");
     std::string imgdir = dir;
@@ -326,7 +327,7 @@ static bool gh_profile(const std::string & id, GProfile & p, bool quick = false)
     for (int i = 0; i < 4; i++) { if (q.disk[i].empty()) { p.disk[i] = NULL; } else { gApp.pst_pool.push_back(q.disk[i]); p.disk[i] = gApp.pst_pool.back().c_str(); } }
     p.bootletter = q.bootletter; p.swap = q.swap; p.install_required = q.install_required; p.imgdir = imgdir;
     p.ov = q.ov; p.pad = q.pad; p.kv = q.kv;
-    if (q.kv.count("cycles")) p.cycles = q.kv["cycles"]; if (q.kv.count("font")) p.font = q.kv["font"]; if (q.kv.count("extra")) p.extra = q.kv["extra"];
+    if (q.kv.count("cycles")) p.cycles = q.kv["cycles"]; if (q.kv.count("font")) p.font = aw::sys_from_ini(q.kv["font"]); if (q.kv.count("extra")) p.extra = q.kv["extra"];   /* K-018j2: disk/swap/srcdir/cd와 같이 UTF-8→시스템 문자열 (kv font= 한글 절대경로가 변환 없이 fopen에 못 읽히던 것을 고침. K-029c 코드 확정) */
     if (q.kv.count("never_map")) p.never_map = q.kv["never_map"];
     if (q.kv.count("keys")) gh_parse_keys(q.kv["keys"], p.keys);
     if (q.kv.count("bootkeys")) gh_parse_bootkeys(q.kv["bootkeys"], p.bootkeys);

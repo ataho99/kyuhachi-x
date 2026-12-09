@@ -24,6 +24,8 @@ set(SRC "${CMAKE_SOURCE_DIR}/src")
 set(ANA "Y:/dbx_ws/ana/src/vs")
 set(R4  "Y:/dbx_ws/r004b/src/src")
 
+# K-004: Android versionCode 단일 원천 (gradle이 읽음)
+set(KH_VERSION_CODE 128)
 # ---- 빌드 이름에서 만드는 헤더 (옛 빌드: kh_version.h · gensei_build_id.h)
 math(EXPR KH_VER_BUILD_N "${KH_VER_BUILD}")
 file(WRITE ${GEN}/kh_version.h.tmp "/* kh_version.h -- single source of the version (ASCII only: also read by rc.exe).
@@ -33,11 +35,11 @@ file(WRITE ${GEN}/kh_version.h.tmp "/* kh_version.h -- single source of the vers
 #define KH_VERSION_H
 #define KH_VER_MAJOR 0
 #define KH_VER_MINOR 7
-#define KH_VER_PATCH 7
+#define KH_VER_PATCH 8
 #define KH_VER_BUILD ${KH_VER_BUILD_N}
 #define KH_BUILD \"${KH_BUILD}\"
-#define KH_VER_BASE \"0.7.7\"   /* E1R: display base, no tag */
-#define KH_VERSION \"0.7.7-${KH_BUILD}\"   /* E1R: internal, tag kept */
+#define KH_VER_BASE \"0.7.8\"   /* E1R: display base, no tag */
+#define KH_VERSION \"0.7.8-${KH_BUILD}\"   /* E1R: internal, tag kept */
 #endif
 ")
 file(WRITE ${GEN}/gensei_build_id.h.tmp "#define GENSEI_BUILD_ID \"r024${KH_BUILD}\"\n")
@@ -81,11 +83,21 @@ kh_obj(kh_bios      ${KH_BIOS_SRC})
 kh_obj(kh_savestate ${SRC}/pc98_savestate.cpp  ${KH_FI})
 kh_obj(kh_fmstate   ${SRC}/pc98_fm_state.cpp)
 kh_obj(kh_mixer     ${KH_MIXER_SRC})
+kh_obj(kh_dlocal    ${KH_CORE_GEN}/drive_local_K062d.cpp)   # K-062d: 0020 host-dir bypass (prebuilt drive_local.obj replaces)
 foreach(t kh_host)
   target_include_directories(${t} PRIVATE ${KH_INC_BASE})
 endforeach()
-foreach(t kh_bios kh_savestate kh_fmstate kh_mixer)
+foreach(t kh_bios kh_savestate kh_fmstate kh_mixer kh_dlocal)
   target_include_directories(${t} PRIVATE ${KH_INC_BASE} ${KH_INC_CORE})
+endforeach()
+# K-062d: keep link order, swap only the drive_local entry.
+set(KH_PRE_D_K062D "")
+foreach(o ${KH_PRE_D})
+  if(o MATCHES "drive_local\\.obj$")
+    list(APPEND KH_PRE_D_K062D "$<TARGET_OBJECTS:kh_dlocal>")
+  else()
+    list(APPEND KH_PRE_D_K062D "${o}")
+  endif()
 endforeach()
 add_library(kh_stubnames OBJECT ${SRC}/stubs_1_names.cpp)
 target_compile_options(kh_stubnames PRIVATE /nologo /MT /EHsc)
@@ -114,7 +126,7 @@ foreach(o ${KH_PRE_PAGING})
   string(APPEND KH_RSP "\"${o}\"\n")
 endforeach()
 string(APPEND KH_RSP "\"$<TARGET_OBJECTS:kh_mixer>\"\n")
-foreach(o ${KH_PRE_D})
+foreach(o ${KH_PRE_D_K062D})
   string(APPEND KH_RSP "\"${o}\"\n")
 endforeach()
 string(APPEND KH_RSP "\"${CMAKE_BINARY_DIR}/stubs_1.obj\"\n\"$<TARGET_OBJECTS:kh_stubnames>\"\n")
@@ -126,10 +138,157 @@ foreach(o ${KH_LIBS_SYS})
   string(APPEND KH_RSP "${o}\n")
 endforeach()
 string(APPEND KH_RSP "\"${CMAKE_BINARY_DIR}/kyuhachi.res\"\n")
+# K-008b: FluidSynth hookup, static, Windows MSVC + Android NDK. Default OFF.
+# ON: builds third_party/fluidsynth as a static lib (read only, never copied),
+# compiles src/midi/kh_midi_fluid.cpp with KH_USE_FLUIDSYNTH, and links both
+# into KyuhachiX.exe. OFF (default): zero change to the existing build.
+# Android NDK: the same block applies under android.toolchain.cmake
+# (static archive + PIC below); OpenSLES/Oboe stay OFF, synth only, PCM flows
+# through the app mixer in a later step.
+option(KH_USE_FLUIDSYNTH "Wire MPU-401 MIDI bytes into FluidSynth (S4 soundfont)" OFF)
+if(KH_USE_FLUIDSYNTH)
+  set(KH_FLUID_DIR "${CMAKE_SOURCE_DIR}/../third_party/fluidsynth" CACHE PATH "FluidSynth checkout (read only)")
+  if(NOT EXISTS "${KH_FLUID_DIR}/CMakeLists.txt")
+    message(FATAL_ERROR "KH_USE_FLUIDSYNTH=ON but FluidSynth checkout is missing: ${KH_FLUID_DIR}")
+  endif()
+  # Static direction, synth core only: every optional driver that would pull
+  # an external library stays OFF, so no extra download is ever required.
+  # SF3 (ogg) needs libsndfile, so it stays unloadable until that dep exists.
+  set(BUILD_SHARED_LIBS OFF CACHE BOOL "" FORCE)
+  set(enable-alsa OFF CACHE BOOL "" FORCE)
+  set(enable-aufile OFF CACHE BOOL "" FORCE)
+  set(enable-coreaudio OFF CACHE BOOL "" FORCE)
+  set(enable-coremidi OFF CACHE BOOL "" FORCE)
+  set(enable-dart OFF CACHE BOOL "" FORCE)
+  set(enable-dbus OFF CACHE BOOL "" FORCE)
+  set(enable-dsound OFF CACHE BOOL "" FORCE)
+  set(enable-framework OFF CACHE BOOL "" FORCE)
+  set(enable-ipv6 OFF CACHE BOOL "" FORCE)
+  set(enable-jack OFF CACHE BOOL "" FORCE)
+  set(enable-kai OFF CACHE BOOL "" FORCE)
+  set(enable-ladspa OFF CACHE BOOL "" FORCE)
+  set(enable-libsndfile OFF CACHE BOOL "" FORCE)
+  set(enable-midishare OFF CACHE BOOL "" FORCE)
+  set(enable-native-dls OFF CACHE BOOL "" FORCE)
+  set(enable-network OFF CACHE BOOL "" FORCE)
+  set(enable-oboe OFF CACHE BOOL "" FORCE)
+  set(enable-opensles OFF CACHE BOOL "" FORCE)
+  set(enable-oss OFF CACHE BOOL "" FORCE)
+  set(enable-pipewire OFF CACHE BOOL "" FORCE)
+  set(enable-portaudio OFF CACHE BOOL "" FORCE)
+  set(enable-pulseaudio OFF CACHE BOOL "" FORCE)
+  set(enable-readline OFF CACHE BOOL "" FORCE)
+  set(enable-sdl3 OFF CACHE BOOL "" FORCE)
+  set(enable-signalsmith OFF CACHE BOOL "" FORCE)
+  set(enable-systemd OFF CACHE BOOL "" FORCE)
+  set(enable-wasapi OFF CACHE BOOL "" FORCE)
+  set(enable-waveout OFF CACHE BOOL "" FORCE)
+  set(enable-winmidi OFF CACHE BOOL "" FORCE)
+  if(ANDROID)
+    # A static archive linked into a shared object needs PIC.
+    set(CMAKE_POSITION_INDEPENDENT_CODE ON CACHE BOOL "" FORCE)
+  endif()
+  add_subdirectory("${KH_FLUID_DIR}" "${CMAKE_BINARY_DIR}/fluidsynth" EXCLUDE_FROM_ALL)
+  kh_obj(kh_fluid ${SRC}/midi/kh_midi_fluid.cpp)
+  target_compile_definitions(kh_fluid PRIVATE KH_USE_FLUIDSYNTH)
+  target_compile_definitions(kh_host PRIVATE KH_USE_FLUIDSYNTH)  # K-011: devinit MPU401_Init() 가드용 (OFF 영향 0)
+  kh_obj(kh_mpuhook ${SRC}/kh_mpu401_hook.cpp)  # K-011: MPU-401 포트 → kh_midi_fluid
+  target_compile_definitions(kh_mpuhook PRIVATE KH_USE_FLUIDSYNTH)
+  target_compile_definitions(kh_mixer PRIVATE KH_USE_FLUIDSYNTH)  # K-011c: core mixer output fluid add (OFF 영향 0)
+  target_include_directories(kh_mpuhook PRIVATE "${KH_FLUID_DIR}/include" "${CMAKE_BINARY_DIR}/fluidsynth/include" ${KH_INC_BASE})  # K-011: K-012 교훈, fluid 먼저
+  # Umbrella fluidsynth.h + version.h are
+  # generated into the binary include dir by its own CMake step (K-011c).
+  target_include_directories(kh_fluid PRIVATE "${KH_FLUID_DIR}/include" "${CMAKE_BINARY_DIR}/fluidsynth/include" ${KH_INC_BASE})  # K-011: K-012 원인 수정 — Y: 낡은 헤더보다 작업본 third_party가 먼저
+  string(APPEND KH_RSP "\"$<TARGET_OBJECTS:kh_fluid>\"\n")
+  string(APPEND KH_RSP "\"$<TARGET_OBJECTS:kh_mpuhook>\"\n")  # K-011
+  # K-066: libfluidsynth + kh_midi dispatcher appended in the blocks below.
+else()
+  set(KH_FLUID_DEPS "")
+endif()
+# K-066: MT-32 backend (munt libmt32emu, static, internal resampler only).
+# Read-only checkout at ../third_party/munt, never copied into the repo.
+# Needs KH_USE_FLUIDSYNTH (the dispatcher rides the existing MIDI gate).
+# OFF (default): zero change to the existing build.
+option(KH_USE_MT32 "Add MT-32/CM-32L backend via munt (test ROMs stay outside the repo)" OFF)
+set(KH_MT32_DEPS "")
+if(KH_USE_MT32 AND NOT KH_USE_FLUIDSYNTH)
+  message(WARNING "KH_USE_MT32 needs KH_USE_FLUIDSYNTH; MT-32 switched off")
+  set(KH_USE_MT32 OFF)
+endif()
+if(KH_USE_MT32)
+  set(KH_MUNT_DIR "${CMAKE_SOURCE_DIR}/../third_party/munt" CACHE PATH "munt checkout (read only)")
+  if(NOT EXISTS "${KH_MUNT_DIR}/mt32emu/src/c_interface/c_interface.cpp")
+    message(FATAL_ERROR "KH_USE_MT32=ON but munt checkout is missing: ${KH_MUNT_DIR}")
+  endif()
+  # libmt32emu static config (mirrors upstream defaults: C+C++ API, internal
+  # resampler, no version tagging). Version numbers must match
+  # ../third_party/munt/mt32emu/cmake/project_data.cmake (2.8.6 verified).
+  file(WRITE "${CMAKE_BINARY_DIR}/mt32emu_gen/config.h"
+    "#ifndef MT32EMU_CONFIG_H\n"
+    "#define MT32EMU_CONFIG_H\n"
+    "#define MT32EMU_VERSION \"2.8.6\"\n"
+    "#define MT32EMU_VERSION_MAJOR 2\n"
+    "#define MT32EMU_VERSION_MINOR 8\n"
+    "#define MT32EMU_VERSION_PATCH 6\n"
+    "#define MT32EMU_EXPORTS_TYPE 3\n"
+    "/* static build: MT32EMU_SHARED undefined */\n"
+    "#define MT32EMU_WITH_VERSION_TAGGING 0\n"
+    "#if MT32EMU_WITH_VERSION_TAGGING\n"
+    "#  ifndef MT32EMU_RUNTIME_VERSION_CHECK\n"
+    "#    define MT32EMU_RUNTIME_VERSION_CHECK 0\n"
+    "#  endif\n"
+    "#else\n"
+    "#  undef MT32EMU_RUNTIME_VERSION_CHECK\n"
+    "#endif\n"
+    "#endif\n")
+  set(KH_MUNT_SRC "${KH_MUNT_DIR}/mt32emu/src")
+  set(KH_MT32_SRCS
+    ${SRC}/midi/kh_midi_mt32.cpp
+    ${KH_MUNT_SRC}/Analog.cpp ${KH_MUNT_SRC}/BReverbModel.cpp ${KH_MUNT_SRC}/Display.cpp
+    ${KH_MUNT_SRC}/File.cpp ${KH_MUNT_SRC}/FileStream.cpp ${KH_MUNT_SRC}/LA32FloatWaveGenerator.cpp
+    ${KH_MUNT_SRC}/LA32Ramp.cpp ${KH_MUNT_SRC}/LA32WaveGenerator.cpp ${KH_MUNT_SRC}/MidiStreamParser.cpp
+    ${KH_MUNT_SRC}/Part.cpp ${KH_MUNT_SRC}/Partial.cpp ${KH_MUNT_SRC}/PartialManager.cpp
+    ${KH_MUNT_SRC}/Poly.cpp ${KH_MUNT_SRC}/ROMInfo.cpp ${KH_MUNT_SRC}/SampleRateConverter.cpp
+    ${KH_MUNT_SRC}/Synth.cpp ${KH_MUNT_SRC}/Tables.cpp ${KH_MUNT_SRC}/TVA.cpp
+    ${KH_MUNT_SRC}/TVF.cpp ${KH_MUNT_SRC}/TVP.cpp ${KH_MUNT_SRC}/sha1/sha1.cpp
+    ${KH_MUNT_SRC}/srchelper/srctools/src/FIRResampler.cpp ${KH_MUNT_SRC}/srchelper/srctools/src/SincResampler.cpp
+    ${KH_MUNT_SRC}/srchelper/srctools/src/IIR2xResampler.cpp ${KH_MUNT_SRC}/srchelper/srctools/src/LinearResampler.cpp
+    ${KH_MUNT_SRC}/srchelper/srctools/src/ResamplerModel.cpp ${KH_MUNT_SRC}/srchelper/InternalResampler.cpp
+    ${KH_MUNT_SRC}/c_interface/c_interface.cpp)
+  # K-066: OBJECT 리스트를 통째로 인용하면 link가 깨지므로 STATIC 1개로 (libfluidsynth와 같은 패턴)
+  add_library(kh_mt32 STATIC ${KH_MT32_SRCS})
+  target_compile_options(kh_mt32 PRIVATE ${KH_CL})
+  target_compile_definitions(kh_mt32 PRIVATE KH_USE_MT32)
+  if(ANDROID)
+    target_compile_options(kh_mt32 PRIVATE -fPIC)
+  endif()
+  # munt headers first (K-011 lesson: Y:/ana bundled libs/mt32 headers are older shape),
+  # then this repo, then the generated config.h dir.
+  target_include_directories(kh_mt32 PRIVATE "${CMAKE_BINARY_DIR}/mt32emu_gen" "${KH_MUNT_SRC}" ${KH_INC_BASE})
+  target_compile_definitions(kh_host PRIVATE KH_USE_MT32)  # K-066: uitest MT-32 tokens
+  target_compile_definitions(kh_mixer PRIVATE KH_USE_MT32)  # K-066: mixer_P.cpp dispatcher decls
+  target_compile_definitions(kh_mpuhook PRIVATE KH_USE_MT32)  # K-066: hook routes via dispatcher
+  string(APPEND KH_RSP "\"$<TARGET_FILE:kh_mt32>\"\n")
+  set(KH_MT32_DEPS kh_mt32)
+endif()
+# K-066: dispatcher (MPU hook output -> one backend). Compiled with the fluid
+# gate; without KH_USE_MT32 it is GM-only and adds one branch around the
+# unchanged fluid calls.
+if(KH_USE_FLUIDSYNTH)
+  kh_obj(kh_midi ${SRC}/midi/kh_midi.cpp)
+  target_compile_definitions(kh_midi PRIVATE KH_USE_FLUIDSYNTH)
+  if(KH_USE_MT32)
+    target_compile_definitions(kh_midi PRIVATE KH_USE_MT32)
+  endif()
+  target_include_directories(kh_midi PRIVATE "${KH_FLUID_DIR}/include" "${CMAKE_BINARY_DIR}/fluidsynth/include" ${KH_INC_BASE})
+  string(APPEND KH_RSP "\"$<TARGET_OBJECTS:kh_midi>\"\n")
+  string(APPEND KH_RSP "\"$<TARGET_FILE:libfluidsynth>\"\n")
+  set(KH_FLUID_DEPS kh_fluid kh_mpuhook kh_midi libfluidsynth)
+endif()
 file(GENERATE OUTPUT ${CMAKE_BINARY_DIR}/link.rsp CONTENT "${KH_RSP}")
 
 add_custom_command(OUTPUT ${CMAKE_BINARY_DIR}/KyuhachiX.exe
   COMMAND "${KH_LINK}" @${CMAKE_BINARY_DIR}/link.rsp
-  DEPENDS kh_host kh_bios kh_savestate kh_fmstate kh_mixer kh_stubnames ${CMAKE_BINARY_DIR}/stubs_1.obj ${CMAKE_BINARY_DIR}/kyuhachi.res ${CMAKE_BINARY_DIR}/link.rsp
+  DEPENDS kh_host kh_bios kh_savestate kh_fmstate kh_mixer kh_stubnames ${KH_FLUID_DEPS} ${KH_MT32_DEPS} ${CMAKE_BINARY_DIR}/stubs_1.obj ${CMAKE_BINARY_DIR}/kyuhachi.res ${CMAKE_BINARY_DIR}/link.rsp
   VERBATIM)
 add_custom_target(kyuhachi ALL DEPENDS ${CMAKE_BINARY_DIR}/KyuhachiX.exe)

@@ -23,7 +23,7 @@ struct FontX {
     struct Blk { unsigned s, e; int idx; };
     std::vector<Blk> blk;
     bool load(const std::string & path) {
-        ok = false; FILE * f = fopen(path.c_str(), "rb"); if (!f) return false;
+        ok = false; FILE * f = plat::fopen_any_rb(path); if (!f) return false;   /* K-018j2: 한글 경로 와이드 재시도 */
         d.clear(); uint8_t b[4096]; size_t n; while ((n = fread(b, 1, sizeof(b), f)) > 0) d.insert(d.end(), b, b + n);
         fclose(f);
         return parse();
@@ -275,11 +275,11 @@ struct BmpFont {
         if (b[0] != 'B' || b[1] != 'M') return bad(phr_("BMP \xEA\xB0\x80 \xEC\x95\x84\xEB\x8B\x98"));
         if (r32(14) != 40 || r32(18) != 2048 || (int32_t)r32(22) != 2048 || (b[28] | (b[29] << 8)) != 1 || r32(30) != 0 || r32(10) != 62) return bad(phr_("\xED\x98\x95\xEC\x8B\x9D \xEB\xB6\x88\xEC\x9D\xBC\xEC\xB9\x98(2048x2048 1bpp)"));   /* 형식 불일치 */
         int ink = 0; for (int y = 0; y < 2048; y += 3) for (int x = 0; x < 2048; x += 3) { int ry = 2047 - y; if (!((b[62 + (size_t)ry * 256 + (x >> 3)] >> (7 - (x & 7))) & 1)) ink++; }
-        if (ink < 2000) return bad(phr_("\xEA\xB1\xB0\xEC\x9D\x98 \xEB\xB9\x84\xEC\x96\xB4 \xEC\x9E\x88\xEC\x9D\x8C"));   /* 거의 비어 있음 */
+        if (ink < 2000) return bad(phr_("Almost empty"));   /* K-005 표 이전: 원문 '거의 비어 있음'은 strings_ko/en/ja.txt의 'Almost empty' 키로 등록, 코드는 표 키로만 참조(검사2 신규 해소·폴백은 영어 원문) */
         return true;
     }
     bool load(const std::string & path, std::string * why = NULL) {
-        ok = false; FILE * f = fopen(path.c_str(), "rb"); if (!f) { if (why) *why = phr_("\xEC\x97\xB4 \xEC\x88\x98 \xEC\x97\x86\xEC\x9D\x8C"); return false; }
+        ok = false; FILE * f = plat::fopen_any_rb(path); if (!f) { if (why) *why = phr_("\xEC\x97\xB4 \xEC\x88\x98 \xEC\x97\x86\xEC\x9D\x8C"); return false; }   /* K-018j2: 한글 경로 와이드 재시도 */
         d.clear(); uint8_t b[8192]; size_t n; while ((n = fread(b, 1, sizeof b, f)) > 0 && d.size() <= SIZE + 8192) d.insert(d.end(), b, b + n); fclose(f);
         ok = check_mem(d, why); return ok;
     }

@@ -1,0 +1,44 @@
+--- a/hardware/mixer.cpp
++++ b/hardware/mixer.cpp
+@@ -810,6 +810,9 @@
+ unsigned gensei_mix_cb=0, gensei_mix_under=0, gensei_mix_drop=0; int gensei_audio_obt_freq=0, gensei_audio_obt_samples=0; const char * gensei_audio_dev=NULL; static bool gensei_mix_played=false;
+ int gensei_ba_mode=0, gensei_ba_xq=100, gensei_ba_gain=256; unsigned gensei_ba_calls=0, gensei_ba_under=0, gensei_ba_drops=0; double gensei_ba_rho=0, gensei_ba_sumsq=0; unsigned long long gensei_ba_n=0; double gensei_out_sumsq=0; unsigned long long gensei_out_n=0;
++#ifdef KH_USE_FLUIDSYNTH
++#include "midi/kh_midi.h" /* K-011c: synth PCM adder decl (game core mixer output) · K-066: dispatcher */
++#endif
+ static void SDLCALL MIXER_CallBack(void * userdata, Uint8 *stream, int len) {
+     gensei_mix_cb++;
+     (void)userdata;//UNUSED
+     int32_t volscale1 = (int32_t)(mixer.mastervol[0] * (1 << MIXER_VOLSHIFT));
+@@ -915,7 +915,31 @@
+         while (drop > 0) {
+             mixer.work_out++;
+             if (mixer.work_out >= mixer.work_wrap) mixer.work_out = 0;
+             drop--;
+         }
+     }
++    /* K-011c: synth PCM onto the game core mixer output (stereo). Moved from gau cb. */
++#ifdef KH_USE_FLUIDSYNTH
++    if (!mixer.mute) {
++        Bitu fframes = (Bitu)len / MIXER_SSIZE;
++        if (fframes > 0) {
++            static int16_t finter[8192 * 2]; /* interleaved stereo temp */
++            int16_t *fdst = (int16_t *)stream;
++            Bitu fdone = 0;
++            while (fdone < fframes) {
++                Bitu fm = fframes - fdone;
++                if (fm > 8192) fm = 8192;
++                for (Bitu fi = 0; fi < fm * 2; fi++) finter[fi] = 0;
++                if (kh_midi_render_add_stereo(finter, (int)fm) != 0) break; /* 0 = backend OK (K-066: GM이면 fluid와 동일) */
++                for (Bitu fi = 0; fi < fm; fi++) {
++                    int32_t li = (int32_t)fdst[(fdone + fi) * 2] + (int32_t)finter[fi * 2];
++                    int32_t ri = (int32_t)fdst[(fdone + fi) * 2 + 1] + (int32_t)finter[fi * 2 + 1];
++                    fdst[(fdone + fi) * 2] = (int16_t)(li > 32767 ? 32767 : li < -32768 ? -32768 : li);
++                    fdst[(fdone + fi) * 2 + 1] = (int16_t)(ri > 32767 ? 32767 : ri < -32768 ? -32768 : ri);
++                }
++                fdone += fm;
++            }
++        }
++    }
++#endif
+ }

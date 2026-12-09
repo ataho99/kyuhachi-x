@@ -23,6 +23,12 @@ inline void Ui::d_extra(Canvas & c) {
     std::vector<bool> dm(a.size(), false); dm[4] = !ex_rule_cmd; items(c, 40, 44, 256, a, sel, 24, &dm);
     rbox(c, 320, 24, 304, 244, WH, phr_("인포메이션"));
     if (gm) { std::string bn = gm->boot_note; if (bn.size() == 2 && bn[0] == '\x01') { bn = phr_("boot_fmt"); const size_t q = bn.find("{L}"); if (q != std::string::npos) bn.replace(q, 3, std::string(1, gm->boot_note[1])); } else if (!bn.empty()) bn = phr_(bn.c_str()); std::string l[4] = { gm->disk[0], gm->disk[1], "", bn }; for (int i = 0; i < 4; i++) if (!l[i].empty()) text(c, 344, 44 + i * 22, l[i], i == 3 ? CY : WH, K); }
+    {   /* K-068: 지금 적용되는 글꼴 출처 한 줄 (부팅과 같은 실제 프로필 판정). 조용함이면 빈 문자열이라 표시하지 않는다 */
+        std::string fl_;
+        if (gm && cur >= 0 && cur < (int)games.size())
+            fl_ = ::khf_work_line(gm->id, gm->dir, gm->fds);
+        if (!fl_.empty()) text(c, 344, 132, fit(fl_, 270), WH, K);
+    }
     if (!save_note.empty() && ts_ms < save_note_until) { c.rect(336, 244, 280, 18, K); text(c, 344, 246, fit(save_note, 270), YL, K); }   /* t825: 저장함 한 줄 */
     static const char * dsc[] = { T("디스크·CD·자동 입력·글꼴 등 이 작품이 실행되는 방법을 보고 고칩니다."), T("화면·소리·조작·시스템을 이 작품만 따로 정합니다. (바꾼 줄은 노랑 ●)"), T("이 작품의 언어(글꼴 자동 선택)를 정합니다."), T("작품 목록에서 먼저 보이게 합니다."), T(".cmd 파일이 있을 때 디스크 배치를 .cmd 로 할지 game.ini 로 할지 고릅니다."), T("게임 안 세이브가 지워지고 디스크가 원본 상태로 돌아갑니다.") };
     desc(c, 276, 56, { phr_(dsc[sel >= 0 && sel < 6 ? sel : 0]) });
@@ -32,7 +38,7 @@ inline void Ui::k_extra(UKey k, Act & a) {
     const std::vector<int> ids = extra_ids(); const int id = (sel >= 0 && sel < (int)ids.size()) ? ids[sel] : -1;
     if (k == UK_OK) {
         if (id == 10) { const int gi = base_of(cur); if (gi >= 0 && gi < (int)games.size()) { entg = gi; msg.clear(); std::vector<int> v = vents(gi); int ei = row_ent(gi), idx = 0; for (size_t q = 0; q < v.size(); q++) if (v[q] == ei) idx = (int)q; ent_from_extra = true; scr = S_ENT; sel = idx; } }   /* 실행 방법 = 작품 선택 □ 와 같은 목록 (× = 이 작품으로 돌아옴) */
-        else if (id == 11) { scope = 1; scope_lock = 1; conf_grp = 0; enter_conf_cfg(); go(S_SET, 0); }   /* 이 작품 설정 = 설정 허브, 범위 「이 작품」 고정 */
+        else if (id == 11) { scope = 1; scope_lock = in_game ? 0 : 1; conf_grp = 0; enter_conf_cfg(); go(S_SET, 0); }   /* K-060b #9: 이 작품 설정 = 들어온 길과 무관하게 게임 중이면 6줄·아니면 4줄 */
         else if (id == 8) { int b = base_of(cur); if (b >= 0 && b < (int)games.size()) open_lang(std::vector<std::string>(1, games[b].id), std::vector<std::string>(), S_EXTRA); }   /* build 3: language per work */
         else if (id == 5) { int keep = cur, b = base_of(cur); if (b >= 0 && b < (int)games.size()) { games[b].fav = !games[b].fav; dirty = true; rebuild_vis(keep); } }
         else if (id == 12) {   /* 슬롯 규칙: "" → cmd → ini 순환, 작품 단위 (user.ini [game] slot_rule) */

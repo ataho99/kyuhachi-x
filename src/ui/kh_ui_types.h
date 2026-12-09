@@ -30,7 +30,7 @@ inline void apply_ov(Settings & s, const std::map<std::string, std::string> & m)
         if (k == "ratio") s.ratio = cl(v, 0, 2); else if (k == "shader") { /* t48c: 위의 앞부분에서 처리 */ } else if (k == "curve") s.curve = cl(v, 0, 10); else if (k == "bleed") { s.bleed = cl(v, 0, 10); if (!fxm) s.glow = s.bleed; } else if (k == "glow") s.glow = cl(v, 0, 10);
         else if (k == "scan") s.scan = fxm ? cl(v, 0, 10) : cl(v, 1, 10); else if (k == "mask") s.mask = fxm ? cl(v, 0, 10) : fx_mask_leg(cl(v, 0, 3)); else if (k == "bgm") s.bgm = cl(v, 0, 8);
         else if (k == "se") { s.se = cl(v, 0, 8); s.vo = s.se; } else if (k == "vo") s.vo = cl(v, 0, 8); else if (k == "pad") s.pad = cl(v, 0, 3); else if (k == "boost") { static const int x[5] = { 2, 3, 4, 6, 8 }; int b = 1; for (int i = 0; i < 5; i++) if (x[i] == v) b = i; s.bmult = b; }
-        else if (k == "boostmode") s.bmode = cl(v, 0, 2); else if (k == "bosd") s.bosd = cl(v, 0, 1); else if (k == "bsound") s.bsound = cl(v, 0, 2); else if (k == "dsnd") s.dsnd = cl(v, 0, 2); else if (k == "dvol") s.dvol = cl(v, 0, 8); else if (k == "pwrseq") s.pwrseq = cl(v, 0, 2); else if (k == "hddhum") s.hddhum = cl(v, 0, 2); else if (k == "hvol") s.hvol = cl(v, 0, 8); else if (k == "kbbtn") s.kbbtn = cl(v, 0, 1); else if (k == "ovbtn") s.ovbtn = cl(v, 0, 1); else if (k == "padbtn") s.padbtn = cl(v, 0, 2); else if (k == "kbshader") s.kbshader = cl(v, 0, 1); else if (k == "fpsdisp") s.fpsd = cl(v, 0, 1); else if (k == "phos") s.phos = Settings::phos_norm(v);   /* #S1 */
+        else if (k == "boostmode") s.bmode = cl(v, 0, 2); else if (k == "bosd") s.bosd = cl(v, 0, 1); else if (k == "bsound") s.bsound = cl(v, 0, 2); else if (k == "dsnd") s.dsnd = cl(v, 0, 2); else if (k == "dvol") s.dvol = cl(v, 0, 8); else if (k == "pwrseq") s.pwrseq = cl(v, 0, 2); else if (k == "hddhum") s.hddhum = cl(v, 0, 2); else if (k == "hvol") s.hvol = cl(v, 0, 8); else if (k == "kbbtn") s.kbbtn = cl(v, 0, 1); else if (k == "ovbtn") s.ovbtn = cl(v, 0, 1); else if (k == "padbtn") s.padbtn = cl(v, 0, 2); else if (k == "kbshader") s.kbshader = cl(v, 0, 1); else if (k == "fpsdisp") s.fpsd = cl(v, 0, 1); else if (k == "midi_synth") s.midi_synth = midi_synth_parse(kv.second); else if (k == "phos") s.phos = Settings::phos_norm(v);   /* #S1 · K-066 · K-066b: gamedb [override] midi_synth=mt32|gm 문자열 */
     }
 }
 struct SlotInfo { bool used = false; std::string stamp, play; int bytes = 0; std::vector<uint32_t> th; int tw_ = 0, th_ = 0; std::string da, db; /* t799: 저장 당시 A·B 디스크(화면 표시 문자열) */ };
@@ -94,19 +94,21 @@ struct UiGame {
     /* r017: 판정·출처·실행 불가 */
     char grade = '-'; std::string judge, metasrc, block, jshort, dosnote; bool autoreg = false; bool nosrc = false; bool gone_hide = false;   /* nosrc: 원본이 없어 실행 대신 목록 정리로 보낸다 (#144-2) */
     std::string title_db, title_user;   /* t49a (#809): DB·game.ini 제목 / 사용자 지정 표시 제목(user.ini [game] title_user=, 비면 없음) */
-    std::string lang_exp;   /* t44a (#494): 사용자 지정 언어(user.ini [game] lang=) - ko/jp, 비면 자동 */
+    std::string lang_exp;   /* t44a (#494): 사용자 지정 언어(user.ini [game] game_lang=) - ko/jp, 비면 자동 (K-001) */
     std::string more;   /* r019: 함께 있는 이미지(같은 작품의 다른 이미지) 목록 */
     std::string orig, dbhit;   /* r018: 원판 제목(변형 판정) · DB 일치한 작품 이름 */
     std::string stemc;   /* #L6: 이름 줄기 점수 후보(game.ini stem_cand= 그대로: 「gid~이름~일치수 | …」, 비면 없음) - 자동으로 못 정한 작품에서 사람이 고른다 */
     std::string nkgid, bootst, bootconf;   /* #L5: gamedb_nk G id(제목 키+디스크 수가 하나로 정해질 때만) · 기동 상태(OK/SYS/HDI/NOSYS/FAIL/UNK/NA) · 신뢰(자동/눈). 비면 미확인 */
+    std::string nk_ko_title, nk_ko_desc;   /* K-023: gamedb_nk G행 한글 제목·소개(앱 언어 한국어일 때만 표시, 없으면 기존대로) */
     /* t39 */
     std::string lang, short_t, dir, imgdir, variant_of, fgroup, gfont, defent;   /* lang ko|jp|빈값(미분류) · short= · 폴더 · 이미지 폴더 · 변형이면 기반 id · 글꼴 묶음(전용=custom) · 전용 글꼴 이름 · 기본 항목 */
     int base = -1; bool fav = false, need_install = false; long long last_run = 0; int order_n = 0;   /* base = 변형이면 기반 작품 index */
+    bool istool = false;   /* K-049: tools\ 도구 (게임 목록과 별도 탭) */
     std::string title_ko, title_en, title_fb, short_ko, plang;   /* v076zu 4102-47: 앱 언어별 제목 · 한글 줄임말 원본 · 패치 언어(빈칸=원판) */
     std::vector<UiEnt> ents;
 };
 
-enum Scr { S_MAIN, S_PICK, S_SCREEN, S_CONF, S_SAVE, S_EXTRA, S_QUIT, S_GAME, S_KEYS, S_HELP, S_START, S_SWAP, S_SWAPI, S_ABOUT, S_ADD, S_SORT, S_ENT, S_ENTMENU, S_TPL, S_EDIT, S_FILE, S_KEYSEQ, S_STEP, S_SWAPED, S_FONT, S_OSK, S_NAME, S_YN, S_HDDASK, S_LANG, S_VALS, S_PAD, S_PADKEY, S_EXEPICK, S_HOT, S_EXT, S_KBPICK, S_SET, S_GKB, S_SHARE, S_SHIMP, S_SHPREV, S_SHIM, S_STEM, S_TIDY, S_CHEAT, S_DIAG, S_LINES, S_TOUCH };   /* t859-K: S_TOUCH 맨 끝 추가(기존 값 재배치 없음) */
+enum Scr { S_MAIN, S_PICK, S_SCREEN, S_CONF, S_SAVE, S_EXTRA, S_QUIT, S_GAME, S_KEYS, S_HELP, S_START, S_SWAP, S_SWAPI, S_ABOUT, S_ADD, S_SORT, S_ENT, S_ENTMENU, S_TPL, S_EDIT, S_FILE, S_KEYSEQ, S_STEP, S_SWAPED, S_FONT, S_OSK, S_NAME, S_YN, S_HDDASK, S_LANG, S_PAD, S_PADKEY, S_EXEPICK, S_HOT, S_EXT, S_KBPICK, S_SET, S_GKB, S_SHARE, S_SHIMP, S_SHPREV, S_SHIM, S_STEM, S_TIDY, S_CHEAT, S_DIAG, S_LINES, S_TOUCH };   /* t859-K: S_TOUCH 맨 끝 추가(기존 값 재배치 없음) */
 /* kx-clean: 「목록 정리」 한 줄 (host 가 games\<id> 를 훑어 채운다). st: 0 정상 · 1 원본 없음 · 2 중복 의심 */
 struct TidyRow { std::string id, title, src; int st = 0; bool hidden = false, saves = false; };
 

@@ -125,7 +125,7 @@ static void gh_crt_run(bool on, const uint32_t * src) {   /* 막아서 돌리는
         gh_crt_frame(ob, on, (float)t / (float)dur, src); gh_publish(ob, 640, 400); SDL_Delay(16); }
     if (!on) { for (int i = 0; i < 640 * 400; i++) ob[i] = 0xFF000000u; gh_publish(ob, 640, 400); while (g_crt_id && gau::playing(g_crt_id) && SDL_GetTicks() < g_crt_end && SDL_GetTicks() - t0 < 1400u) SDL_Delay(10); }
 }
-/* t789: 진동(안드로이드 전용) — android.ini 의 vibe=0 이면 끔(기본 켬). KhActivity.khVibrate(ms, amp) 호출 */
+/* t789: 진동(안드로이드 전용) — android.ini 의 vibe_android=0 이면 끔(기본 켬, 옛 vibe= 호환). KhActivity.khVibrate(ms, amp) 호출 (K-001: settings vibe_menu 와 구분) */
 #ifdef __ANDROID__
 #include <jni.h>
 #endif
@@ -134,7 +134,7 @@ static void gh_vibe(int ms, int amp) {
 #ifdef __ANDROID__
     if (gApp.headless) return;
     if (!gApp.ui_.g.vibe) return;   /* t794: 메뉴 설정 */
-    if (g_vibe_on < 0) { g_vibe_on = 1; FILE * f = fopen((gApp.exedir + "\\android.ini").c_str(), "r"); if (f) { char ln[300]; while (fgets(ln, sizeof ln, f)) if (!strncmp(ln, "vibe=", 5)) g_vibe_on = atoi(ln + 5) ? 1 : 0; fclose(f); } gh_log("vibe: %s", g_vibe_on ? "on" : "off"); }
+    if (g_vibe_on < 0) { g_vibe_on = 1; int bv = -1, ov = -1; FILE * f = fopen((gApp.exedir + "\\android.ini").c_str(), "r"); if (f) { char ln[300]; while (fgets(ln, sizeof ln, f)) { if (!strncmp(ln, "vibe_android=", 13)) bv = atoi(ln + 13) ? 1 : 0; else if (!strncmp(ln, "vibe=", 5)) ov = atoi(ln + 5) ? 1 : 0; } fclose(f); } g_vibe_on = bv >= 0 ? bv : (ov >= 0 ? ov : 1); gh_log("vibe_android: %s", g_vibe_on ? "on" : "off"); }   /* K-001: vibe= 옛 이름 호환(vibe_android= 우선) */
     if (!g_vibe_on) return;
     { const int pc = gApp.ui_.g.vibe_pct; if (pc != 100) { ms = ms * pc / 100; if (ms < 1) ms = 1; amp = amp * pc / 100; if (amp < 1) amp = 1; if (amp > 255) amp = 255; } }   /* t798: 진동 세기(settings.ini vibe_pct) */
     JNIEnv * env = (JNIEnv *)SDL_AndroidGetJNIEnv(); jobject act = (jobject)SDL_AndroidGetActivity(); if (!env || !act) return;

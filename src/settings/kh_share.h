@@ -20,7 +20,7 @@ static const char B32[] = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";   /* no 0 O 1 I */
 inline bool is_disk_key(const std::string & k) {
     return k == "disk_a" || k == "disk_b" || k == "disk_c" || k == "disk_d" || k == "cd" || k == "demo"; }
 inline const std::vector<std::string> & keys() {   /* only these travel: no screen/sound/pad settings, no host paths */
-    static const std::vector<std::string> k = { "label", "tpl", "boot", "disk_a", "disk_b", "disk_c", "disk_d", "cd", "demo", "swap",
+    static const std::vector<std::string> k = { "label", "tpl", "boot_drive", "disk_a", "disk_b", "disk_c", "disk_d", "cd", "demo", "swap",   /* K-001: 옛 boot 코드는 decode 에서 boot_drive 로 받는다 */
         "autoexec", "bootkeys", "font_kind", "font", "font_layout", "mouse", "install", "hdd_mb", "next", "dosexe", "dosargs", "pointer" };
     return k; }
 inline bool known_key(const std::string & k) { for (auto & x : keys()) if (x == k) return true; return false; }
@@ -79,7 +79,7 @@ inline Decoded decode(const std::string & code) {
     while (pos < t.size()) {
         size_t e = t.find('\n', pos); if (e == std::string::npos) e = t.size(); const std::string ln = t.substr(pos, e - pos); pos = e + 1;
         const size_t eq = ln.find('='); if (eq == std::string::npos) continue;
-        const std::string k = ln.substr(0, eq), v = ln.substr(eq + 1);
+        const std::string k = ln.substr(0, eq) == "boot" ? "boot_drive" : ln.substr(0, eq), v = ln.substr(eq + 1);   /* K-001: 옛 공유 코드의 boot= 는 boot_drive 로 */
         if (k == "title") { d.title = v; continue; }
         auto ref = [&](const std::string & key, const std::string & x) { const size_t bar = x.find('|');
             Ref r; r.key = key; const bool nb = bar == std::string::npos;

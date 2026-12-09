@@ -67,3 +67,15 @@ tests/golden/
 # editor/fs leftovers
 .fuse_hidden*
 *.orig_v068
+
+# K-003-S1 MIDI 배포 분리 (가안 폴더명 — 슨상 결정 전)
+midi_roms/
+soundfonts/
+
+# 빌드 산출·임시 (K-0xx 작업 찌꺼기)
+/a.txt
+/b.txt
+/_tmp/
+/cache/
+/prebuilt/
+DOSBOX_X.lock.bak_*

@@ -35,8 +35,8 @@ inline void Ui::k_set(UKey k, Act & a) {
         else { conf_grp = sel; enter_conf_cfg(); go(S_CONF, 0); }
     } else if (k == UK_CANCEL) {
         conf_grp = 0;
-        if (wk) { scope_lock = 0; if (in_game) { scope = 0; go(S_GAME, 5); } else go(S_EXTRA, 1); }   /* 이 작품 설정에서 나오면 「이 작품」으로 */
-        else { scope_lock = 0; if (in_game) go(S_GAME, 4); else go(S_MAIN, 0); }
+        if (wk) { scope_lock = 0; if (in_game) { scope = 0; go(S_GAME, 6); } else go(S_EXTRA, 1); }   /* 이 작품 설정에서 나오면 「이 작품」으로 */   /* K-060b #15: GAME 행 +1 */
+        else { scope_lock = 0; if (in_game) go(S_GAME, 5); else go(S_MAIN, 0); }   /* K-060b #15: GAME 행 +1 */
     }
 }
 inline void Ui::d_gkb(Canvas & c) {
@@ -66,5 +66,5 @@ inline void Ui::k_gkb(UKey k, Act & a) {
         else if (sel == 2) a.t = A_KBBTN;
         else if (sel == 3) a.t = A_KBSH;
         else a.t = A_SHOT;
-    } else if (k == UK_CANCEL) go(S_GAME, 6);
+    } else if (k == UK_CANCEL) go(S_GAME, 7);   /* K-060b #15: GAME 행 +1 */
 }

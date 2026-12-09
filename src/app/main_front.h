@@ -133,7 +133,11 @@ static void gh_main_logsdl(const std::string & exedir, const bool & ui_mode, std
     if (!gApp.inject_file.empty()) SDL_SetHint(SDL_HINT_JOYSTICK_ALLOW_BACKGROUND_EVENTS, "1");   /* t48e2: --inject 시험 전용(숨김 창에서도 가상 패드 이벤트 수신). 평소 동작 불변 */
     SDL_SetHint(SDL_HINT_ACCELEROMETER_AS_JOYSTICK, "0");   /* v0.6.8: SDL 초기화 전에 - 가속도계를 조이스틱으로 열지 않는다 */
     if (SDL_Init(SDL_INIT_TIMER | SDL_INIT_EVENTS | SDL_INIT_AUDIO | SDL_INIT_GAMECONTROLLER | (gApp.headless ? 0 : SDL_INIT_VIDEO)) < 0)
+#ifdef __ANDROID__
+        gh_log("SDL_Init: %s", SDL_GetError());  /* K-034: 안드 stderr null FILE*라 파일 로그로 */
+#else
         fprintf(stderr, "SDL_Init: %s\n", SDL_GetError());
+#endif
     gApp.log_t0 = SDL_GetTicks();
     gh_log("gensei_host " GENSEI_BUILD_ID " start, profile='%s' headless=%d ui=%d stubs=%d autokeys=%d", id.c_str(), (int)gApp.headless, (int)ui_mode, gensei_stub_n, (int)gApp.autokeys);
     if (gApp.batest) { gh_batest(); gh_finish(0); }
@@ -142,15 +146,33 @@ static void gh_main_logsdl(const std::string & exedir, const bool & ui_mode, std
 static int gh_main_audio_prof(std::string & id, const bool & ui_mode) {
     {   /* r011: 오디오 출력 장치 목록·선택 (믹서가 열리기 전에 gensei_audio_dev 를 정한다) */
         int nd = SDL_GetNumAudioDevices(0);
-        for (int i = 0; i < nd; i++) { const char * n = SDL_GetAudioDeviceName(i, 0); gh_log("audio device #%d: %s", i, n ? n : "?"); if (gApp.listaudio) printf("audio device #%d: %s\n", i, n ? n : "?"); }
+        for (int i = 0; i < nd; i++) { const char * n = SDL_GetAudioDeviceName(i, 0); gh_log("audio device #%d: %s", i, n ? n : "?");
+#ifdef __ANDROID__
+            if (gApp.listaudio) gh_log("audio device #%d: %s", i, n ? n : "?");  /* K-034: 안드 stdout도 null 가능 */
+#else
+            if (gApp.listaudio) printf("audio device #%d: %s\n", i, n ? n : "?");
+#endif
+        }
         if (!gApp.audiodev.empty()) {
             static std::string chosen;
             for (int i = 0; i < nd; i++) { const char * n = SDL_GetAudioDeviceName(i, 0); if (n && strstr(n, gApp.audiodev.c_str())) { chosen = n; break; } }
             if (!chosen.empty()) { gensei_audio_dev = chosen.c_str(); gh_log("audio device chosen: %s", chosen.c_str()); }
             else gh_log("audio device '%s' not found -> default", gApp.audiodev.c_str());
         }
-        if (gApp.listaudio) { fflush(stdout); gh_finish(0); }
+        if (gApp.listaudio) {
+#ifdef __ANDROID__
+            gh_finish(0);  /* K-034: 안드 stdout fflush 금지(null) */
+#else
+            fflush(stdout); gh_finish(0);
+#endif
+        }
     }
-    if (!ui_mode && gApp.uitest_dir.empty() && !(id.empty() && (gApp.scanonly || !gApp.addwork_cli.empty())) && !gh_profile(id, gApp.prof_)) { fprintf(stderr, "usage: gensei_host <hukyou|kaitou|kitan|torimono> [--imgdir D] [--out D] [--headless] [--sec N] [--shot a,b]\n"); gh_log("ERROR: unknown profile '%s'", id.c_str()); gh_msgbox(phr_("알 수 없는 작품 이름입니다.\nPC-98_PLAYER.exe 를 직접 열어 작품을 고르세요.")); return 1; }
+    if (!ui_mode && gApp.uitest_dir.empty() && !(id.empty() && (gApp.scanonly || !gApp.addwork_cli.empty())) && !gh_profile(id, gApp.prof_)) {
+#ifdef __ANDROID__
+        gh_log("usage: gensei_host <hukyou|kaitou|kitan|torimono> [--imgdir D] [--out D] [--headless] [--sec N] [--shot a,b]");  /* K-034 */
+#else
+        fprintf(stderr, "usage: gensei_host <hukyou|kaitou|kitan|torimono> [--imgdir D] [--out D] [--headless] [--sec N] [--shot a,b]\n");
+#endif
+        gh_log("ERROR: unknown profile '%s'", id.c_str()); gh_msgbox(phr_("알 수 없는 작품 이름입니다.\nPC-98_PLAYER.exe 를 직접 열어 작품을 고르세요.")); return 1; }
     return -1;   /* S9c */
 }

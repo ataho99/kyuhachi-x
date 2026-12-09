@@ -5,11 +5,15 @@
 #include "kh_chmix.h"   /* M15c */
 extern "C" void kh_probe_set(int); /* zz6: probe2 (iohandler.cpp) */
 #include <time.h>   /* v076zz #4878 clock_gettime */
+#include <atomic>   /* K-011: kh_mpu401_seen */
 static void gh_finish(int rc);   /* t139: 전방 선언 */
 /* app/gfx_events.h -- S9b: GFX_Events. Moved unchanged from gensei_host.cpp lines 1795-1992 (as of t54t). Included in place; single translation unit. */
 /* t789: 효과음 감지 진동(안드로이드) — 믹서 출력 에너지(gensei_out_sumsq/n 누적값)의 짧은 구간 RMS 가 느린 평균보다 갑자기 크면 짧게 울린다.
    android.ini: vibe_snd=0 off (default on) - vibe_sens=20..500 sensitivity (default 100, higher = stronger response). No vibration in menus or while paused. */
 extern double gensei_out_sumsq; extern unsigned long long gensei_out_n;
+#ifdef KH_USE_FLUIDSYNTH   /* K-011 */
+extern std::atomic<unsigned> kh_mpu401_seen;
+#endif
 #ifdef KH_ZZDIAG   /* M7 CHRMS: 코어 pc98_mix_CallBack이 누적(오디오 경로) — 읽기만 */
 extern double kh_chrms_sq[]; extern unsigned long long kh_chrms_n[];
 extern double kh_chrms_ssgv_sq; extern unsigned long long kh_chrms_ssgv_n;   /* M20 */
@@ -280,6 +284,9 @@ void GFX_Events(void) {
               if (gApp.cur_game >= 0 && gApp.cur_game < (int)gApp.ui_.games.size() && gApp.cur_game < ui::Ui::MAXG && since - ch_last_ >= 1000) {
                 ch_last_ = since; unsigned nb_ = 0;
                 for (int cc_ = 0; cc_ < KH_CHN; cc_++) if (kh_ch_hit(cc_)) nb_ |= (1u << cc_);
+#ifdef KH_USE_FLUIDSYNTH   /* K-011: MPU-401 통로 열림 → ch_seen bit7 (K-009 자리, 저장은 아래 기존 흐름) */
+                if (kh_mpu401_seen.exchange(0)) nb_ |= (1u << 7);
+#endif
                 if (nb_) { ui::Ui &U_ = gApp.ui_; const int gi_ = gApp.cur_game;
                   const unsigned cur_ = U_.t[gi_].ch_seen, add_ = nb_ & ~cur_;
                   if (add_) { U_.t[gi_].ch_seen = cur_ | nb_; U_.ov_set(gi_, U_.ovm[gi_] | (1ull << KH_CHSEEN_BIT)); U_.sync_t(gi_);

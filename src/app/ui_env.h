@@ -1,4 +1,5 @@
 /* app/ui_env.h -- S9b: UI environment, game list, titlebar, add-works, help, key map. Moved unchanged from gensei_host.cpp lines 841-1313 (as of t54t). Included in place; single translation unit. */
+#include "settings/kh_mimpi.h"   /* K-049: tools\ ensure + scan */
 /* ---- 슬롯 정보·THMB */
 static bool gh_png_decode(const std::vector<uint8_t> & png, std::vector<uint32_t> & out, int & w, int & h) {
     png_image im; memset(&im, 0, sizeof im); im.version = PNG_IMAGE_VERSION;
@@ -247,7 +248,7 @@ static void gh_ui_env_setup(void) {
         std::string keep = prof::g_entry_req; prof::g_entry_req.clear(); GProfile p; bool ok = gh_profile(gApp.ui_.games[g].id, p); prof::g_entry_req = keep; if (!ok) return false;
         static const char * K[4] = { "disk_a", "disk_b", "disk_c", "disk_d" };
         for (int i = 0; i < 4; i++) if (p.disk[i]) out[K[i]] = aw::acp_to_u8(p.disk[i]);
-        out["boot"] = std::string(1, p.bootletter); { auto it = p.kv.find("cd"); if (it != p.kv.end() && !it->second.empty()) out["cd"] = it->second; }
+        out["boot_drive"] = std::string(1, p.bootletter); { auto it = p.kv.find("cd"); if (it != p.kv.end() && !it->second.empty()) out["cd"] = it->second; }   /* K-001 */
         for (const char * k : { "mouse", "font", "font_kind", "font_layout", "bootkeys", "autoexec", "dosexe", "dosargs", "slot_rule", "cmdfile", "srcdir" }) { auto it = p.kv.find(k); if (it != p.kv.end() && !it->second.empty()) out[k] = it->second; }
         return true; };
     E.exelist = [](int g, const std::string & dk, const std::string & dir, std::vector<ui::FileItem> & out) {   /* 2b: 이미지 안 파일 목록 */
@@ -260,7 +261,7 @@ static void gh_ui_env_setup(void) {
     E.values = [](int g, std::vector<ui::ValRow> & out) {   /* t48a (#614 ③): 키별 최종값·출처·덮인 값(기본 항목 기준) */
         out.clear(); if (g < 0 || g >= (int)gApp.ui_.games.size()) return false;
         std::string keep = prof::g_entry_req; prof::g_entry_req.clear(); GProfile p; bool ok = gh_profile(gApp.ui_.games[g].id, p); prof::g_entry_req = keep; if (!ok) return false;
-        static const char * const PRI[] = { "title", "disk_a", "disk_b", "disk_c", "disk_d", "boot", "swap", "cd", "keys", "bootkeys", "autoexec", "cycles", "font", "font_kind", "lang_eff", "lang", "mouse", "sound", "joystick", "entry_name" };
+        static const char * const PRI[] = { "title", "disk_a", "disk_b", "disk_c", "disk_d", "boot_drive", "swap", "cd", "keys", "bootkeys", "autoexec", "cycles", "font", "font_kind", "lang_eff", "game_lang", "mouse", "sound", "joystick", "entry_name" };   /* K-001 */
         std::vector<std::string> ks; for (auto & kv : p.kv) if (kv.first.compare(0, 6, "__val.") == 0) ks.push_back(kv.first.substr(6));
         auto pr = [&](const std::string & k) -> int { for (size_t i = 0; i < sizeof PRI / sizeof PRI[0]; i++) if (k == PRI[i]) return (int)i; return 1000; };
         std::stable_sort(ks.begin(), ks.end(), [&](const std::string & a, const std::string & b) { int x = pr(a), y = pr(b); return x != y ? x < y : a < b; });
@@ -420,6 +421,7 @@ static void gh_retitle_all(void) {
             if (lr) { if (g.title_ko.empty()) g.title_ko = lr->title_ko; if (g.title_en.empty()) g.title_en = lr->title_en; if (g.title_jp.empty()) g.title_jp = lr->title_jp; }
             if (g.title_en.empty() && !g.nkgid.empty()) { auto it = gix.find(g.nkgid); if (it != gix.end()) g.title_en = gApp.nk_.g[(size_t)it->second].title; }
             if (g.title_ko.empty() && gh_has_hangul(g.title_fb)) g.title_ko = g.title_fb;
+            if (g.title_ko.empty() && phr_lang_cur == 0 && !g.nk_ko_title.empty()) g.title_ko = g.nk_ko_title;   /* K-023: 한글 칸이 비어 있고 앱 언어 한국어일 때만 DB 한글 제목(없으면 기존대로) */
             if (g.title_en.empty() && g.title_fb != g.id && !g.title_fb.empty() && gh_all_ascii(g.title_fb)) g.title_en = g.title_fb;
             if (g.title_ko.empty() && g.title_en.empty() && g.title_jp.empty()) gh_title_miss.push_back(g.id);
         }
@@ -432,8 +434,43 @@ static void gh_retitle_all(void) {
     }
     gh_log("TITLES lang=%d miss=%d", phr_lang_cur, (int)gh_title_miss.size()); for (auto & m : gh_title_miss) gh_log("TITLE_MISS %s", m.c_str());
 }
+/* K-037: 언어 전환 적용 — 문구만 갈아끼움(DB·목록 재로딩 없음). 메뉴 루프와 uitest langkey 토큰이 같이 쓴다 */
+static void gh_lang_apply_now(ui::Ui & U) {
+    U.lang_chg = false; const unsigned lt0_ = SDL_GetTicks();
+    U.lang_lock_until = (int)lt0_ + 250;   /* 전환 중 입력 막기(한 번 눌러 한 칸과 같은 창) */
+    std::string keep_ = (gApp.cur_game >= 0 && gApp.cur_game < (int)U.games.size()) ? U.games[gApp.cur_game].id : std::string();
+    ui::settings_save(U, gApp.cfgpath); gh_retitle_all();
+    int keepi_ = -1; for (size_t qi_ = 0; qi_ < U.games.size(); qi_++) if (U.games[qi_].id == keep_) keepi_ = (int)qi_;
+    U.rebuild_vis(keepi_);
+    gh_log("T37 lang switch lang=%d %ums (text only, no list reload)", U.lang, SDL_GetTicks() - lt0_);
+}
+/* K-038a: game.ini·LISTBLK 행 캐시. 1회차에 계산+저장, 2회차부터 키가 맞으면 복원.
+ * 키 = game.ini·user.ini 크기·mtime + 게임폴더·imgdir·srcdir 목록 + 전역(DB·플래그·빌드·언어).
+ * 전역키·버전 불일치·손상 시 무시하고 전체 재계산. 로그 문자열은 영어만. */
+static aw::ListCache g_lc; static std::string g_lc_exe_;
+static void lc_globals_(std::map<std::string, std::string> & g) {
+    g["build"] = KH_VERSION;
+    { char b[16]; snprintf(b, sizeof b, "%d", phr_lang_cur); g["lang"] = b; }
+    g["gamedb.ini"] = aw::ListCache::fkey(gApp.exedir + "\\gamedb.ini");
+    g["gamedb_nk.tsv"] = aw::ListCache::fkey(gApp.nkdb_path.empty() ? gApp.exedir + "\\gamedb_nk.tsv" : gApp.nkdb_path);
+    g["gamedb_nk_boot.tsv"] = aw::ListCache::fkey_nomt(gApp.exedir + "\\gamedb_nk_boot.tsv");   /* K-038d2: 매 부팅 재기록 → mtime 제외 */
+    g["gamedb_nk_stem.tsv"] = aw::ListCache::fkey_nomt(gApp.exedir + "\\gamedb_nk_stem.tsv");   /* K-038d2: 매 부팅 재기록 → mtime 제외 */
+    g["gamedb_nk_sig.tsv"] = aw::ListCache::fkey(gApp.exedir + "\\gamedb_nk_sig.tsv");
+    g["library_meta.tsv"] = aw::ListCache::fkey_nomt(gApp.exedir + "/library_meta.tsv");   /* K-038d2: 매 부팅 재기록 → mtime 제외 */
+    g["res\\flags.ini"] = aw::ListCache::fkey(gApp.exedir + "\\res\\flags.ini");
+}
+/* K-038a: stem 대기열 중복 방지 집합(원래 루프 안 static tried 를 hit/miss 에서 공유) */
+static std::set<std::string> lc_stem_tried_;
+/* K-038a: 같은 폴더(game.ini 가 가리키는 같은 imgdir)를 매 작품마다 다시 목록·stat 하지 않게 호출 내 메모 */
+static std::map<std::string, std::string> lc_dirkey_memo_;
+static const std::string & lc_dirkey_m(const std::string & dir) {
+    auto it = lc_dirkey_memo_.find(dir);
+    if (it != lc_dirkey_memo_.end()) return it->second;
+    return lc_dirkey_memo_[dir] = aw::ListCache::dirkey(dir);
+}
 static void gh_ui_init_games(void) {
     struct ErGuard { std::string k; ErGuard() : k(prof::g_entry_req) { prof::g_entry_req.clear(); } ~ErGuard() { prof::g_entry_req = k; } } er_guard;   /* t48a (#615/#616): 직전 실행의 항목 이름(전역 한 칸)이 모든 작품의 목록 판정에 끼지 않게 한다 */
+    const unsigned li0_ = SDL_GetTicks();   /* K-037: game.ini·LISTBLK 단계 ms */
     gApp.ui_.games.clear(); gApp.vlabel.clear(); gh_ui_env_setup();
     gh_font_rebuild();   /* E3R: 합집합 ①fontdir ②내부 ③SD ④등록 ⑤앱 (t39 단일 폴더 대체) */
     struct E { int order; ui::UiGame g; };
@@ -453,10 +490,126 @@ static void gh_ui_init_games(void) {
         }
         return std::string(1, L[i]) + ": " + n;
     };
+    unsigned lc_tkey_ = 0, lc_tprof_ = 0, lc_ttail_ = 0, lc_tsave_ = 0, lc_hit_ = 0, lc_miss_ = 0;   /* K-038a: T38a */
+    lc_dirkey_memo_.clear();
+    std::set<std::string> lc_seen_, lc_missid_;
+    std::map<std::string, std::map<std::string, std::string> > lc_kv_;
+    std::map<std::string, std::vector<std::string> > lc_swap_, lc_disk_;
+    std::map<std::string, std::string> lc_keys_;
+    std::map<std::string, int> lc_ord_;
+    if (g_lc_exe_ != gApp.exedir) {   /* K-038a: 캐시 적재(프로세스당 exedir 1회) */
+        const unsigned l0_ = SDL_GetTicks();
+        std::map<std::string, std::string> wg; lc_globals_(wg);
+        g_lc.clear(); std::string lc_why; std::string lc_path = gApp.exedir + "\\list_cache.tsv";
+        g_lc.load(lc_path, wg, &lc_why);
+        if (g_lc.r.empty()) { uint64_t lsz = 0, lmt = 0; bool lex = aw::file_stat(lc_path, lsz, lmt); gh_log("T38a listcache reject exist=%d size=%llu why=%s", lex ? 1 : 0, (unsigned long long)lsz, lc_why.c_str()); }   /* K-038d: 1단계 거부 사유 (토르 실측용) */
+        if (g_lc.g.empty()) g_lc.g = wg;
+        g_lc_exe_ = gApp.exedir;
+        gh_log("T38a listcache init load=%ums rows=%d", SDL_GetTicks() - l0_, (int)g_lc.r.size());
+    }
     for (auto & d : subs) {
         if (gh_tidy_hidden(gApp.exedir + "\\games\\" + d)) continue;   /* kx-clean */
-        GProfile p; if (!gh_profile(d, p)) continue;
-        if (p.kv.count("dup_of")) continue;   /* 1b-3: 같은 이미지의 중복 작품은 목록에서만 숨긴다(폴더는 옮기지 않음) */
+        unsigned k0_ = SDL_GetTicks();   /* K-038a: 행 키 */
+        std::string lc_gi = gApp.exedir + "\\games\\" + d + "\\game.ini";
+        prof::Ini lc_gini; bool lc_hg = prof::ini_load(lc_gi, lc_gini);
+        std::string lc_dup; /* K-038b: dup_of 무시 — 읽어도 숨기지 않는다 */
+        if (!lc_dup.empty()) { if (g_lc.r.erase(d)) g_lc.dirty = true; continue; }   /* K-038b: 항상 거짓(위에서 읽지 않음) */
+        std::string gdir_s = gApp.exedir + "\\games\\" + d, idir_s = gdir_s, sdir_s;
+        if (lc_hg && lc_gini.count("game")) { auto & Gk = lc_gini["game"];
+            auto iti = Gk.find("imgdir"); if (iti != Gk.end() && !iti->second.empty()) { std::string r = aw::sys_from_ini(iti->second); idir_s = (r.size() > 1 && (r[1] == ':' || r[0] == '/')) ? r : gApp.exedir + "\\" + r; }
+            auto sti = Gk.find("srcdir"); if (sti != Gk.end() && !sti->second.empty()) sdir_s = aw::sys_from_ini(sti->second); }
+        if (aw::path_has_saves(idir_s) || (!sdir_s.empty() && aw::path_has_saves(sdir_s))) { if (g_lc.r.erase(d)) g_lc.dirty = true; gh_log("LIST skip saves entry %s", d.c_str()); continue; }   /* K-038f: saves 하위 세이브용 사본은 목록에 올리지 않는다(game.ini는 그대로, dup_of 재사용 안 함) */
+        std::string lc_key = aw::ListCache::fkey(lc_gi) + "\n" + aw::ListCache::fkey(gdir_s + "\\user.ini") + "\n" + lc_dirkey_m(gdir_s) + "\n" + lc_dirkey_m(idir_s) + "\n" + (sdir_s.empty() ? "missing:" : (sdir_s == idir_s || sdir_s == gdir_s ? "same:" : lc_dirkey_m(sdir_s)));
+        lc_tkey_ += SDL_GetTicks() - k0_;
+        lc_seen_.insert(d);
+        const aw::ListCache::Rec * lc_rec = NULL;
+        { auto rit = g_lc.r.find(d); if (rit != g_lc.r.end()) { auto kit = rit->second.s.find("key"); if (kit != rit->second.s.end() && kit->second == lc_key) lc_rec = &rit->second; } }
+        if (lc_rec != NULL) {   /* K-038a HIT */
+            const aw::ListCache::Rec & rc = *lc_rec;
+            auto rgs = [&](const char * k) -> std::string { auto it = rc.s.find(k); return it == rc.s.end() ? std::string() : it->second; };
+            auto rgv = [&](const char * k) -> std::vector<std::string> { auto it = rc.v.find(k); return it == rc.v.end() ? std::vector<std::string>() : it->second; };
+            auto rgm = [&](const char * k) -> std::map<std::string, std::string> { auto it = rc.m.find(k); return it == rc.m.end() ? std::map<std::string, std::string>() : it->second; };
+            E eh; eh.order = atoi(rgs("order").c_str());
+            eh.g.id = d; eh.g.title = rgs("title"); eh.g.src = rgs("src"); eh.g.ov = rgm("ov");
+            eh.g.title_db = rgs("title_db"); eh.g.title_user = rgs("title_user");
+            std::string title_s = rgs("title_db"), src_s = rgs("src");
+            eh.g.dir = gdir_s; eh.g.imgdir = rgs("imgdir"); std::string imgdir_s = eh.g.imgdir;
+            eh.g.lang = rgs("lang"); eh.g.short_t = rgs("short_t"); eh.g.short_ko = rgs("short_ko");
+            eh.g.plang = rgs("plang"); eh.g.lang_exp = rgs("lang_exp"); eh.g.order_n = atoi(rgs("order_n").c_str());
+            eh.g.fgroup = rgs("fgroup"); eh.g.gfont = rgs("gfont"); eh.g.variant_of = rgs("variant_of");
+            eh.g.need_install = rgs("need_install") == "1";
+            eh.g.dosnote = rgs("dosnote"); eh.g.block = rgs("block");
+            eh.g.nosrc = rgs("nosrc") == "1"; eh.g.gone_hide = rgs("gone_hide") == "1";
+            eh.g.disknote = rgs("disknote"); eh.g.more = rgs("more"); eh.g.boot_note = rgs("boot_note");
+            eh.g.disk[0] = rgs("disk0"); eh.g.disk[1] = rgs("disk1");
+            eh.g.cur_fd[0] = rgs("curfd0"); eh.g.cur_fd[1] = rgs("curfd1");
+            eh.g.fds = rgv("fds"); gApp.fdfiles[d] = rgv("fdfiles");
+            std::map<std::string, std::string> ckv = rgm("kv");
+            std::vector<std::string> cswap = rgv("swap"), cdisks = rgv("disks");
+            const char * cdr[4] = { NULL, NULL, NULL, NULL };
+            for (int qi = 0; qi < 4 && qi < (int)cdisks.size(); qi++) if (!cdisks[qi].empty()) cdr[qi] = cdisks[qi].c_str();
+            if (!eh.g.title_user.empty()) eh.g.short_t.clear();
+            { auto vl = ckv.find("variant_label"); if (vl != ckv.end() && !vl->second.empty()) gApp.vlabel[d] = vl->second; }
+            { auto ckvs = [&](const char * k) -> std::string { auto it = ckv.find(k); return it == ckv.end() ? std::string() : it->second; };
+              eh.g.company = ckvs("company"); eh.g.year = ckvs("year"); eh.g.genre = ckvs("genre"); eh.g.patch = ckvs("patch"); eh.g.devices = ckvs("devices");
+              { libmeta::load(gApp.exedir + "/library_meta.tsv"); const libmeta::Row * lr = libmeta::find(d);   /* v0.6.8: 라이브러리 메타(없으면 건너뜀) */
+                if (lr) { eh.g.title_jp = lr->title_jp; for (int q = 0; q < 3; q++) eh.g.intro[q] = lr->intro[q]; if (eh.g.company.empty()) eh.g.company = lr->publisher; if (eh.g.year.empty()) eh.g.year = lr->year; if (eh.g.genre.empty()) eh.g.genre = lr->genre; } }
+              if (eh.g.devices.empty()) { std::string dv; auto add = [&](const char * s) { if (!dv.empty()) dv += " · "; dv += s; }; std::string mo = ckvs("mouse"), so = ckvs("sound"), jo = ckvs("joystick");
+                  if (so.find("86") != std::string::npos) add(phr_("86 보드")); if (so.find("rhythm") != std::string::npos) add(phr_("리듬 WAV"));
+                  if (mo == "required" || mo == "pointer" || mo == "optional") add(phr_("마우스"));   /* t869 */
+                  if (jo.find("opn") != std::string::npos) add(phr_("OPN 조이스틱")); eh.g.devices = dv; }
+              std::string demo = ckvs("demo"); eh.g.has_demo = !demo.empty();
+              {   /* r017: 판정 등급 · 출처 · 실행 불가 사유(복원값과 동일해야 함) */
+                  bool autoreg = ckvs("auto") == "1", curated = src_s == "DB" || ckvs("curated") == "1"; eh.g.autoreg = autoreg;
+                  std::string gr = ckvs("grade"); eh.g.grade = gr.empty() ? '-' : gr[0]; eh.g.judge = ckvs("judge"); eh.g.jshort = ckvs("jshort"); eh.g.metasrc = ckvs("metasrc");
+                  eh.g.orig = ckvs("orig"); eh.g.dbhit = ckvs("dbhit"); eh.g.stemc = ckvs("stem_cand");   /* #L6 */
+                  {   /* r017 이전 문구(내부 용어)가 들어 있는 ini 는 쉬운 말로 바꿔 보여 준다 */
+                      auto rep = [](std::string & s, const char * a, const char * b) { size_t k; while ((k = s.find(a)) != std::string::npos) s.replace(k, strlen(a), b); };
+                      rep(eh.g.jshort, "A 큐레이션 DB 일치", "확인됨 (DB 일치)"); rep(eh.g.judge, "A 큐레이션 DB(해시 일치): ", "원판과 같은 파일 - "); rep(eh.g.judge, "큐레이션 DB", "DB");
+                      rep(eh.g.jshort, "B 변형 · ", "추정 · "); rep(eh.g.jshort, "C 후보 · ", "후보 · "); }
+                  if (gr.empty() && src_s == "DB") { eh.g.grade = 'A'; eh.g.dbhit = title_s; eh.g.judge = phr_("원판과 같은 파일 - ") + title_s + phr_(" (DB 일치)"); eh.g.jshort = "확인됨 (DB 일치)"; eh.g.metasrc = eh.g.metasrc.empty() ? std::string("DB") : eh.g.metasrc; }
+                  else if (gr.empty() && !autoreg) {   /* game.ini 로 직접 정한 작품: DB 일치 여부도 같이 보인다 */
+                      if (!eh.g.dbhit.empty()) { eh.g.grade = 'A'; eh.g.jshort = "직접 지정 · DB 일치"; eh.g.judge = phr_("game.ini 로 직접 지정 - 파일은 DB의 '") + eh.g.dbhit + phr_("' 와 일치"); }
+                      else { eh.g.jshort = "직접 지정"; eh.g.judge = phr_("game.ini 로 직접 지정 (DB와 일치하는 파일 없음)"); } }
+                  {   /* #L5: 기동 상태 */
+                      gh_nk_load_once();
+                      if (gApp.nk_.loaded && !gApp.nk_.boot.empty()) {
+                          std::string gid = ckvs("nk_gid");   /* 1) game.ini 에 적어 둔 gamedb_nk 번호가 있으면 그것 */
+                          if (gid.empty()) { const std::string sh = ckvs("sha1s"); size_t pp = 0; while (pp < sh.size() && gid.empty()) { size_t q = sh.find(',', pp); if (q == std::string::npos) q = sh.size(); auto it = gApp.nk_.bysha.find(sh.substr(pp, q - pp)); if (it != gApp.nk_.bysha.end()) gid = gApp.nk_.g[(size_t)it->second.first].gid; pp = q + 1; } }   /* 2) 이미지 sha1 이 gamedb_nk 원판과 같으면(앞 디스크부터) 그 작품 */
+                          if (gid.empty()) gid = ckvs("boot_gid");   /* 2.5) 등록 때 원판 이름으로 자동 기입했거나 사람이 적은 boot_gid */
+                          if (gid.empty()) {   /* 3) orig= → srcdir 끝 이름(원판 이름)으로 표를 찾아 후보가 정확히 1개일 때만 */
+                              for (int w2 = 0; w2 < 2; w2++) { const std::string nm0 = ckvs(w2 ? "srcdir" : "orig"); if (nm0.empty()) continue;
+                                  if (!w2 && nk::by_name(gApp.nk_, nm0, gid) == 1) break;   /* K-037 */
+                                  const std::string nm = nk::src_base(nm0); if (!nk::src_key_ok(nm)) continue; nk::by_name(gApp.nk_, nm, gid); break; } }
+                          if (!gid.empty()) g_stem_skip_gid++; else if (g_stem.loaded && (!ckvs("stem_done").empty() || !ckvs("nk_gid").empty() || !ckvs("variant_of").empty())) g_stem_skip_done++;   /* #P3-4 */
+                          if (gid.empty() && g_stem.loaded && ckvs("stem_done").empty() && ckvs("nk_gid").empty() && ckvs("variant_of").empty()) {   /* #L6 */
+                              if (lc_stem_tried_.insert(d).second) { StemJob j; j.id = d; j.hd = cdr[2] != NULL || cdr[3] != NULL;
+                                  auto addi = [&](const std::string & f) { if (f.empty()) return; bool ab = (f.size() > 1 && f[1] == ':') || f[0] == '\\' || f[0] == '/'; j.paths.push_back(ab ? f : aw::join(imgdir_s, f)); };
+                                  for (int i = 0; i < 4; i++) if (cdr[i]) addi(cdr[i]); for (auto & s : cswap) addi(s); g_stemq.push_back(j); } }
+                          if (!gid.empty()) { eh.g.nkgid = gid; auto bi = gApp.nk_.boot.find(gid); if (bi != gApp.nk_.boot.end()) { eh.g.bootst = bi->second.st; eh.g.bootconf = bi->second.conf; } }
+                          if (!gid.empty() && (eh.g.company.empty() || eh.g.year.empty())) {   /* t851 (C) */
+                              static std::unordered_map<std::string, int> gix; if (gix.empty()) for (size_t q = 0; q < gApp.nk_.g.size(); q++) gix[gApp.nk_.g[q].gid] = (int)q;
+                              auto gi2 = gix.find(gid); if (gi2 != gix.end()) { const nk::Game & ng = gApp.nk_.g[(size_t)gi2->second];
+                                  auto okv = [](const std::string & v) { return !v.empty() && v != "-" && v.find("???") == std::string::npos; };
+                                  if (eh.g.company.empty() && okv(ng.maker)) eh.g.company = ng.maker; if (eh.g.year.empty() && okv(ng.year)) eh.g.year = ng.year; } }
+                          if (!gid.empty()) {   /* K-023: 한글 제목·소개(없으면 빈칸 → 기존 표시 그대로) */
+                              static std::unordered_map<std::string, int> gkx; if (gkx.empty()) for (size_t q = 0; q < gApp.nk_.g.size(); q++) gkx[gApp.nk_.g[q].gid] = (int)q;
+                              auto gk2 = gkx.find(gid); if (gk2 != gkx.end()) { const nk::Game & kg = gApp.nk_.g[(size_t)gk2->second];
+                                  if (!kg.ko_title.empty()) eh.g.nk_ko_title = kg.ko_title; if (!kg.ko_desc.empty()) eh.g.nk_ko_desc = kg.ko_desc; } }
+                      } }
+              if (eh.g.year.empty()) {   /* t851 (B) */
+                  for (const char * k2 : { "orig", "files", "srcdir" }) { const std::string v = ckvs(k2); for (size_t q = 0; q + 6 <= v.size() && eh.g.year.empty(); q++) if (v[q] == '(' && v[q + 5] == ')' && (v.compare(q + 1, 2, "19") == 0 || v.compare(q + 1, 2, "20") == 0) && isdigit((unsigned char)v[q + 3]) && isdigit((unsigned char)v[q + 4])) eh.g.year = v.substr(q + 1, 4); if (!eh.g.year.empty()) break; } }
+              }   /* r017 */
+            }   /* ckvs block */
+            { bool autoreg = ckv.count("auto") && ckv["auto"] == "1", curated = src_s == "DB" || (ckv.count("curated") && ckv["curated"] == "1");
+              gh_log("LISTBLK id=%s src=%s auto=%d curated=%d mouse=%s entry_req='%s' block='%s' boot_drive=%s/%s", d.c_str(), src_s.c_str(), autoreg ? 1 : 0, curated ? 1 : 0, (ckv.count("mouse") ? ckv["mouse"] : std::string()).c_str(), prof::g_entry_req.c_str(), eh.g.block.c_str(), (ckv.count("__val.boot_drive") ? ckv["__val.boot_drive"] : std::string()).c_str(), (ckv.count("__src.boot_drive") ? ckv["__src.boot_drive"] : std::string()).c_str()); }   /* K-001 */
+            if (eh.g.gone_hide) { hidden_gone_++; continue; }   /* v076za A-2 */
+            es.push_back(eh); lc_hit_++; continue;
+        }   /* K-038a HIT 끝 */
+        unsigned p0_ = SDL_GetTicks();   /* K-038a */
+        GProfile p; if (!gh_profile(d, p)) { if (g_lc.r.erase(d)) g_lc.dirty = true; continue; }
+        lc_tprof_ += SDL_GetTicks() - p0_;
+        /* K-038b: dup_of 무시 — 목록에서 숨기지 않는다 */
         E e; e.order = 100; auto o = p.kv.find("order"); if (o != p.kv.end()) e.order = atoi(o->second.c_str());
         e.g.id = d; e.g.title = p.title; e.g.src = p.src; e.g.ov = p.ov;
         e.g.title_db = p.title;   /* t49a (#809): 사용자 지정 표시 제목 - user.ini [game] title_user= (비면 DB·game.ini 제목) */
@@ -466,7 +619,7 @@ static void gh_ui_init_games(void) {
             if (!e.g.title_user.empty()) e.g.short_t.clear();   /* t49a: 바꾼 제목은 자동 줄임을 새로 만든다 */
             { auto vl = p.kv.find("variant_label"); if (vl != p.kv.end() && !vl->second.empty()) gApp.vlabel[d] = vl->second; }
             std::string fn = p.font; { size_t sl = fn.find_last_of("\\/"); if (sl != std::string::npos) fn = fn.substr(sl + 1); if (fn.size() > 4 && (fn.compare(fn.size() - 4, 4, ".bmp") == 0 || fn.compare(fn.size() - 4, 4, ".BMP") == 0)) fn.resize(fn.size() - 4); }
-            if (fn.empty()) { auto fk = p.kv.find("font_kind"); e.g.fgroup = (fk != p.kv.end() && fk->second == "kr") ? "ks2350" : (e.g.lang == "ko" ? "ks2350" : "jis"); }   /* 4967 슨상 「전체적용」: 미분류는 jis, 한글 증거(font_kind=kr·lang=ko)만 ks2350 */
+            if (fn.empty()) { auto fk = p.kv.find("font_kind"); e.g.fgroup = (fk != p.kv.end() && fk->second == "kr") ? "ks2350" : (e.g.lang == "ko" ? "ks2350" : "jis"); }   /* 4967 슨상 「전체적용」: 미분류는 jis, 한글 증거(font_kind=kr·game_lang=ko)만 ks2350 (K-001) */
             else { e.g.fgroup = "custom"; e.g.gfont = fn; for (auto & f : gApp.ui_.fonts) if (f.ok && f.name == fn && p.font.find_first_of("\\/:.") == std::string::npos) e.g.fgroup = f.group; }
         }
         { auto kvs = [&](const char * k) -> std::string { auto it = p.kv.find(k); return it == p.kv.end() ? std::string() : it->second; };
@@ -497,10 +650,12 @@ static void gh_ui_init_games(void) {
                       if (gid.empty()) { const std::string sh = kvs("sha1s"); size_t pp = 0; while (pp < sh.size() && gid.empty()) { size_t q = sh.find(',', pp); if (q == std::string::npos) q = sh.size(); auto it = gApp.nk_.bysha.find(sh.substr(pp, q - pp)); if (it != gApp.nk_.bysha.end()) gid = gApp.nk_.g[(size_t)it->second.first].gid; pp = q + 1; } }   /* 2) 이미지 sha1 이 gamedb_nk 원판과 같으면(앞 디스크부터) 그 작품 */
                       if (gid.empty()) gid = kvs("boot_gid");   /* 2.5) 등록 때 원판 이름으로 자동 기입했거나 사람이 적은 boot_gid */
                       if (gid.empty()) {   /* 3) orig= → srcdir 끝 이름(원판 이름)으로 표를 찾아 후보가 정확히 1개일 때만. 0개·2개 이상·한글 제목 흐린 찾기는 하지 않음(추측 금지) → 「미확인」 */
-                          for (int w2 = 0; w2 < 2; w2++) { const std::string nm = nk::src_base(kvs(w2 ? "srcdir" : "orig")); if (!nk::src_key_ok(nm)) continue; nk::by_name(gApp.nk_, nm, gid); break; } }
+                          for (int w2 = 0; w2 < 2; w2++) { const std::string nm0 = kvs(w2 ? "srcdir" : "orig"); if (nm0.empty()) continue;
+                              if (!w2 && nk::by_name(gApp.nk_, nm0, gid) == 1) break;   /* K-037: orig 는 DB 제목 그대로(괄호 포함)일 수 있어 src_base 로 깎기 전에 통째로 먼저 대조 */
+                              const std::string nm = nk::src_base(nm0); if (!nk::src_key_ok(nm)) continue; nk::by_name(gApp.nk_, nm, gid); break; } }
                       if (!gid.empty()) g_stem_skip_gid++; else if (g_stem.loaded && (!kvs("stem_done").empty() || !kvs("nk_gid").empty() || !kvs("variant_of").empty())) g_stem_skip_done++;   /* #P3-4 */
                       if (gid.empty() && g_stem.loaded && kvs("stem_done").empty() && kvs("nk_gid").empty() && kvs("variant_of").empty()) {   /* #L6: 이미 등록된 작품은 목록이 뜬 뒤 한 작품씩(gh_stem_step) 판정 - 여기서는 대기열에만 넣는다 */
-                          static std::set<std::string> tried; if (tried.insert(d).second) { StemJob j; j.id = d; j.hd = p.disk[2] || p.disk[3];
+                          static std::set<std::string> & tried = lc_stem_tried_; if (tried.insert(d).second) { StemJob j; j.id = d; j.hd = p.disk[2] || p.disk[3];
                               auto addi = [&](const std::string & f) { if (f.empty()) return; bool ab = (f.size() > 1 && f[1] == ':') || f[0] == '\\' || f[0] == '/'; j.paths.push_back(ab ? f : aw::join(p.imgdir, f)); };
                               for (int i = 0; i < 4; i++) if (p.disk[i]) addi(p.disk[i]); for (auto & s : p.swap) addi(s); g_stemq.push_back(j); } }
                       if (!gid.empty()) { e.g.nkgid = gid; auto bi = gApp.nk_.boot.find(gid); if (bi != gApp.nk_.boot.end()) { e.g.bootst = bi->second.st; e.g.bootconf = bi->second.conf; } }
@@ -509,6 +664,10 @@ static void gh_ui_init_games(void) {
                           auto gi2 = gix.find(gid); if (gi2 != gix.end()) { const nk::Game & ng = gApp.nk_.g[(size_t)gi2->second];
                               auto okv = [](const std::string & v) { return !v.empty() && v != "-" && v.find("???") == std::string::npos; };
                               if (e.g.company.empty() && okv(ng.maker)) e.g.company = ng.maker; if (e.g.year.empty() && okv(ng.year)) e.g.year = ng.year; } }
+                      if (!gid.empty()) {   /* K-023: 한글 제목·소개(없으면 빈칸 → 기존 표시 그대로) */
+                          static std::unordered_map<std::string, int> gkx; if (gkx.empty()) for (size_t q = 0; q < gApp.nk_.g.size(); q++) gkx[gApp.nk_.g[q].gid] = (int)q;
+                          auto gk2 = gkx.find(gid); if (gk2 != gkx.end()) { const nk::Game & kg = gApp.nk_.g[(size_t)gk2->second];
+                              if (!kg.ko_title.empty()) e.g.nk_ko_title = kg.ko_title; if (!kg.ko_desc.empty()) e.g.nk_ko_desc = kg.ko_desc; } }
                   } }
           if (e.g.year.empty()) {   /* t851 (B): 연도를 못 얻었으면 원판·파일 이름 안의 「(1995)」 꼴에서 */
               for (const char * k2 : { "orig", "files", "srcdir" }) { const std::string v = kvs(k2); for (size_t q = 0; q + 6 <= v.size() && e.g.year.empty(); q++) if (v[q] == '(' && v[q + 5] == ')' && (v.compare(q + 1, 2, "19") == 0 || v.compare(q + 1, 2, "20") == 0) && isdigit((unsigned char)v[q + 3]) && isdigit((unsigned char)v[q + 4])) e.g.year = v.substr(q + 1, 4); if (!e.g.year.empty()) break; } }
@@ -520,7 +679,7 @@ static void gh_ui_init_games(void) {
                   if (!fls.empty() && !idr.empty() && !gh_path_gone(idr, true)) { std::vector<std::string> cand; cand.push_back(fls); for (char sp_ : { '|', ',' }) { size_t b_ = 0; for (;;) { size_t e_ = fls.find(sp_, b_); std::string t_ = fls.substr(b_, e_ == std::string::npos ? std::string::npos : e_ - b_); while (!t_.empty() && t_[0] == ' ') t_.erase(0, 1); while (!t_.empty() && t_.back() == ' ') t_.pop_back(); if (!t_.empty()) cand.push_back(t_); if (e_ == std::string::npos) break; b_ = e_ + 1; } }
                       bool any_ = false; for (auto & cf_ : cand) if (!gh_path_gone(idr + "/" + cf_, false)) { any_ = true; break; } fgone_ = !any_; }
                   if (gh_path_gone(sd, false) || gh_path_gone(idr, true) || fgone_) { e.g.nosrc = true; e.g.block = phr_("원본 없음 - 작품 추가 > 목록 정리에서 다시 찾기 / 목록에서 빼기"); { const std::string rp_ = !idr.empty() ? idr : sd; if (gh_root_mounted(rp_)) e.g.gone_hide = true; } } }   /* #144-2: 원본이 없는 작품은 실행하지 않는다 */
-              gh_log("LISTBLK id=%s src=%s auto=%d curated=%d mouse=%s entry_req='%s' block='%s' boot=%s/%s", d.c_str(), p.src.c_str(), autoreg ? 1 : 0, curated ? 1 : 0, kvs("mouse").c_str(), prof::g_entry_req.c_str(), e.g.block.c_str(), kvs("__val.boot").c_str(), kvs("__src.boot").c_str()); }
+              gh_log("LISTBLK id=%s src=%s auto=%d curated=%d mouse=%s entry_req='%s' block='%s' boot_drive=%s/%s", d.c_str(), p.src.c_str(), autoreg ? 1 : 0, curated ? 1 : 0, kvs("mouse").c_str(), prof::g_entry_req.c_str(), e.g.block.c_str(), kvs("__val.boot_drive").c_str(), kvs("__src.boot_drive").c_str()); }   /* K-001 */
           auto flb = [&](const std::string & f) -> std::string {
               if (p.disk[0] && f == p.disk[0] && !kvs("label_a").empty()) return kvs("label_a"); if (p.disk[1] && f == p.disk[1] && !kvs("label_b").empty()) return kvs("label_b");
               if (!demo.empty() && f == demo) return kvs("label_demo").empty() ? std::string(phr_("오프닝(데모) 디스크")) : kvs("label_demo");
@@ -540,14 +699,70 @@ static void gh_ui_init_games(void) {
         if (p.install_required && ls.empty()) e.g.disk[0] = phr_("부팅 가능한 디스크 없음");
         if (e.g.gone_hide) { hidden_gone_++; continue; }   /* v076za A-2: 저장소는 붙어 있는데 원본이 없는 작품은 목록에서 숨기고 끝에 개수 줄 */
         es.push_back(e);
+        lc_kv_[d] = p.kv; lc_swap_[d].clear(); for (auto & s : p.swap) lc_swap_[d].push_back(s); lc_disk_[d].clear(); for (int qi_ = 0; qi_ < 4; qi_++) lc_disk_[d].push_back(p.disk[qi_] ? p.disk[qi_] : std::string()); lc_keys_[d] = lc_key; lc_ord_[d] = e.order; lc_missid_.insert(d); lc_miss_++;   /* K-038a */
+        lc_ttail_ += SDL_GetTicks() - p0_;
+    }
+    {   /* K-049: tools\*\[game.ini kind=tool] -> tool-tab-only list (outside games scan and list_cache) */
+        mim::EnsureRes mer_ = mim::ensure(gApp.exedir, false);
+        gh_log("TOOLS ensure made=%d kept=%d complete=%d", mer_.made, mer_.kept, mer_.complete ? 1 : 0);
+        std::vector<std::string> tf_, ts_;
+        gh_list_dir(gApp.exedir + "\\tools", tf_, &ts_);
+        std::sort(ts_.begin(), ts_.end());
+        for (auto & t : ts_) {
+            std::string td = gApp.exedir + "\\tools\\" + t, gi = td + "\\game.ini";
+            prof::Ini ti;
+            if (!prof::ini_load(gi, ti) || !ti.count("game")) continue;
+            std::map<std::string, std::string> & tg = ti["game"];
+            auto ki = tg.find("kind");
+            if (ki == tg.end() || ki->second != "tool") continue;
+            mim::tool_ids().insert(t);
+            E eh;
+            eh.order = 200; eh.g.id = t; eh.g.dir = td; eh.g.imgdir = td; eh.g.istool = true;
+            auto ti2 = tg.find("title");
+            eh.g.title = (ti2 != tg.end() && !ti2->second.empty()) ? ti2->second : t;
+            eh.g.title_db = eh.g.title; eh.g.src = "tool";
+            es.push_back(eh);
+            gh_log("TOOL '%s' kind=tool (%s)", t.c_str(), eh.g.title.c_str());
+        }
     }
     std::stable_sort(es.begin(), es.end(), [](const E & a, const E & b) { return a.order < b.order; });
     for (auto & e : es) gApp.ui_.games.push_back(e.g);
     ulist::load_all(gApp.ui_.games, &gApp.vlabel);
+    {   /* K-038a: miss 분만 기록 + 사라진 id 정리 */
+        const unsigned s0_ = SDL_GetTicks();
+        std::map<std::string, const ui::UiGame *> byid;
+        for (auto & gm : gApp.ui_.games) if (!gm.id.empty()) byid[gm.id] = &gm;
+        for (auto & id : lc_missid_) {
+            auto git = byid.find(id); if (git == byid.end()) { if (g_lc.r.erase(id)) g_lc.dirty = true; continue; }
+            auto kit = lc_kv_.find(id); if (kit == lc_kv_.end()) continue;
+            const ui::UiGame & G = *git->second;
+            aw::ListCache::Rec rc; rc.s["key"] = lc_keys_[id];
+            rc.s["order"] = std::to_string(lc_ord_[id]);
+            rc.s["title"] = G.title; rc.s["title_db"] = G.title_db; rc.s["title_user"] = G.title_user; rc.s["src"] = G.src;
+            rc.s["lang"] = G.lang; rc.s["short_t"] = G.short_t; rc.s["short_ko"] = G.short_ko;
+            rc.s["plang"] = G.plang; rc.s["lang_exp"] = G.lang_exp; rc.s["order_n"] = std::to_string(G.order_n);
+            rc.s["fgroup"] = G.fgroup; rc.s["gfont"] = G.gfont; rc.s["variant_of"] = kit->second.count("variant_of") ? kit->second["variant_of"] : std::string();
+            rc.s["need_install"] = G.need_install ? "1" : "0";
+            rc.s["imgdir"] = G.imgdir;
+            rc.s["dosnote"] = G.dosnote; rc.s["block"] = G.block;
+            rc.s["nosrc"] = G.nosrc ? "1" : "0"; rc.s["gone_hide"] = G.gone_hide ? "1" : "0";
+            rc.s["disknote"] = G.disknote; rc.s["more"] = G.more; rc.s["boot_note"] = G.boot_note;
+            rc.s["disk0"] = G.disk[0]; rc.s["disk1"] = G.disk[1];
+            rc.s["curfd0"] = G.cur_fd[0]; rc.s["curfd1"] = G.cur_fd[1];
+            rc.v["fds"] = G.fds;
+            { auto fit = gApp.fdfiles.find(id); rc.v["fdfiles"] = fit == gApp.fdfiles.end() ? std::vector<std::string>() : fit->second; }
+            rc.v["disks"] = lc_disk_[id]; rc.v["swap"] = lc_swap_[id];
+            rc.m["kv"] = kit->second; rc.m["ov"] = G.ov;
+            g_lc.r[id] = rc; g_lc.dirty = true;
+        }
+        for (auto it = g_lc.r.begin(); it != g_lc.r.end();) { if (lc_seen_.count(it->first)) ++it; else { g_lc.r.erase(it++); g_lc.dirty = true; } }
+        if (g_lc.dirty) g_lc.save(gApp.exedir + "\\list_cache.tsv");
+        lc_tsave_ = SDL_GetTicks() - s0_;
+    }
     gh_retitle_all();   /* #4102-47 */
     if (hidden_gone_ > 0) { ui::UiGame hg; hg.id = ""; { std::string t_ = phr_("숨겨짐 {N}개"); const size_t p_ = t_.find("{N}"); if (p_ != std::string::npos) t_.replace(p_, 3, std::to_string(hidden_gone_)); hg.title = t_; } hg.disk[0] = phr_("원본 없음"); hg.nosrc = true; gApp.ui_.games.push_back(hg); gh_log("LIST 원본 없는 작품 %d개 숨김(저장소는 붙어 있음) + 개수 줄", hidden_gone_); }   /* v076za A-2 */
     {   /* 빌드 3 (#547): 분류 집계 로그 + 업그레이드 뒤 첫 실행 한 번 안내(파일 이동 없음) */
-        int nko = 0, njp = 0, nun = 0; for (auto & g_ : gApp.ui_.games) { if (!g_.variant_of.empty() || g_.id.empty()) continue; if (g_.lang == "ko") nko++; else if (g_.lang == "jp") njp++; else nun++; }
+        int nko = 0, njp = 0, nun = 0; for (auto & g_ : gApp.ui_.games) { if (!g_.variant_of.empty() || g_.id.empty() || g_.istool) continue; if (g_.lang == "ko") nko++; else if (g_.lang == "jp") njp++; else nun++; }
         gh_log("CLASS ko=%d jp=%d un=%d", nko, njp, nun);
         const std::string mk_ = gApp.exedir + "\\unclass_notice.txt";
         if (nun > 0 && !plat::exists(mk_)) { FILE * nf_ = fopen(mk_.c_str(), "wb"); if (nf_) { fputs("1\n", nf_); fclose(nf_); }
@@ -563,6 +778,8 @@ static void gh_ui_init_games(void) {
     gApp.ui_.build = std::string(KH_VER_DISP);   /* E1R: menu shows tag-free */
     gh_log("version: %s", KH_VERSION);   /* E1R: full tag stays in log */   /* t52a (#53): 내부 빌드명은 로그에만 */
     gh_log("games: %d", (int)gApp.ui_.games.size());
+    gh_log("T38a listcache key=%ums prof=%ums tail=%ums save=%ums hit=%u miss=%u", lc_tkey_, lc_tprof_, lc_ttail_, lc_tsave_, lc_hit_, lc_miss_);   /* K-038a: 2회차부터 key+복원만 */
+    gh_log("T37 list build games=%d %ums (game.ini·LISTBLK·retitle)", (int)gApp.ui_.games.size(), SDL_GetTicks() - li0_);
 }
 /* ------------------------------------------------------------------ r017: 작품 추가 · 게임 폴더 자동 등록 */
 #include "platform/plat_dialog.h"   /* S9e-N 3: OS headers and dialogs live in platform */
@@ -658,7 +875,12 @@ static bool gh_pick_folder(const char * title_u8, std::string & out) {
 #endif
 }
 static aw::Ctx gh_aw_ctx(void) {
-    gh_db_load_once(); gh_nk_load_once(); aw::Ctx c; c.games_dir = gApp.exedir + "\\games"; c.on_dir = gh_res_on_work; c.db = &gApp.db; c.nk = gApp.nk_.loaded ? &gApp.nk_ : NULL; c.stab = g_stem.loaded ? &g_stem : NULL; c.cache = &gApp.shacache; { std::vector<std::string> ml; int mv = aw::merge_dups(c, &ml); for (auto & l : ml) gh_log("%s", l.c_str()); if (mv) gh_log("중복 합침 %d건", mv); } aw::index_registered(c); return c;
+    const unsigned db0_ = SDL_GetTicks(); gh_db_load_once(); const unsigned db1_ = SDL_GetTicks(); gh_nk_load_once(); const unsigned nk1_ = SDL_GetTicks();
+    gh_log("T37 db load db=%ums nk=%ums", db1_ - db0_, nk1_ - db1_);
+    aw::Ctx c; c.games_dir = gApp.exedir + "\\games"; c.on_dir = gh_res_on_work; c.db = &gApp.db; c.nk = gApp.nk_.loaded ? &gApp.nk_ : NULL; c.stab = g_stem.loaded ? &g_stem : NULL; c.cache = &gApp.shacache;
+    { const unsigned m0_ = SDL_GetTicks(); std::vector<std::string> ml; int mv = aw::merge_dups(c, &ml); for (auto & l : ml) gh_log("%s", l.c_str()); if (mv) gh_log("중복 합침 %d건", mv); gh_log("T37 merge_dups %ums (합침%d)", SDL_GetTicks() - m0_, mv); }
+    { const unsigned i0_ = SDL_GetTicks(); aw::index_registered(c); gh_log("T37 index_registered %ums", SDL_GetTicks() - i0_); }
+    return c;
 }
 static void gh_reload_games(void) {   /* 목록을 다시 만들고 보던 작품을 id 로 되찾는다 */
     std::string keep = (gApp.cur_game >= 0 && gApp.cur_game < (int)gApp.ui_.games.size()) ? gApp.ui_.games[gApp.cur_game].id : std::string();
@@ -670,12 +892,14 @@ static void gh_reload_games(void) {   /* 목록을 다시 만들고 보던 작�
     if (!gApp.headless) for (size_t i = 0; i < gApp.ui_.games.size(); i++) gh_refresh_game_slots((int)i);
 }
 static aw::Summary gh_add_works(const std::vector<aw::Work> & ws, const char * what, bool user = false) {
+    const unsigned aw0_ = SDL_GetTicks();
     aw::Ctx c = gh_aw_ctx(); c.user_add = user; aw::Summary S; aw::run_works(c, ws, S); gApp.shacache.save();
     if (c.unhid > 0) { gh_log("ADDWORK unhid %d (목록에서 뺐던 작품을 다시 추가)", c.unhid); gh_reload_games(); }   /* 사용자가 같은 원본을 다시 추가하면 숨김을 푼다 */
     char h[200]; snprintf(h, sizeof h, "%s: 추가%d 있음%d 건너뜀%d 불가%d", what, S.added, S.exists, S.skipped, S.blocked);
     gApp.ui_.add_log.clear(); gApp.ui_.add_log.push_back(what); { char sb[200]; snprintf(sb, sizeof sb, phr_("추가%d 있음%d 건너뜀%d 불가%d"), S.added, S.exists, S.skipped, S.blocked); gApp.ui_.add_log.push_back(sb); }   /* #B4: 낱말 앞 공백을 키로 쓰면 문구표 읽기에서 잘려 글자가 붙었다 → 공백이 안쪽에 있는 한 줄 틀 */ for (auto & l : S.lines) gApp.ui_.add_log.push_back(l);
     gh_log("ADDWORK %s", h); for (auto & l : S.lines) gh_log("ADDWORK   %s", l.c_str());
     gh_log("ADDWORK sha1 cache hits=%u miss=%u", gApp.shacache.hits, gApp.shacache.miss);
+    gh_log("T37 addwork %ums (후보%d 추가%d)", SDL_GetTicks() - aw0_, (int)ws.size(), S.added);
     return S;
 }
 /* 게임 폴더: 켤 때마다 훑어 새 작품만 자동 등록 */
@@ -683,8 +907,9 @@ static int gh_scan_gamefolder(const char * why) {
     kha_lib_init();   /* t137 */
     if (gApp.ui_.gamefolder.empty()) return 0;
     std::string dir = aw::u8_to_acp(gApp.ui_.gamefolder); if (!aw::dir_exists(dir)) { gh_log("GAMEFOLDER %s: 폴더 없음 (%s)", why, dir.c_str()); if (!gApp.ui_.add_log.empty()) gApp.ui_.add_log.clear(); gApp.ui_.add_log.push_back(phr_("게임 폴더를 찾을 수 없습니다")); return 0; }
-    std::vector<aw::Work> ws; aw::collect(dir, 3, ws); aw::Summary S = gh_add_works(ws, why);
+    std::vector<aw::Work> ws; const unsigned cl0_ = SDL_GetTicks(); aw::collect(dir, 3, ws); const unsigned cl1_ = SDL_GetTicks(); aw::Summary S = gh_add_works(ws, why);
     gh_log("GAMEFOLDER %s: %d 후보, 추가 %d", why, (int)ws.size(), S.added);
+    gh_log("T37 gamefolder scan collect=%ums (후보%d)", cl1_ - cl0_, (int)ws.size());
     S.added += kha_scan_extra(why);   /* t137: 등록 폴더 */
     if (S.added > 0) gh_reload_games(); return S.added;
 }
@@ -705,7 +930,7 @@ static void gh_add_action(int arg) {
     else if (arg == 3) { gh_scan_gamefolder(phr_("다시 검색")); if (!U.add_log.empty() && U.gamefolder.empty()) U.add_log.clear(); }
     else if (arg == 4) { kha_lib_clear(); U.gamefolder.clear(); ui::settings_save(U, gApp.cfgpath); U.add_log.clear(); U.add_log.push_back(phr_("게임 폴더를 해제했습니다 (등록된 작품은 그대로입니다)")); }
 }
-/* t44a (#494): 사용자 「언어」 지정 — user.ini [game] lang=ko|jp (자동 = 키 삭제). 저장 후 목록을 다시 만들고 보던 작품·항목 화면 대상을 id 로 되찾는다 */
+/* t44a (#494): 사용자 「언어」 지정 — user.ini [game] game_lang=ko|jp (옛 lang= 호환, 자동 = 키 삭제). 저장 후 목록을 다시 만들고 보던 작품·항목 화면 대상을 id 로 되찾는다 (K-001) */
 /* #L6: 원판 후보 고르기 — 고른 후보의 번호를 game.ini 대신 user.ini [game] boot_gid= 로 저장(사람이 정한 값: 자동 판정보다 우선). 판 구분(한글판·원판)은 건드리지 않는다. */
 static void gh_stempick(int gi, int cand) {
     ui::Ui & U = gApp.ui_; if (gi < 0 || gi >= (int)U.games.size()) return;
@@ -722,8 +947,8 @@ static void gh_setlang(int gi, int mode) {
     ui::Ui & U = gApp.ui_; if (gi < 0 || gi >= (int)U.games.size()) return;
     std::string id = U.games[gi].id, eid = (U.entg >= 0 && U.entg < (int)U.games.size()) ? U.games[U.entg].id : std::string();
     const char * v = mode == 1 ? "ko" : mode == 2 ? "jp" : "";
-    bool ok = prof::set_game_key(U.games[gi].dir, "lang", v);
-    gh_log("SETLANG %s lang=%s ok=%d", id.c_str(), *v ? v : "(auto)", ok ? 1 : 0);
+    bool ok = prof::set_game_key(U.games[gi].dir, "game_lang", v);   /* K-001 */
+    gh_log("SETLANG %s game_lang=%s ok=%d", id.c_str(), *v ? v : "(auto)", ok ? 1 : 0);
     gh_reload_games();
     if (!eid.empty()) for (size_t i = 0; i < U.games.size(); i++) if (U.games[i].id == eid) U.entg = (int)i;
     if (!ok) U.msg = phr_("언어를 저장하지 못했습니다.");

@@ -626,7 +626,7 @@ inline std::vector<std::string> split_list(const std::string & s, char sep = ','
    id=hukyou           title=환세풍광전
    engine=compile_gensei
    disk_a=hukyou_kr.fdi  disk_b=  disk_c=  disk_d=
-   boot=A              (A|B|C|D)
+   boot_drive=A           (A|B|C|D, K-001: 옛 boot 호환)
    swap=a.fdi,b.fdi
    cycles=3000         font=gensei_np2kai_font.bmp   extra=<dosbox conf 한 줄들 ; 로 구분>
    keys=15000:enter,17000:enter     (게임 부팅 후 자동 입력)
@@ -647,18 +647,20 @@ inline bool apply_ini_section(Profile & p, const std::map<std::string, std::stri
     const std::map<std::string, std::string> g = slot_alias(g_in);
     for (auto & kvx : g) g_ex_keys.insert(kvx.first);
     auto get = [&](const char * k) -> std::string { auto it = g.find(k); return it == g.end() ? std::string() : it->second; };
+    auto get2 = [&](const char * nw, const char * old) -> std::string { std::string v = get(nw); return !v.empty() ? v : get(old); };   /* K-001: 새 이름 우선, 옛 이름 호환 */
     if (!get("id").empty()) p.id = get("id");
     if (!get("title").empty()) p.title = get("title");
     if (!get("engine").empty()) p.engine = get("engine");
     const char * dk[4] = { "disk_a", "disk_b", "disk_c", "disk_d" };
     bool any = false;
     for (int i = 0; i < 4; i++) { auto it = g.find(dk[i]); if (it != g.end()) { p.disk[i] = it->second == "-" ? std::string() : it->second; any = true; } }   /* t39: 「-」 = 이 칸을 비운다 */
-    if (!get("boot").empty()) { char c = (char)toupper((unsigned char)get("boot")[0]); if (c >= 'A' && c <= 'D') p.bootletter = c; }
+    if (!get2("boot_drive", "boot").empty()) { char c = (char)toupper((unsigned char)get2("boot_drive", "boot")[0]); if (c >= 'A' && c <= 'D') p.bootletter = c; }   /* K-001 */
     if (g.find("swap") != g.end()) p.swap = split_list(get("swap"));
     if (g.find("ignore") != g.end()) p.ignore = split_list(get("ignore"));
     if (!get("install_required").empty()) p.install_required = get("install_required") == "1";
     if (!get("note").empty()) p.note = get("note");
-    for (const char * k : { "slot_rule", "cd_ide", "cd", "bootkeys", "autoexec", "entry", "next", "next_label", "dosmode", "cycles", "font", "font_kind", "font_layout", "extra", "keys", "never_map", "mouse", "joystick", "sound", "order", "label_a", "label_b", "label_c", "label_d", "container_sha1", "demo", "label_demo", "company", "year", "genre", "patch", "devices", "auto", "grade", "judge", "metasrc", "srcdir", "nk_gid", "block", "jshort", "nk_flags", "nk_media", "sig", "auto_note", "curated", "label", "hide", "tpl", "base", "lang", "variant_of", "variant_label", "install", "hdd_mb", "hdd_name", "font_file", "swap_first", "entry_order", "short", "font_group", "fav_note", "dosexe", "dosargs", "dosdev", "cdletter", "slowcpu", "evdiv", "linekey", "linegain" }) if (g.find(k) != g.end()) p.kv[k] = get(k);
+    for (const char * k : { "slot_rule", "cd_ide", "cd", "bootkeys", "autoexec", "entry", "next", "next_label", "dosmode", "cycles", "font", "font_kind", "font_layout", "extra", "keys", "never_map", "mouse", "joystick", "sound", "order", "label_a", "label_b", "label_c", "label_d", "container_sha1", "demo", "label_demo", "company", "year", "genre", "patch", "devices", "auto", "grade", "judge", "metasrc", "srcdir", "nk_gid", "block", "jshort", "nk_flags", "nk_media", "boot_gid", "orig", "sig", "auto_note", "curated", "label", "hide", "kind", "tpl", "base", "game_lang", "variant_of", "variant_label", "install", "hdd_mb", "hdd_name", "font_file", "swap_first", "entry_order", "short", "font_group", "fav_note", "dosexe", "dosargs", "dosdev", "cdletter", "slowcpu", "evdiv", "linekey", "linegain" }) if (g.find(k) != g.end()) p.kv[k] = get(k);   /* K-037: boot_gid·orig — 목록 gid 찾기(#L5 2.5·3단계)용 */   /* K-049: kind=tool (도구 탭 분류) */
+    if (p.kv.find("game_lang") == p.kv.end() && g.find("lang") != g.end()) p.kv["game_lang"] = get("lang");   /* K-001: 옛 이름 호환 읽기 */
     { auto c = p.kv.find("cd"); if (c != p.kv.end() && c->second == "-") p.kv.erase(c); }
     return any;
 }
@@ -686,7 +688,7 @@ inline const DbGame * db_find(const std::vector<DbGame> & db, const std::vector<
 inline bool & kh_font_first_jp() { static bool v = false; return v; }   /* 4890: 첫 실행에서 시스템 언어가 영어·일본어일 때 true(settings.ini font_first=jp). 한국어/기존 설치 = false */
 inline std::string eff_lang(const Profile & p) {
     auto g = [&](const char * k) -> std::string { auto it = p.kv.find(k); return it == p.kv.end() ? std::string() : it->second; };
-    std::string l = g("lang"); if (l == "ko" || l == "jp") return l;
+    std::string l = g("game_lang"); if (l.empty()) l = g("lang"); if (l == "ko" || l == "jp") return l;   /* K-001: lang = 옛 이름 호환 */
     return std::string();
 }
 static std::string g_entry_req;   /* t36cd: --entry <이름> (호스트가 채움) */
@@ -696,7 +698,7 @@ static std::string g_userini_override;   /* t39: --userini 로 시험 실행에�
 inline std::map<std::string, std::string> src_snap(const Profile & p) {
     std::map<std::string, std::string> m; static const char * const dk[4] = { "disk_a", "disk_b", "disk_c", "disk_d" };
     for (int i = 0; i < 4; i++) if (!p.disk[i].empty()) m[dk[i]] = p.disk[i];
-    m["boot"] = std::string(1, p.bootletter);
+    m["boot_drive"] = std::string(1, p.bootletter);   /* K-001: 작품 부팅 드라이브 (settings boot_global 와 구분) */
     { std::string s; for (auto & x : p.swap) { if (!s.empty()) s += ","; s += x; } if (!s.empty()) m["swap"] = s; }
     if (!p.title.empty()) m["title"] = p.title;
     for (auto & kv : p.kv) { if (kv.first.compare(0, 2, "__") == 0) continue; if (!kv.second.empty()) m[kv.first] = kv.second; }
@@ -785,8 +787,8 @@ inline Profile resolve(const std::string & dir, const std::vector<ImgInfo> & img
     {
         bool hf = p.kv.count("font") && !p.kv["font"].empty(), hk = p.kv.count("font_kind") && !p.kv["font_kind"].empty();
         std::string lg = eff_lang(p); p.kv["lang_eff"] = lg;
-        /* t44a (#494): 사용자 「언어」(lang=ko/jp)는 저장된 font_kind 보다 먼저 본다 — font= 가 없을 때만. 자동 감지는 lang 이 비고 font_kind 도 비었을 때의 기본값 */
-        if (!hf) { std::string l0 = p.kv.count("lang") ? p.kv["lang"] : std::string(); if (l0 == "jp") { p.kv["font_kind"] = "jp"; p.kv["font_kind_src"] = "user"; } else if (l0 == "ko") { p.kv["font_kind"] = "kr"; p.kv["font_kind_src"] = "user"; }
+        /* t44a (#494): 사용자 「언어」(game_lang=ko/jp)는 저장된 font_kind 보다 먼저 본다 — font= 가 없을 때만. 자동 감지는 game_lang 이 비고 font_kind 도 비었을 때의 기본값 */
+        if (!hf) { std::string l0 = p.kv.count("game_lang") ? p.kv["game_lang"] : (p.kv.count("lang") ? p.kv["lang"] : std::string()); if (l0 == "jp") { p.kv["font_kind"] = "jp"; p.kv["font_kind_src"] = "user"; } else if (l0 == "ko") { p.kv["font_kind"] = "kr"; p.kv["font_kind_src"] = "user"; }   /* K-001: lang = 옛 이름 호환 */
           else if (!hk) { if (lg == "ko") { p.kv["font_kind"] = "kr"; p.kv["font_kind_src"] = "list"; }
           else if (l0.empty() && (p.kv.count("dosfd") || p.src == "자동" || (p.kv.count("sha1s") && !p.kv.count("dbid")))) { p.kv["font_kind"] = "jp"; p.kv["font_kind_src"] = "auto"; }
           else if (l0.empty() && kh_font_first_jp()) { p.kv["font_kind"] = "jp"; p.kv["font_kind_src"] = "first"; } } }   /* 4890: 첫 실행 언어가 영어·일본어면 한글 증거 없는 항목의 글꼴 기본 = 일본어 원판(font=·font_kind=·lang= 가 있으면 그것이 먼저) */   /* t43c (#330-2): 자동·자동등록 + lang 미지정 + 한글 증거 없음 = 일본어 원판 → jp_default */   /* t39ui3: lang 이 명시되지 않은 항목은 옛 동작(번들 한글 글꼴) 유지 - 이관 전 데이터가 일본어 글꼴로 바뀌지 않게 */
@@ -823,7 +825,7 @@ inline bool ini_write(const std::string & path, const Ini & ini, const std::vect
     if (backup) { FILE * t = fopen(path.c_str(), "rb"); if (t) { fclose(t); std::string bk = path + ".bak"; FILE * b = fopen(bk.c_str(), "rb"); if (b) fclose(b); else { FILE * in = fopen(path.c_str(), "rb"); FILE * out = fopen(bk.c_str(), "wb"); if (in && out) { char buf[4096]; size_t n; while ((n = fread(buf, 1, sizeof buf, in)) > 0) fwrite(buf, 1, n, out); } if (in) fclose(in); if (out) fclose(out); } } }
     std::string tmp = path + ".tmp"; FILE * f = fopen(tmp.c_str(), "wb"); if (!f) return false;
     if (header && *header) fprintf(f, "%s\n", header);
-    static const char * const pk[] = { "label", "tpl", "base", "entry", "entry_order", "lang", "disk_a", "disk_b", "disk_c", "disk_d", "cd", "boot", "demo", "swap", "swap_first", "bootkeys", "autoexec", "install", "hdd_mb", "hdd_name", "font", "font_kind", "font_layout", "font_file", "mouse", "hide", "dosexe", "dosargs" };
+    static const char * const pk[] = { "label", "tpl", "base", "entry", "entry_order", "game_lang", "disk_a", "disk_b", "disk_c", "disk_d", "cd", "boot_drive", "demo", "swap", "swap_first", "bootkeys", "autoexec", "install", "hdd_mb", "hdd_name", "font", "font_kind", "font_layout", "font_file", "mouse", "hide", "dosexe", "dosargs" };
     for (auto & sct : order) {
         auto it = ini.find(sct); if (it == ini.end()) continue;
         fprintf(f, "\n[%s]\n", sct.c_str()); std::set<std::string> done;
@@ -848,6 +850,10 @@ inline bool entry_kv(const std::string & dir, const std::string & name, Kv & out
         for (auto & kv : u) { if ((kv.first.compare(0, 5, "disk_") == 0 || kv.first == "cd") && kv.second == "-") out.erase(kv.first); else out[kv.first] = kv.second; }
     };
     if (a) put(gi["entry:" + name]); if (b) put(ui["entry:" + name]);
+    {   /* K-001: 옛 키 호환 — 새 이름이 없으면 옛 값을 옮긴다(저장은 새 이름으로) */
+        auto mv = [&](const char * nw, const char * old) { if (!out.count(nw) && out.count(old)) out[nw] = out[old]; out.erase(old); };
+        mv("boot_drive", "boot"); mv("game_lang", "lang");
+    }
     return true;
 }
 /* 사용자 값 쓰기. kv = 편집기의 전체 값(빈 값은 「없음」). game.ini 가 같은 항목을 정의하면 지워진 칸은 「-」/빈 값으로 덮는다 */

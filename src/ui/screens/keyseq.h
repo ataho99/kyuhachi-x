@@ -14,7 +14,7 @@ inline void Ui::k_keyseq(UKey k, Act & a) {
             else if (k == UK_SQ && sel < (int)ks.size()) { ks.erase(ks.begin() + sel); if (sel >= (int)ks.size() + 1) sel = (int)ks.size(); }
             else if (k == UK_TRI && sel > 0 && sel < (int)ks.size()) { std::swap(ks[sel], ks[sel - 1]); sel--; }
             else if (k == UK_SELECT && sel + 1 < (int)ks.size()) { std::swap(ks[sel], ks[sel + 1]); sel++; }
-            else if (k == UK_CANCEL) { kv_set("bootkeys", ent::join_steps(ks)); sel = 7; scr = S_EDIT; }
+            else if (k == UK_CANCEL) { if (ent::join_steps(ks) != kv_get("bootkeys")) yn_open(S_KEYSEQ, YN_KEYDISCARD, phr_("바뀐 내용을 저장하지 않고 나갑니까?")); else { kv_set("bootkeys", ent::join_steps(ks)); sel = 7; scr = S_EDIT; } }   /* K-060b #11: KEYSEQ × = 바뀌면 저장할지 묻고·없으면 그냥 닫힘 */
             break; }
     } while (0);
 }

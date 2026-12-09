@@ -66,7 +66,7 @@ static void gh_ov_act(int a) {
         adj_(U_.g); if (gi_ >= 0 && U_.ovm[gi_]) adj_(U_.t[gi_]);
         ui::settings_save(U_, gApp.cfgpath); const ui::Settings es_ = U_.effective(gi_); gh_apply_settings(es_, true);
         char b_[16]; snprintf(b_, sizeof b_, " %d/8", es_.bgm); gh_osd(std::string(phr_("볼륨")) + b_, 1200); gh_log("OVBTN volume %s -> bgm=%d se=%d vo=%d", a == 10 ? "up" : "down", es_.bgm, es_.se, es_.vo); }
-    else if (a == 12) { ui::Ui & U_ = gApp.ui_; { const int pm_ = U_.g.padmode, sw_ = U_.g.kbswap; if (pm_ == 0 && sw_ == 0) U_.g.kbswap = 1; else if (pm_ == 0) { U_.g.kbswap = 0; U_.g.padmode = 2; } else if (pm_ == 2) U_.g.padmode = 1; else { U_.g.padmode = 0; U_.g.kbswap = 0; } }   /* v076zq #4102-28: 키 위(기본) → 트랙패드 위 → 큰 키 → 패드만 → 키 위 */ kbov::g_padmode = U_.g.padmode; kbov::g_kbswap = U_.g.kbswap; kbov::g_dirty = true; ui::settings_save(U_, gApp.cfgpath); gh_log("OVBTN layout -> padmode=%d kbswap=%d (settings.ini 저장)", U_.g.padmode, U_.g.kbswap); }   /* v076k 배치 전환 */
+    else if (a == 12) { ui::Ui & U_ = gApp.ui_; { const int pm_ = U_.g.padmode, sw_ = U_.g.kbswap; if (pm_ == 0 && sw_ == 0) U_.g.kbswap = 1; else if (pm_ == 0) { U_.g.kbswap = 0; U_.g.padmode = 2; } else if (pm_ == 2) U_.g.padmode = 1; else if (pm_ == 1 && sw_ == 0) U_.g.kbswap = 1; else { U_.g.kbswap = 0; U_.g.padmode = 0; } }   /* v076zq #4102-28 + K-025: 키 위(기본) → 트랙패드 위 → 큰 키 → 패드만 → 패드 위+키 2줄 → 키 위 */ kbov::g_padmode = U_.g.padmode; kbov::g_kbswap = U_.g.kbswap; kbov::g_dirty = true; ui::settings_save(U_, gApp.cfgpath); gh_log("OVBTN layout K025 -> padmode=%d kbswap=%d (settings.ini 저장)", U_.g.padmode, U_.g.kbswap); }   /* v076k 배치 전환 */
 }
 static bool gh_ov_boostlit(void) { return gApp.boost_on; }
 static bool gh_ov_tbarlit(void) { return gApp.ui_.g.touchbar != 0; }   /* t860 */
@@ -418,17 +418,17 @@ static bool gh_tpad_finger(const SDL_Event & e) {   /* kx-touch+E: 게임 마우
                 if (ts_.taccel > 0) { const float v0 = 0.4f, v1 = ts_.taccel == 2 ? 1.6f : 2.2f, gm = ts_.taccel == 2 ? 3.5f : 2.0f; float t_ = (v_ - v0) / (v1 - v0); if (t_ < 0.0f) t_ = 0.0f; if (t_ > 1.0f) t_ = 1.0f; gain_ = 1.0f + (gm - 1.0f) * t_; } }   /* 느리면 1배, 빠르면 커짐 */
             lmt = now;
             if (ts_.tmmode == 1) {   /* t862f: 길게 누름 방식 — 0.3초 가만히 누르면 이동 모드, 그때부터 끌면 커서 이동 */
-                if (!lpm && now - t0 >= 300u && mv < 12.0f) { lpm = true; gh_log("TPAD longpress move start"); }
-                if (lpm) { const float sc = 1.5f * 640.0f / (float)ww * ks_ * gain_; kh_vmouse_move_rel(px * sc, py * sc); } }
-            else if (!drag && now - t0 >= 200u && mv < 12.0f) { drag = true; gh_tp_btn(SDL_BUTTON_LEFT, true); gh_log("TPAD drag start"); }
-            if (ts_.tmmode != 1 && (mv >= 12.0f || drag)) { const float sc = 1.5f * 640.0f / (float)ww * ks_ * gain_; kh_vmouse_move_rel(px * sc, py * sc); } }
+                if (!lpm && now - t0 >= padconst::LONGPRESS_MS && mv < padconst::DRAG_MV) { lpm = true; gh_log("TPAD longpress move start"); }
+                if (lpm) { const float sc = padconst::PAD_GAIN * 640.0f / (float)ww * ks_ * gain_; kh_vmouse_move_rel(px * sc, py * sc); } }
+            else if (!drag && now - t0 >= padconst::HOLD_MS && mv < padconst::DRAG_MV) { drag = true; gh_tp_btn(SDL_BUTTON_LEFT, true); gh_log("TPAD drag start"); }
+            if (ts_.tmmode != 1 && (mv >= padconst::DRAG_MV || drag)) { const float sc = padconst::PAD_GAIN * 640.0f / (float)ww * ks_ * gain_; kh_vmouse_move_rel(px * sc, py * sc); } }
         return true; }
     fs[si].on = false; n--;
     if (n == 0) {
         if (lpm) { lpm = false; gh_log("TPAD longpress move end"); }
         else if (drag) { gh_tp_btn(SDL_BUTTON_LEFT, false); drag = false; gh_log("TPAD drag end"); }
-        else if (mv < 16.0f && maxn == 1) { const int b = SDL_BUTTON_LEFT; gh_log("TPAD click fingers=%d button=%d dt=%u", maxn, b, now - t0); gh_tp_click(b); }   /* E(§0 슨상 결정): 두 손가락 이상 탭은 1차 우클릭 없음 - R 버튼으로 */
-        else if (mv < 16.0f) { if (gApp.ui_.g.trclick && maxn == 2) { gh_log("TPAD two-finger tap -> right click"); gh_tp_click(SDL_BUTTON_RIGHT); } else gh_log("TPAD multitap fingers=%d ignored (R 버튼으로 우클릭)", maxn); } }
+        else if (mv < padconst::SLOP_PX && maxn == 1) { const int b = SDL_BUTTON_LEFT; gh_log("TPAD click fingers=%d button=%d dt=%u", maxn, b, now - t0); gh_tp_click(b); }   /* E(§0 슨상 결정): 두 손가락 이상 탭은 1차 우클릭 없음 - R 버튼으로 */
+        else if (mv < padconst::SLOP_PX) { if (gApp.ui_.g.trclick && maxn == 2) { gh_log("TPAD two-finger tap -> right click"); gh_tp_click(SDL_BUTTON_RIGHT); } else gh_log("TPAD multitap fingers=%d ignored (R 버튼으로 우클릭)", maxn); } }
     return true; }
 static bool gh_game_event(const SDL_Event & e) {
     if (gApp.menu_open) return false;   /* E-6 메뉴 우선: 메뉴 열림時は 게임 입력이 손대지 않음(호출 쪽 GFX_Events 도 menu_open時は 안 부름) */

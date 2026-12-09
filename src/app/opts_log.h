@@ -54,7 +54,8 @@ static const char * const g_conf_common =
     "blocksize=512\n"
     "prebuffer=20\n"
     "[pc98]\n"
-    "pc-98 anex86 font=@FONT@\n";
+    "pc-98 anex86 font=@FONT@\n"
+    "pc-98 BIOS copyright string=true\n";   /* K-056n: Eimmy BIOS 검사 대응 — DOSBox-X 원본 값(F538E 39B·E8DD8 NEC 문자열) 상시 기록 */
 
 
 /* ------------------------------------------------------------------ run options */

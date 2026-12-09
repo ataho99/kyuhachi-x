@@ -12,6 +12,7 @@ namespace nk {
 struct Disk { std::string sha1, name, role, fmt; uint64_t size = 0; bool alt = false; };
 struct Game {
     std::string gid, title, media, year, maker, ysrc, msrc, flags, bootseq, tkey;
+    std::string ko_title, ko_desc, ko_dev, ko_pub, ko_date, ko_genre, ko_src;   /* K-023: G행 12~18칸 한글 7종(ko_title=… 형식, 없으면 빈칸) */
     int ndisk = 0; std::vector<Disk> disks;
     bool has_flag(const char * f) const { return ("," + flags + ",").find(std::string(",") + f + ",") != std::string::npos; }
 };
@@ -45,6 +46,11 @@ inline bool load(const std::string & path, Db & db) {
         if (t[0] == "#GENSEI-NKDB") { for (auto & x : t) { if (x.compare(0, 3, "nk=") == 0) db.ver_nk = x.substr(3); if (x.compare(0, 6, "tosec=") == 0) db.ver_tosec = x.substr(6); } continue; }
         if (t[0] == "G" && t.size() >= 10) {
             Game g; g.gid = t[1]; g.title = t[2]; g.media = t[3]; g.year = t[4]; g.maker = t[5]; g.ysrc = t[6]; g.msrc = t[7]; g.flags = t[8]; g.ndisk = atoi(t[9].c_str()); if (t.size() > 10) g.bootseq = t[10];
+            {   /* K-023: G행 12~18칸 한글 7종(ko_title=… 꼴, 앞표지 뗌 — 옛 행(11칸)은 빈칸 그대로) */
+                static const char * const pre[7] = { "ko_title=", "ko_desc=", "ko_dev=", "ko_pub=", "ko_date=", "ko_genre=", "ko_src=" };
+                std::string * dst[7] = { &g.ko_title, &g.ko_desc, &g.ko_dev, &g.ko_pub, &g.ko_date, &g.ko_genre, &g.ko_src };
+                for (int q = 0; q < 7; q++) { const size_t i = (size_t)11 + (size_t)q, pl = strlen(pre[q]);
+                    if (t.size() > i && t[i].compare(0, pl, pre[q]) == 0) *dst[q] = t[i].substr(pl); } }
             g.tkey = normkey(g.title); db.g.push_back(g);
         } else if (t[0] == "D" && t.size() >= 7 && !db.g.empty()) {
             Disk d; d.sha1 = t[1]; d.size = strtoull(t[2].c_str(), NULL, 10); d.name = t[3]; d.role = t[4]; d.fmt = t[5]; d.alt = t[6] == "1";
@@ -91,14 +97,27 @@ inline bool load_sig(const std::string & path, Db & db) {
     return n > 0;
 }
 
-/* 파일/폴더 이름 → 비교용 제목 문자열 (확장자·괄호·대괄호 묶음 제거) */
+/* 파일/폴더 이름 → 비교용 제목 문자열 (확장자·괄호·대괄호 묶음 제거 + K-037: 날짜 접미 사본 꼬리 「_YYYYMMDD[_HHMMSS]」 제거) */
 inline std::string strip_name(const std::string & s) {
     std::string o; int dp = 0; size_t dot = s.find_last_of('.'); std::string b = (dot != std::string::npos && s.size() - dot <= 5) ? s.substr(0, dot) : s;
     for (char c : b) { if (c == '(' || c == '[') { dp++; continue; } if (c == ')' || c == ']') { if (dp > 0) dp--; continue; } if (!dp) o += c; }
+    {   /* K-037: 날짜 접미 사본 꼬리 제거 (예: 「(KR-Font)_20261205_214724」 → 「(KR-Font)」 제거 뒤 남은 「_20261205_214724」) */
+        size_t e = o.size(); while (e > 0 && (o[e - 1] == ' ' || o[e - 1] == '_' || o[e - 1] == '-' || o[e - 1] == '.')) e--;
+        size_t tail = e;
+        auto isdig = [&](size_t i) { return i < o.size() && o[i] >= '0' && o[i] <= '9'; };
+        size_t q = tail; while (q > 0 && isdig(q - 1)) q--;
+        size_t nd = tail - q;
+        if (nd == 6 || nd == 8) {   /* HHMMSS 또는 YYYYMMDD */
+            if (nd == 6 && q >= 9 && o[q - 1] == '_' && isdig(q - 2)) { size_t q2 = q - 1; while (q2 > 0 && isdig(q2 - 1)) q2--; if (q2 + 8 == q - 1 && o.compare(q2, 4, "20") == 0) { size_t s2 = q2; while (s2 > 0 && (o[s2 - 1] == '_' || o[s2 - 1] == ' ')) s2--; o.resize(s2); } }
+            else if (nd == 8 && q + 8 == tail && o.compare(q, 4, "20") == 0) { size_t s2 = q; while (s2 > 0 && (o[s2 - 1] == '_' || o[s2 - 1] == ' ')) s2--; o.resize(s2); }
+        }
+        while (!o.empty() && (o.back() == ' ' || o.back() == '_' || o.back() == '-' || o.back() == '.')) o.pop_back(); }
     return o;
 }
 inline std::vector<std::string> words(const std::string & s) {
-    std::vector<std::string> w; std::string cur; for (unsigned char c : s) { if (isalnum(c)) cur += (char)tolower(c); else { if (cur.size() >= 3) w.push_back(cur); cur.clear(); } } if (cur.size() >= 3) w.push_back(cur); return w;
+    std::vector<std::string> w; std::string cur; int prevd = -1;   /* K-037: 영문·숫자 경계에서 끊는다 (「Toushin2」 → 「toushin」) */
+    auto flush = [&]() { if (cur.size() >= 3) w.push_back(cur); cur.clear(); };
+    for (unsigned char c : s) { if (isalnum(c)) { int d = (c >= '0' && c <= '9') ? 1 : 0; if (!cur.empty() && prevd >= 0 && d != prevd) flush(); cur += (char)tolower(c); prevd = d; } else { flush(); prevd = -1; } } flush(); return w;
 }
 inline double tsim(const std::string & name, const std::string & title) {
     std::string a = normkey(strip_name(name)), b = normkey(title);

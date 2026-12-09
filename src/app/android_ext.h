@@ -1,7 +1,7 @@
 #pragma once
 /* android_ext.h -- t137 (지시 #490, 공지 482~486): 안드로이드 전용.
  * 라이브러리 기본 폴더 = 내부 저장소/Kyuhachi (games\ fonts\), 등록 폴더 목록, 패드 라벨 방식, 소리 버퍼, 앱 생명주기·장치 로그, 상태 불러오기 진단.
- * 설정은 <앱 폴더>\android.ini (padlayout= auto|retro|xbox · sndbuf= 0..3 · lib= 경로 여러 줄). settings.ini 키는 건드리지 않는다. */
+ * 설정은 <앱 폴더>\android.ini (padlayout_android= auto|retro|xbox · sndbuf= 0..3 · cpucore_android= 0|1 · lib= 경로 여러 줄). settings.ini 키는 건드리지 않는다. (K-001) */
 #include <string>
 #include <vector>
 #include <algorithm>   /* E3R: SD 후보 정렬 */
@@ -27,24 +27,27 @@ static void kha_cfg_load(void) {
     kha_pad_swap_reg();
     ov::g_kha_save = kha_cfg_save;
     g_kha_libs.clear();
-    FILE * f = fopen(kha_cfgpath().c_str(), "r"); if (!f) { gh_log("KHA cfg: android.ini missing (defaults padlayout=auto sndbuf=%d)", ov::g_sndbuf); return; }
+    bool got_pl = false, got_cc = false;   /* K-001: 새 이름이 있으면 옛 이름 줄은 무시 */
+    FILE * f = fopen(kha_cfgpath().c_str(), "r"); if (!f) { gh_log("KHA cfg: android.ini missing (defaults padlayout_android=auto sndbuf=%d)", ov::g_sndbuf); return; }
     char ln[1100];
     while (fgets(ln, sizeof ln, f)) {
         std::string s = ln; while (!s.empty() && (s.back() == '\n' || s.back() == '\r')) s.pop_back();
         size_t e = s.find('='); if (e == std::string::npos) continue; std::string k = s.substr(0, e), v = s.substr(e + 1);
-        if (k == "padlayout") ov::g_lblcfg = (v == "retro") ? 1 : (v == "xbox") ? 2 : 0;
+        if (k == "padlayout_android") { ov::g_lblcfg = (v == "retro") ? 1 : (v == "xbox") ? 2 : 0; got_pl = true; }
+        else if (k == "padlayout" && !got_pl) ov::g_lblcfg = (v == "retro") ? 1 : (v == "xbox") ? 2 : 0;   /* K-001: 옛 이름 호환(새 이름이 파일에 있으면 무시) */
         else if (k == "sndbuf") { int n = atoi(v.c_str()); if (n >= 0 && n < 4) ov::g_sndbuf = n; }
-        else if (k == "cpucore") { ov::g_cpucore = atoi(v.c_str()) ? 1 : 0; }   /* t733: 줄이 없으면 기본(빠름) */
+        else if (k == "cpucore_android") { ov::g_cpucore = atoi(v.c_str()) ? 1 : 0; got_cc = true; }   /* t733: 줄이 없으면 기본(빠름) (K-001) */
+        else if (k == "cpucore" && !got_cc) { ov::g_cpucore = atoi(v.c_str()) ? 1 : 0; }   /* K-001: 옛 이름 호환 */
         else if (k == "lib" && !v.empty()) g_kha_libs.push_back(v);
         else if (k == "fontdir") ov::g_kha_fontdir = v;   /* E3R */
     }
     fclose(f);
-    gh_log("KHA cfg: padlayout=%s sndbuf=%d libs=%d", ov::g_lblcfg == 1 ? "retro" : ov::g_lblcfg == 2 ? "xbox" : "auto", ov::g_sndbuf, (int)g_kha_libs.size());
+    gh_log("KHA cfg: padlayout_android=%s sndbuf=%d libs=%d", ov::g_lblcfg == 1 ? "retro" : ov::g_lblcfg == 2 ? "xbox" : "auto", ov::g_sndbuf, (int)g_kha_libs.size());
 }
 static void kha_cfg_save(void) {
     FILE * f = fopen(kha_cfgpath().c_str(), "w"); if (!f) { gh_log("KHA cfg: save failed"); return; }
-    fprintf(f, "padlayout=%s\nsndbuf=%d\n", ov::g_lblcfg == 1 ? "retro" : ov::g_lblcfg == 2 ? "xbox" : "auto", ov::g_sndbuf);
-    fprintf(f, "cpucore=%d\n", ov::g_cpucore);   /* t733 */
+    fprintf(f, "padlayout_android=%s\nsndbuf=%d\n", ov::g_lblcfg == 1 ? "retro" : ov::g_lblcfg == 2 ? "xbox" : "auto", ov::g_sndbuf);
+    fprintf(f, "cpucore_android=%d\n", ov::g_cpucore);   /* t733 (K-001) */
     for (auto & d : g_kha_libs) fprintf(f, "lib=%s\n", d.c_str());
     if (!ov::g_kha_fontdir.empty()) fprintf(f, "fontdir=%s\n", ov::g_kha_fontdir.c_str());   /* E3R */
     fclose(f);
@@ -240,6 +243,8 @@ static std::string kha_mixer_patch(std::string cc) {
 }
 
 /* ---- t145: 안드로이드 프로세스 재시작 (메인 메뉴로 → 창 안 전환 불가일 때의 폴백). 인자를 next_args.txt 에 적고 KhActivity.khRestart() → 별 프로세스 KhPhoenix 가 이 프로세스를 끝내고 앱을 다시 띄운다. */
+/* K-050 (K-041R-s1): relaunch가 성공하면 표시를 켠다. gh_finish 의 next_args 삭제가 방금 요청한 재시작까지 지우지 않게 한다. */
+static bool g_kha_relaunch_ok = false;
 #include <jni.h>
 #include <sys/stat.h>
 #include <unistd.h>
@@ -253,6 +258,7 @@ extern "C" bool kha_relaunch_c(const char * cmd) {
     jclass c = env->GetObjectClass(act); jmethodID m = c ? env->GetMethodID(c, "khRestart", "()V") : NULL;
     if (!m) { if (env->ExceptionCheck()) env->ExceptionClear(); gh_log("KHA relaunch: khRestart missing"); return false; }
     env->CallVoidMethod(act, m); if (env->ExceptionCheck()) { env->ExceptionClear(); gh_log("KHA relaunch: exception"); return false; }
+    g_kha_relaunch_ok = true;   /* K-050: 이 프로세스의 gh_finish 가 next_args 를 지우지 않게 한다 */
     gh_log("KHA relaunch requested: %s", cmd); fflush(NULL); return true;
 }
 /* v076c #3852: 앱 아이콘 A/B 전환(KhActivity.khSetIcon) */

@@ -19,7 +19,7 @@ inline void Ui::k_tpl(UKey k, Act & a) {
     auto mv = [&](int & s, int cnt) { if (cnt < 1) cnt = 1; if (k == UK_UP) s = (s + cnt - 1) % cnt; else if (k == UK_DOWN) s = (s + 1) % cnt; };
     do {
             mv(sel, 10);
-            if (k == UK_OK) { if (sel == 9) shr_open_import(); else begin_new_tpl(sel); } else if (k == UK_CANCEL) { sel = 0; scr = S_ENT; }
+            if (k == UK_OK) { if (sel == 9) shr_open_import(); else begin_new_tpl_quick(sel); } else if (k == UK_CANCEL) { sel = 0; scr = S_ENT; }   /* K-060b #16: 바로 등록(편집은 ENT □) */
             break;
     } while (0);
 }

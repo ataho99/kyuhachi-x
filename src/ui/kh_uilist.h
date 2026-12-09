@@ -20,7 +20,7 @@ inline void fill(ui::UiGame & g, const std::string & dir, const std::string & im
             if (t == "kr" || t == "ko") g.plang = "ko"; else if (t == "en" || t == "eng") g.plang = "en"; else if (t == "zh" || t == "cn" || t == "chs" || t == "cht") g.plang = "zh";
             else if (t == "fr" || t == "de" || t == "es" || t == "pt" || t == "ru" || t == "it" || t == "th" || t == "vi") g.plang = t; }
         if (g.plang.empty() && (g.lang == "ko")) g.plang = "ko"; }
-    g.lang_exp.clear(); { prof::Ini ui_; if (prof::ini_load(dir + "/user.ini", ui_) && ui_.count("game") && ui_["game"].count("lang")) { std::string le = ui_["game"]["lang"]; if (le == "ko" || le == "jp") g.lang_exp = le; } }   /* t44a (#494): 사용자 지정 언어는 user.ini [game] lang= 만 본다(game.ini·DB 값과 구분) */
+    g.lang_exp.clear(); { prof::Ini ui_; if (prof::ini_load(dir + "/user.ini", ui_) && ui_.count("game")) { std::string le; auto git = ui_["game"].find("game_lang"); if (git == ui_["game"].end()) git = ui_["game"].find("lang"); if (git != ui_["game"].end()) le = git->second; if (le == "ko" || le == "jp") g.lang_exp = le; } }   /* t44a (#494): 사용자 지정 언어는 user.ini [game] game_lang= 만 본다(옛 lang= 호환, game.ini·DB 값과 구분) (K-001) */
     std::string o = kvs(kv, "order"); if (!o.empty()) g.order_n = atoi(o.c_str());
 }
 /* 항목 목록 읽기(game.ini + user.ini). 정의가 없으면 「자동 판정」 한 가지 */
@@ -29,7 +29,7 @@ inline void load_ents(ui::UiGame & g) {
     std::string def; std::vector<prof::EntInfo> es = prof::list_entries(g.dir, &def); g.defent = def;
     for (auto & e : es) {
         ui::UiEnt u; u.name = e.name; u.label = e.label; u.hidden = e.hidden; u.tag = e.tag == "game.ini" ? "game.ini" : e.tag;
-        prof::entry_kv(g.dir, e.name, u.kv); std::string lg = kvs(u.kv, "lang"); if (lg != "ko" && lg != "jp") lg = kvs(u.kv, "font_kind") == "jp" ? "jp" : g.lang; u.lang = lg;
+        prof::entry_kv(g.dir, e.name, u.kv); std::string lg = kvs(u.kv, "game_lang"); if (lg.empty()) lg = kvs(u.kv, "lang"); if (lg != "ko" && lg != "jp") lg = kvs(u.kv, "font_kind") == "jp" ? "jp" : g.lang; u.lang = lg;   /* K-001: lang = 옛 이름 호환 */
         g.ents.push_back(u);
     }
     if (g.ents.empty()) { ui::UiEnt u; u.pseudo = true; u.label = g.lang == "jp" ? phr_("원판 일본어") : phr_("기본"); u.tag = "자동"; u.lang = g.lang; g.ents.push_back(u); }

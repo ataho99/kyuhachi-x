@@ -30,7 +30,7 @@ inline void Ui::d_font(Canvas & c) {
     titlebar(c, ""); std::string ttl = fnt_mode == 0 ? phr_("한글 글꼴") : fnt_mode == 1 ? phr_("일본어 글꼴") : phr_("실행 방법 글꼴");
     rbox(c, 16, 24, 288, 296, WH, ttl.c_str());
     std::vector<std::string> r; std::vector<uint32_t> col; std::string curv = fnt_cur();
-    for (auto & o : fnt_opts) { r.push_back(std::string(o == curv ? "● " : "  ") + fit(o.empty() ? std::string(fnt_mode == 2 ? phr_("자동 (목록 기본)") : phr_("기본")) : (o == "#ly" ? std::string(phr_("한글패치 글꼴 배치")) + ": " + (kv_get("font_layout") == "B" ? "B" : "A") + " < >" : o == "#mk" ? std::string(phr_("내 글꼴 가져오기")) : o.compare(0, 2, "u_") == 0 ? std::string(phr_("내 글꼴")) + ": " + fontbake::label(o) : o), 220)); col.push_back((o == "#mk" || o == "#ly") ? (uint32_t)CY : 0u); }
+    for (auto & o : fnt_opts) { r.push_back(std::string(o == curv ? "● " : "  ") + fit(o.empty() ? std::string(fnt_mode == 2 ? phr_("자동 (목록 기본)") : phr_("기본")) : (o == "#ly" ? std::string(phr_("한글패치 글꼴 배치")) + ": " + (kv_get("font_layout") == "B" ? "B" : "A") + " < >" : o == "#mk" ? std::string(phr_("내 글꼴 가져오기")) : o.compare(0, 2, "u_") == 0 ? std::string(phr_("내 글꼴")) + ": " + kh_disp(fontbake::label(o)) : kh_disp(o)), 220)); col.push_back((o == "#mk" || o == "#ly") ? (uint32_t)CY : 0u); }
     if (fnt_opts.empty()) { r.push_back(phr_("(고를 수 있는 글꼴 없음)")); col.push_back(GY); }
     rowlist(c, 40, 48, 256, 9, r, sel, 24, &col);
     rbox(c, 320, 24, 304, 296, WH, phr_("미리보기"));
@@ -38,14 +38,14 @@ inline void Ui::d_font(Canvas & c) {
     if (pv == "#mk") pv = std::string();   /* t865 */
     if (pv == "#ly") { pv = kv_get("font"); if (pv.empty()) pv = fnt_default_name(); }   /* 5224 */
     const ov::BmpFont * bf = fnt_font(pv);
-    text(c, 340, 44, fit(pv.empty() ? std::string("-") : pv, 270), YL, K);
+    text(c, 340, 44, fit(pv.empty() ? std::string("-") : kh_disp(pv), 270), YL, K);
     { std::string grp; for (auto & f : fonts) if (f.name == pv) grp = f.group; text(c, 340, 64, fit(grp.empty() ? std::string(phr_("묶음 -")) : std::string(fontreg::group_label(grp)), 270), CY, K); }
     { std::string pp; for (auto & f : fonts) if (f.name == pv) pp = f.path;   /* E3R: 고른 글꼴의 폴더 */
       if (!pp.empty()) { size_t s1 = pp.find_last_of("\\/");
         std::string dr = s1 == std::string::npos ? pp : pp.substr(0, s1);
         size_t s2 = dr.find_last_of("\\/");
         size_t s0 = (s2 == std::string::npos || s2 == 0) ? std::string::npos : dr.find_last_of("\\/", s2 - 1);
-        text(c, 340, 260, fit(s0 == std::string::npos ? dr : dr.substr(s0 + 1), 270), CY, K); } }
+        text(c, 340, 260, fit(kh_disp(s0 == std::string::npos ? dr : dr.substr(s0 + 1)), 270), CY, K); } }
     if (bf) {   /* 5224: A 읽기(이 파일이 A 배치일 때) · B 읽기(이 파일이 B 배치일 때) 두 줄. 어느 줄이 글자로 보이는지 보고 A/B 를 고른다 */
         static std::string rbk_; static ov::BmpFont rb1_, rb2_; if (rbk_ != pv) { rbk_ = pv; std::vector<uint8_t> o_; fontbake::relayout(bf->d, false, o_, fontbake::KH_LAYOUTB_START_KU, fontbake::KH_LAYOUTB_START_TEN); rb1_.d.swap(o_); rb1_.ok = true; fontbake::relayout(bf->d, false, o_, fontbake::KH_FONTB_START_KU, fontbake::KH_FONTB_START_TEN); rb2_.d.swap(o_); rb2_.ok = true; }
         text_bmp(c, *bf, 340, 100, std::string("A  ") + phr_("가나다라마바사"), WH, K);

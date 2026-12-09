@@ -1,4 +1,33 @@
 /* app/main_core.h -- S9c: main() steps J-L: config, device init, run loop. Bodies moved unchanged from gensei_host.cpp main (as of t54u). Included in place before main; single translation unit. */
+#include "settings/kh_mimpi.h"   /* K-049: tool C:/D: mounts */
+#include "app/kh_g01_overlay_c.h"   /* K-029c: G01/G05 폰트 오버레이 (원본 읽기만, 캐시 사본을 font=에) */
+#include "app/kh_g02_overlay_c.h"   /* K-041R-s4: G02 12게임 별도 묶음 (K030i 2068칸). G01 DB에 섞지 않음 */
+#include "app/kh_font_src_c.h"   /* K-068: 글꼴 출처 판정 한 벌 (시작 토스트 + 「이 작품」 공용) */
+static void khf_toast(const char *key) {   /* K-068: 글꼴 출처 토스트 (기존 OSD 방식 재사용, 8초). 다른 안내가 이미 있으면 로그만 남긴다 */
+    if (!key || !*key) return;
+    gh_log("K068 font toast: %s", key);
+    if (gApp.osd.empty()) gh_osd(T(key), 8000);
+}
+static std::string khf_work_line(const std::string &id, const std::string &dir, const std::vector<std::string> &fds) {   /* K-068: 「이 작품」 한 줄. 부팅과 같은 판정(실제 프로필 disk[0..3]+swap 의 이름표 + 짝bmp 탐색, 공용 khfsrc). 조용함이면 빈 문자열. 1500ms 캐시 */
+    static std::string lk_; static unsigned lt_ = 0; static khfsrc::Kind lk2_ = khfsrc::SILENT; static bool have_ = false;
+    unsigned now_ = SDL_GetTicks();
+    if (have_ && id == lk_ && now_ - lt_ < 1500u) return lk2_ == khfsrc::SILENT ? std::string() : T(khfsrc::toast_key_of(lk2_));
+    khfsrc::Kind k = khfsrc::SILENT;
+    GProfile pr_;
+    if (!id.empty() && gh_profile(id, pr_, true)) {
+        std::vector<std::string> nm; nm.push_back(id); nm.push_back(dir);
+        for (size_t i = 0; i < fds.size(); i++) nm.push_back(fds[i]);
+        for (int di = 0; di < 4; di++) if (pr_.disk[di] && *pr_.disk[di]) nm.push_back(pr_.disk[di]);
+        std::vector<std::string> bb(nm);
+        for (size_t i = 0; i < pr_.swap.size(); i++) bb.push_back(pr_.swap[i]);
+        std::string gid = (pr_.id && *pr_.id) ? (gApp.exedir + "\\games\\" + std::string(pr_.id)) : std::string();
+        khfsrc::Sidecar sc = khfsrc::find_sidecar(bb, pr_.imgdir, gid);
+        k = khfsrc::kind_of(khfsrc::fam_g01(nm), khfsrc::fam_g02(nm), !sc.path.empty());
+    }
+    lk_ = id; lt_ = now_; lk2_ = k; have_ = true;
+    if (k == khfsrc::SILENT) return std::string();
+    return T(khfsrc::toast_key_of(k));
+}
 static void gh_main_conf() {
         /* the one section that lives in sdlmain.cpp: only what the subset reads */
         { Section_prop * s = control->AddSection_prop("sdl", &Gh_Null_Init); s->Add_string("output", Property::Changeable::Always, "surface"); }
@@ -24,19 +53,75 @@ static void gh_main_conf() {
                     "fixed 12000", "fixed 24000", "max" };
                 c += std::string("[cpu]\ncycles=") + CP[ci] + "\n"; }
             {   /* r020 (#247정정): 글꼴은 이름(kr_shinsun · kr_gulim · kr_dotum · jp_default → res\fonts\<이름>.bmp)으로 지정한다. 옛 파일 경로 지정도 읽는다. 보조 zip 은 더 뒤지지 않는다 */
-                auto ex = [](const std::string & p) { return plat::exists(p.c_str()); };
+                auto ex = [](const std::string & p) { return plat::exists_any(p); };   /* K-018j2: kv font= 한글 절대경로(UTF-8/ACP)도 와이드로 확인 */
                 std::string f0 = gApp.prof_.font; bool soft = false;
                 { auto fk = gApp.prof_.kv.find("font_kind");   /* t39 (#290/#291): 항목의 font= > 목록 기본 - 원판(jp)은 jp 글꼴, 한글판은 번들 한글(또는 설정에서 고른 같은 묶음 글꼴) */
                   if (f0.empty() && fk != gApp.prof_.kv.end() && fk->second == "jp") { f0 = gApp.ui_.font_jp.empty() ? std::string("jp_default") : gApp.ui_.font_jp; soft = true; }   /* 4963: jp 기본 = jp_maruminya(JIS 배치). 없으면 아래 soft 폴백이 번들 기본으로 */
                   else if (f0.empty() && fk != gApp.prof_.kv.end() && fk->second == "kr" && !gApp.ui_.font_kr.empty()) { f0 = gApp.ui_.font_kr; soft = true; } }
-                if (!f0.empty()) {
+                /* K-036: 폰트 참조 순서 개편 (슨상 방향: 게임 폴더 전용 폰트 우선, 한줌팩 pc98-fonts 구조에 기대지 않음).
+                 * 1) 게임 이미지와 같은 폴더·같은 이름의 .bmp 있으면 그걸 바탕
+                 * 2) 없으면 우리 기본 폰트(gh_default_font_path) 바탕
+                 * 3) DB 배치(G01 등) 있으면 바탕 위 한글 칸에 우리 글자 덮기 → 캐시 사본 → font=
+                 * 4) DB 배치 없으면: 옆 bmp 있으면 그 원본 그대로, 없으면 기본 폰트.
+                 * sidecar 판정: disk[0..3]+swap 베이스명의 같은 줄기 .bmp 를 imgdir → games/<id> → disk 자체 폴더 순으로 확인. */
+                /* K-068: 이름표(이름 규칙 한 벌) + 짝bmp 탐색 (공용 khfsrc). */
+                std::vector<std::string> khf_nm_;
+                if (gApp.cur_game >= 0 && gApp.cur_game < (int)gApp.ui_.games.size()) {
+                    khf_nm_.push_back(gApp.ui_.games[gApp.cur_game].id); khf_nm_.push_back(gApp.ui_.games[gApp.cur_game].dir);
+                    for (size_t fi_ = 0; fi_ < gApp.ui_.games[gApp.cur_game].fds.size(); fi_++) khf_nm_.push_back(gApp.ui_.games[gApp.cur_game].fds[fi_]); }
+                for (int di_ = 0; di_ < 4; di_++)
+                    if (gApp.prof_.disk[di_] && *gApp.prof_.disk[di_]) khf_nm_.push_back(gApp.prof_.disk[di_]);
+                std::vector<std::string> khf_bb_(khf_nm_);
+                for (auto & s : gApp.prof_.swap) khf_bb_.push_back(s);
+                khfsrc::Sidecar k036_sc_ = khfsrc::find_sidecar(khf_bb_, gApp.prof_.imgdir, (gApp.prof_.id && *gApp.prof_.id) ? (gApp.exedir + "\\games\\" + std::string(gApp.prof_.id)) : std::string());
+                std::string k036_side = k036_sc_.path;
+                if (!k036_side.empty()) gh_log("K036 sidecar: %s (disk %s)", k036_side.c_str(), k036_sc_.from.c_str());
+                bool k036_fam = khfsrc::fam_g01(khf_nm_);
+                bool k036_g02 = khfsrc::fam_g02(khf_nm_); /* K-041R-s4: G02 별도 묶음 (K030i). G01 DB 혼입 금지 */
+                if (!k036_side.empty() || k036_fam || k036_g02) {
+                    std::string kbase = !k036_side.empty() ? k036_side : gh_default_font_path();
+                    if (!k036_side.empty()) gh_log("K036 base: sidecar %s", kbase.c_str()); else gh_log("K036 base: default (no sidecar) %s", kbase.c_str());
+                    { auto lk_ = gApp.prof_.kv.find("font_layout"); auto fk_ = gApp.prof_.kv.find("font_kind");
+                      if (lk_ != gApp.prof_.kv.end() && lk_->second == "B" && !(fk_ != gApp.prof_.kv.end() && fk_->second == "jp")) {
+                        std::vector<uint8_t> ab_, bb2_; if (gh_read_all(kbase, ab_) && ov::BmpFont::check_mem(ab_, NULL)) {
+                          fontbake::relayout(ab_, true, bb2_); const std::string dd_ = gApp.savedir + "\\_layoutB"; plat::mkdir(gApp.savedir.c_str()); plat::mkdir(dd_.c_str());
+                          size_t sl_ = kbase.find_last_of("\\/"); std::string dst_ = dd_ + "\\" + (sl_ == std::string::npos ? kbase : kbase.substr(sl_ + 1));
+                          if (gh_write_all(dst_, bb2_)) { gh_log("K036 layoutB: %s -> %s", kbase.c_str(), dst_.c_str()); kbase = dst_; } } } }
+                    std::string kfp;
+                    if (k036_fam) {
+                        gh_log("K052 overlay G01 apply %s", kbase.c_str()); /* K-041R-s4: 묶음명 로그 */
+                        std::vector<uint8_t> ob_, nb_;
+                        if (gh_read_all(kbase, ob_) && ob_.size() == g01ov::BMP_SIZE) { nb_ = ob_; ::g_ovfont_dir = gApp.exedir;
+                            int ovn_ = g01ov::overlay_apply(nb_, get_glyph_for_overlay);
+                            if (ovn_ >= 0) { const std::string cp_ = g01ov::cache_path_for(gApp.savedir, kbase, ob_.size());
+                                plat::mkdir(gApp.savedir.c_str()); plat::mkdir((gApp.savedir + "\\_krpatch").c_str());
+                                if (gh_write_all(cp_, nb_)) { gh_log(T("font_overlay_saved"), kbase.c_str(), cp_.c_str(), ovn_); kfp = cp_; khf_toast("fontov_g01"); }
+                                else { gh_log(T("font_overlay_wfail")); kfp = kbase; khf_toast("fontov_fail"); } }
+                            else { gh_log(T("font_overlay_rfail")); kfp = kbase; khf_toast("fontov_fail"); } }
+                        else { gh_log(T("font_overlay_rfail")); kfp = kbase; khf_toast("fontov_fail"); }
+                    } else if (k036_g02) {
+                        gh_log("K052 overlay G02 apply %s", kbase.c_str()); /* K-041R-s4: 묶음명 로그 */
+                        std::vector<uint8_t> ob_, nb_;
+                        if (gh_read_all(kbase, ob_) && ob_.size() == g02ov::BMP_SIZE) { nb_ = ob_; ::g_ovfont_dir = gApp.exedir;
+                            int ovn_ = g02ov::overlay_apply(nb_, get_glyph_for_overlay);
+                            if (ovn_ >= 0) { const std::string cp_ = g01ov::cache_path_for(gApp.savedir, kbase, ob_.size());
+                                plat::mkdir(gApp.savedir.c_str()); plat::mkdir((gApp.savedir + "\\_krpatch").c_str());
+                                if (gh_write_all(cp_, nb_)) { gh_log(T("font_overlay_saved"), kbase.c_str(), cp_.c_str(), ovn_); kfp = cp_; khf_toast("fontov_g02"); }
+                                else { gh_log(T("font_overlay_wfail")); kfp = kbase; khf_toast("fontov_fail"); } }
+                            else { gh_log(T("font_overlay_rfail")); kfp = kbase; khf_toast("fontov_fail"); } }
+                        else { gh_log(T("font_overlay_rfail")); kfp = kbase; khf_toast("fontov_fail"); }
+                    } else { kfp = kbase; gh_log("K036 no-DB: sidecar as-is %s", kfp.c_str()); khf_toast("fontov_side"); }
+                    if (!kfp.empty()) c += "[pc98]\npc-98 anex86 font=" + kfp + "\n";
+                } else if (!f0.empty()) {
                     bool isname = f0.find_first_of("\\/:.") == std::string::npos; std::string fp;
                     if (isname) { std::string p = gh_res_font_path(f0); if (ex(p)) { fp = p; gh_log("글꼴 이름 %s -> %s", f0.c_str(), p.c_str()); } }
                     else {
                         bool abs = f0.size() > 1 && (f0[1] == ':' || f0[0] == '\\');
                         std::vector<std::string> cand; if (abs) cand.push_back(f0); else {
-                            cand.push_back(gApp.prof_.imgdir + "\\" + f0); auto sd = gApp.prof_.kv.find("srcdir"); if (sd != gApp.prof_.kv.end() && !sd->second.empty()) cand.push_back(sd->second + "\\" + f0);
-                            cand.push_back(gApp.exedir + "\\games\\" + std::string(gApp.prof_.id ? gApp.prof_.id : "") + "\\" + f0); cand.push_back(gApp.exedir + "\\" + f0); cand.push_back(f0); }
+                            cand.push_back(gApp.prof_.imgdir + "\\" + f0);
+                            cand.push_back(gApp.exedir + "\\games\\" + std::string(gApp.prof_.id ? gApp.prof_.id : "") + "\\" + f0); cand.push_back(gApp.exedir + "\\" + f0); cand.push_back(f0);
+                            { auto sd = gApp.prof_.kv.find("srcdir"); if (sd != gApp.prof_.kv.end() && !sd->second.empty()) cand.push_back(sd->second + "\\" + f0); } /* K-036: srcdir(pc98-fonts 등) 참조는 마지막 예비로 */
+                        }
                         for (auto & x : cand) if (ex(x)) { fp = x; break; }
                     }
                     if (fp.empty()) {
@@ -57,6 +142,50 @@ static void gh_main_conf() {
                                 const size_t sl_ = fp.find_last_of("\\/"); const std::string dst_ = dd_ + "\\" + (sl_ == std::string::npos ? fp : fp.substr(sl_ + 1));
                                 if (gh_write_all(dst_, bb_)) { gh_log("글꼴 배치 B: %s -> %s (5224)", fp.c_str(), dst_.c_str()); fp = dst_; } else gh_log("WARN: 글꼴 배치 B 사본 쓰기 실패 -> A 그대로 (5224)");
                             } else gh_log("WARN: 글꼴 배치 B: 글꼴 읽기·형식 실패 -> A 그대로 (5224)");
+                        }
+                    }
+                    /* K-029c (K-029 main_core_hook_b.diff 적용 — 문맥 1줄 수정: diff 첫줄 "글리프 읽기"를 실제 59행 "글꼴 읽기"로 맞춤. #2552):
+                     * 새 훅 자리 = 아래 font= 줄 앞. G01 묶음(G01+G03+G04 37게임 + G05 2게임 = 39게임, 같은 2350칸 표)이면
+                     * 원본 bmp(fp)를 읽어 g01ov::overlay_apply로 덮은 복사본을 캐시 폴더에 쓰고
+                     * font=에 복사본 경로를 넣는다. 원본은 읽기만. 실패하면 fp 그대로(원본 경로).
+                     * 캐시: <savedir>\_krpatch\<원본베이스>_<fnv1a8>.bmp (gApp.savedir 흐름, _layoutB와 같은 방식).
+                     * 묶음 판정: 게임 id·dir·fds 베이스네임을 g01ov::is_g01_family_key로 대조
+                     * (DB game_batch_db_c.tsv 39행과 같은 표. 확장자 제외·대소문자 무시).
+                     * 글리프 공급 get_glyph_for_overlay = kyuhachi_font.fnt 전용 로더 (kh_g01_overlay_c.h, headless 대응). */
+                    if (!fp.empty() && gApp.cur_game >= 0 && gApp.cur_game < (int)gApp.ui_.games.size()) {
+                        bool fam_ = khfsrc::fam_g01(khf_nm_);
+                        bool g02_ = false; /* K-041R-s4: G02 별도 묶음 */
+                        if (!fam_) g02_ = khfsrc::fam_g02(khf_nm_);
+                        if (fam_) {
+                            gh_log("K052 overlay G01 apply %s", fp.c_str()); /* K-041R-s4: 묶음명 로그 */
+                            std::vector<uint8_t> ob_, nb_;
+                            if (gh_read_all(fp, ob_) && ob_.size() == g01ov::BMP_SIZE) {
+                                nb_ = ob_;
+                                ::g_ovfont_dir = gApp.exedir; /* 글리프용 FONTX2를 읽을 exe 폴더 */
+                                int ovn_ = g01ov::overlay_apply(nb_, get_glyph_for_overlay);
+                                if (ovn_ >= 0) {
+                                    const std::string cp_ = g01ov::cache_path_for(gApp.savedir, fp, ob_.size());
+                                    plat::mkdir(gApp.savedir.c_str());
+                                    plat::mkdir((gApp.savedir + "\\_krpatch").c_str());
+                                    if (gh_write_all(cp_, nb_)) { gh_log(T("font_overlay_saved"), fp.c_str(), cp_.c_str(), ovn_); fp = cp_; khf_toast("fontov_g01"); }   /* K-032: T(표 조회)로 — 원문 리터럴 제거 (check2) */
+                                    else { gh_log(T("font_overlay_wfail")); khf_toast("fontov_fail"); }   /* K-032: T(표 조회)로 */
+                                }
+                            } else { gh_log(T("font_overlay_rfail")); khf_toast("fontov_fail"); }   /* K-032: T(표 조회)로 — 원문 리터럴 제거 (check2) */
+                        } else if (g02_) {
+                            gh_log("K052 overlay G02 apply %s", fp.c_str()); /* K-041R-s4: 묶음명 로그 */
+                            std::vector<uint8_t> ob_, nb_;
+                            if (gh_read_all(fp, ob_) && ob_.size() == g02ov::BMP_SIZE) {
+                                nb_ = ob_;
+                                ::g_ovfont_dir = gApp.exedir;
+                                int ovn_ = g02ov::overlay_apply(nb_, get_glyph_for_overlay);
+                                if (ovn_ >= 0) {
+                                    const std::string cp_ = g01ov::cache_path_for(gApp.savedir, fp, ob_.size());
+                                    plat::mkdir(gApp.savedir.c_str());
+                                    plat::mkdir((gApp.savedir + "\\_krpatch").c_str());
+                                    if (gh_write_all(cp_, nb_)) { gh_log(T("font_overlay_saved"), fp.c_str(), cp_.c_str(), ovn_); fp = cp_; khf_toast("fontov_g02"); }
+                                    else { gh_log(T("font_overlay_wfail")); khf_toast("fontov_fail"); }
+                                }
+                            } else { gh_log(T("font_overlay_rfail")); khf_toast("fontov_fail"); }
                         }
                     }
                     if (!fp.empty()) c += "[pc98]\npc-98 anex86 font=" + fp + "\n";
@@ -145,6 +274,9 @@ static void gh_main_devinit() {
         GH_INIT(PS1SOUND_Init());
         GH_INIT(DISNEY_Init());
         GH_INIT(GUS_Init());
+#ifdef KH_USE_FLUIDSYNTH   /* K-011: MPU-401 포트 → kh_midi_fluid (OFF이면 이 줄 없이 기존과 동일) */
+        GH_INIT(MPU401_Init());
+#endif
         GH_INIT(IDE_Init());
         GH_INIT(IMFC_Init());
         GH_INIT(INNOVA_Init());
@@ -164,6 +296,13 @@ static void gh_main_devinit() {
             control->ParseConfigString("gensei:dos0", gApp.ems_req ? "[dos]\nems=true\n" : "[dos]\nems=false\n");   /* PC-98 에서는 EMS 불필요 - bad_alloc 회피 */
             GH_INIT(DOS_Init()); GH_INIT(XMS_Init()); GH_INIT(EMS_Init()); GH_INIT(DOS_KeyboardLayout_Init()); GH_INIT(CDROM_Image_Init()); GH_INIT(MSCDEX_Init()); GH_INIT(DRIVES_Init()); GH_INIT(AUTOEXEC_Init());
             std::string ae = "[autoexec]\n";
+            if (gApp.prof_.kv.count("kind") && gApp.prof_.kv.at("kind") == "tool") {   /* K-049: tool run: C:=tools\<id> D:=music\, then game.ini autoexec */
+                std::string tid = (gApp.prof_.id && mim::is_tool_id(gApp.prof_.id)) ? gApp.prof_.id : "mimpi";
+                ae += "mount c \"" + mim::tools_dir(gApp.exedir) + "\\" + tid + "\"\n";
+                ae += "mount d \"" + mim::music_dir(gApp.exedir) + "\"\n";
+                ae += "c:\n";
+                gh_log("tool boot: C:=tools\\%s D:=music\\", tid.c_str());
+            }
             if (!gApp.prof_.cd.empty()) {   /* t835 (#1120): game.ini cdletter=q -> CD on that drive letter (d..z). No key = d: as before */
                 std::string cl_ = gApp.prof_.kv.count("cdletter") ? gApp.prof_.kv["cdletter"] : std::string("d");
                 if (cl_.size() == 1) cl_[0] = (char)tolower((unsigned char)cl_[0]);

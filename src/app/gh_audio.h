@@ -17,6 +17,7 @@ static void cb(void *, Uint8 * st, int len) {   /* SDL 이 장치 잠금을 잡�
         const int m = n > 8192 ? 8192 : n; for (int i = 0; i < m; i++) acc[i] = 0;
         for (size_t k = 0; k < vs.size(); k++) { Voice & v = vs[k]; const size_t left = v.pcm.size() - v.pos; const int c = (size_t)m < left ? m : (int)left; for (int i = 0; i < c; i++) acc[i] += v.pcm[v.pos + (size_t)i]; v.pos += (size_t)c; }
         for (int i = 0; i < m; i++) { int32_t s = acc[i]; o[i] = (int16_t)(s > 32767 ? 32767 : s < -32768 ? -32768 : s); }
+        /* K-011c: 신스 가산은 게임 코어 믹서 출력(core_patches 0010)으로 이사 — gau 콜백 호출 0 */
         o += m; n -= m;
     }
 }

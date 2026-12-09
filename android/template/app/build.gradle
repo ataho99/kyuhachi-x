@@ -17,8 +17,12 @@ android {
         applicationId "io.github.ataho99.kyuhachix"
         minSdkVersion 21
         targetSdkVersion 35
-        versionCode 55
-        versionName "0.7.5"
+        // K-004: 버전 단일 원천 = CMakeLists.txt (KH_VER_BASE / KH_VERSION_CODE 읽음, 하드코딩 금지)
+        def khCmake = new File(projectDir, '../../../CMakeLists.txt').getText('UTF-8')
+        def khDisp = (khCmake =~ /KH_VER_BASE\s+\\?"([^"\\]+)\\?"/)[0][1]
+        def khCodeTxt = (khCmake =~ /KH_VERSION_CODE\s+(\d+)/)[0][1]
+        versionCode khCodeTxt as int
+        versionName khDisp
         externalNativeBuild {
             cmake {
                 arguments "-DANDROID_APP_PLATFORM=android-21", "-DANDROID_STL=c++_static", "-DANDROID_SUPPORT_FLEXIBLE_PAGE_SIZES=ON"

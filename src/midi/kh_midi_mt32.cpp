@@ -1,0 +1,402 @@
+/* kh_midi_mt32.cpp -- K-066 bodies: MPU-401 bytes into munt libmt32emu.
+ *
+ * Compiled only when KH_USE_MT32 is defined (see CMakeLists).
+ * Default build never compiles this file, so OFF stays byte identical.
+ *
+ * All dispatch goes to the real munt C API; error paths return our status
+ * constants with the same values as FLUID_OK/FLUID_FAILED. ROM choice follows
+ * ui::midi_has_rom()-style existence checks (control+PCM pairs for
+ * mt32/ and cm32l/ under the midi_roms folder); misses report KH_MT32_NO_ROM
+ * instead of opening a ROM-less synth. No invented synthesis exists here.
+ */
+#ifdef KH_USE_MT32
+
+#include "midi/kh_midi_mt32.h"
+
+#include <cstddef>
+#include <cstdint>
+#include <cstdio>
+#include <cstdlib>
+#include <cstring>
+#include <mutex> /* K-075: 오디오 콜백 render와 메인 스레드 begin/end 사이 UAF 방지 */
+#include <string>
+#include <vector>
+
+#ifdef _WIN32
+#ifndef WIN32_LEAN_AND_MEAN
+#define WIN32_LEAN_AND_MEAN
+#endif
+#include <windows.h>  /* exe-side midi_roms (ACP fallback path only) */
+#endif
+
+#if defined(__ANDROID__)
+#include <android/log.h>  /* stderr is a null FILE* on Android (K-034) */
+#include <SDL_system.h>   /* SDL_AndroidGetExternalStoragePath */
+#endif
+
+/* munt C API (static link, no MT32EMU_SHARED -> empty export macros). */
+#include "c_interface/c_interface.h"
+
+namespace {
+
+/* K-075: 신스 상태(g_ctx/g_open/parse state) 뮤텍스. fluid 쪽과 같은 이유.
+ * 모든 public 진입에서 잠근다(재귀: begin이 end를 부른다). */
+static std::recursive_mutex g_mu;
+
+mt32emu_context g_ctx = NULL;
+int g_open = 0;
+int g_vol = 100; /* K-011b style: game MIDI gain 0..100 (default 100) */
+
+/* K-013 style: output rate = core mixer actual freq. g_rate is the
+ * MIXER_Init-tail push; g_opened_rate is what the open synth renders at.
+ * 0 = not fixed yet (native 32000 until the first set_rate).
+ * g_romdir remembers the resolved ROM folder from begin() so set_rate
+ * reopens the same ROMs (explicit rom_dir included). */
+unsigned g_rate = 0;
+unsigned g_opened_rate = 0;
+std::string g_romdir;
+
+unsigned long g_bytes = 0;
+unsigned long g_noteon = 0;
+
+/* UART parse state (same semantics as the fluid feed: running status,
+ * realtime passthrough, sysex collect). */
+unsigned char g_rs = 0;       /* running status (0 = none) */
+unsigned char g_want = 0;     /* data bytes still needed */
+unsigned char g_buf[3];       /* status + data */
+unsigned char g_have = 0;
+unsigned char g_sx[4096];     /* sysex collect including F0 */
+unsigned g_sx_len = 0;
+int g_sx_on = 0;
+
+int rate_valid(unsigned r) { return (r >= 8000 && r <= 192000) ? 1 : 0; }
+
+void log_line(const char *s) {
+#ifdef __ANDROID__
+    __android_log_print(ANDROID_LOG_INFO, "kh_mt32", "%s", s ? s : "");
+#else
+    fprintf(stderr, "%s\n", s ? s : "");
+    fflush(stderr);
+#endif
+}
+
+/* ROM file candidate, relative to the midi_roms folder. */
+bool file_ok(const std::string &p) {
+    FILE *f = fopen(p.c_str(), "rb");
+    if (f) { fclose(f); return true; }
+    return false;
+}
+std::string joinp(const std::string &d, const std::string &n) {
+    if (d.empty() || n.empty()) return std::string();
+    std::string o = d;
+    char last = o[o.size() - 1];
+    if (last != '/' && last != '\\') o += '/';
+    o += n;
+    return o;
+}
+
+/* Default midi_roms search (mirrors the fluid exe-side soundfonts logic):
+ * 1) arg rom_dir when given, 2) exe-side midi_roms (win) / external storage
+ * (android), 3) ./midi_roms. Returns the first dir holding a control ROM. */
+std::string default_rom_dir(const char *want) {
+    std::vector<std::string> cands;
+    if (want && *want) cands.push_back(want);
+#ifdef _WIN32
+    {
+        wchar_t w[MAX_PATH];
+        DWORD n = GetModuleFileNameW(NULL, w, MAX_PATH);
+        if (n > 0 && n < MAX_PATH) {
+            /* W -> UTF-8 (fluid K-018j lesson: ACP bytes break UTF-8 open). */
+            int u = WideCharToMultiByte(CP_UTF8, 0, w, -1, NULL, 0, NULL, NULL);
+            if (u > 1) {
+                std::string s((size_t)u - 1, '\0');
+                WideCharToMultiByte(CP_UTF8, 0, w, -1, &s[0], u, NULL, NULL);
+                size_t p = s.find_last_of("\\/");
+                if (p != std::string::npos) cands.push_back(s.substr(0, p) + "\\midi_roms");
+            }
+        }
+    }
+#elif defined(__ANDROID__)
+    {
+        const char *ext = SDL_AndroidGetExternalStoragePath();
+        if (ext && *ext) cands.push_back(std::string(ext) + "/midi_roms");
+    }
+#endif
+    cands.push_back("midi_roms");
+    for (size_t i = 0; i < cands.size(); i++) {
+        const std::string &d = cands[i];
+        if (file_ok(joinp(d, "mt32/MT32_CONTROL.ROM"))) return d;
+        if (file_ok(joinp(d, "cm32l/CM32L_CONTROL.ROM"))) return d;
+    }
+    return cands.empty() ? std::string() : cands[0];
+}
+
+int send_msg(unsigned char st, unsigned char d1, unsigned char d2, int ndata) {
+    if (g_ctx == NULL || !g_open) return KH_MT32_FAILED;
+    mt32emu_bit32u msg = st | ((mt32emu_bit32u)d1 << 8);
+    if (ndata > 1) msg |= ((mt32emu_bit32u)d2 << 16);
+    mt32emu_return_code rc = mt32emu_play_msg(g_ctx, msg);
+    return (rc == MT32EMU_RC_OK) ? 1 : KH_MT32_FAILED;
+}
+
+int feed(unsigned char b) {
+    g_bytes++;
+    if (b >= 0xF8) return 0; /* realtime: pass through, parse state kept */
+    if (b == 0xF0) {
+        g_sx_on = 1; g_sx_len = 0;
+        g_sx[g_sx_len++] = b;
+        g_rs = 0; g_want = 0; g_have = 0;
+        return 0;
+    }
+    if (g_sx_on) {
+        if (g_sx_len < sizeof g_sx) g_sx[g_sx_len++] = b;
+        if (b == 0xF7) {
+            g_sx_on = 0;
+            if (g_ctx == NULL || !g_open) return KH_MT32_FAILED;
+            mt32emu_return_code rc = mt32emu_play_sysex(g_ctx, g_sx, g_sx_len);
+            return (rc == MT32EMU_RC_OK) ? 1 : KH_MT32_FAILED;
+        }
+        return 0;
+    }
+    if (b >= 0x80) {
+        if (b >= 0xF0) { g_rs = 0; g_want = 0; g_have = 0; return 0; } /* tune/system common: drop */
+        g_rs = b; g_have = 0;
+        unsigned char hi = b & 0xF0;
+        g_want = (hi == 0xC0 || hi == 0xD0) ? 1 : 2;
+        g_buf[0] = b;
+        return 0;
+    }
+    if (g_rs == 0) return 0; /* data without status: drop */
+    g_buf[1 + g_have++] = b;
+    if (g_have < g_want) return 0;
+    g_have = 0;
+    unsigned char hi = g_rs & 0xF0;
+    int chan = g_rs & 0x0F;
+    if (hi == 0x90) {
+        if (g_buf[2]) g_noteon++;
+        return send_msg(g_rs, g_buf[1], g_buf[2], 2);
+    }
+    if (hi == 0x80) return send_msg(g_rs, g_buf[1], g_buf[2], 2);
+    if (hi == 0xB0) return send_msg(g_rs, g_buf[1], g_buf[2], 2);
+    if (hi == 0xE0) return send_msg(g_rs, g_buf[1], g_buf[2], 2);
+    if (hi == 0xC0 || hi == 0xD0) return send_msg(g_rs, g_buf[1], 0, 1);
+    if (hi == 0xA0) return send_msg(g_rs, g_buf[1], g_buf[2], 2);
+    (void)chan;
+    return 0;
+}
+
+void close_synth(void) {
+    if (g_ctx != NULL) {
+        if (g_open) { mt32emu_close_synth(g_ctx); g_open = 0; }
+        mt32emu_free_context(g_ctx);
+        g_ctx = NULL;
+    }
+    g_rs = 0; g_want = 0; g_have = 0; g_sx_on = 0; g_sx_len = 0;
+}
+
+/* Open at `rate` (0 = native, no resample). Returns OK/NO_ROM/FAILED. */
+int open_at(const std::string &romdir, unsigned rate) {
+    close_synth();
+    mt32emu_report_handler_i rh;
+    rh.v0 = NULL; /* default handler */
+    g_ctx = mt32emu_create_context(rh, NULL);
+    if (g_ctx == NULL) return KH_MT32_FAILED;
+    static const char *const files[] = {
+        "mt32/MT32_CONTROL.ROM", "mt32/MT32_PCM.ROM",
+        "cm32l/CM32L_CONTROL.ROM", "cm32l/CM32L_PCM.ROM",
+        NULL
+    };
+    int added = 0;
+    for (int i = 0; files[i]; i++) {
+        std::string p = joinp(romdir, files[i]);
+        if (!file_ok(p)) {
+            char msg[600];
+            snprintf(msg, sizeof msg, "kh_mt32: missing %s", p.c_str());
+            log_line(msg);
+            continue;
+        }
+        mt32emu_return_code arc = mt32emu_add_rom_file(g_ctx, p.c_str());
+        if (arc == MT32EMU_RC_OK || arc == MT32EMU_RC_ADDED_CONTROL_ROM ||
+            arc == MT32EMU_RC_ADDED_PCM_ROM || arc == MT32EMU_RC_ADDED_PARTIAL_CONTROL_ROM ||
+            arc == MT32EMU_RC_ADDED_PARTIAL_PCM_ROM) added++;
+        else {
+            char msg[600];
+            snprintf(msg, sizeof msg, "kh_mt32: add rejected rc=%d %s", (int)arc, p.c_str());
+            log_line(msg);
+        }
+    }
+    if (!added) { close_synth(); return KH_MT32_NO_ROM; }
+    if (rate_valid(rate)) mt32emu_set_stereo_output_samplerate(g_ctx, (double)rate);
+    if (mt32emu_open_synth(g_ctx) != MT32EMU_RC_OK) { close_synth(); return KH_MT32_FAILED; }
+    g_open = 1;
+    g_opened_rate = rate_valid(rate) ? rate : 0;
+    return KH_MT32_OK;
+}
+
+} /* namespace */
+
+void kh_mt32_set_rate(unsigned freq) {
+    std::lock_guard<std::recursive_mutex> lk(g_mu); /* K-075 */
+    if (!rate_valid(freq)) return;
+    g_rate = freq;
+    if (g_ctx != NULL && g_open && freq != g_opened_rate) {
+        /* Reopen on the same ROMs at the mixer freq (fluid K-013 lesson:
+         * the call happens before audio unpause, no callback race). */
+        if (open_at(g_romdir, freq) != KH_MT32_OK) {
+            char msg[256];
+            snprintf(msg, sizeof msg, "kh_mt32: set_rate %u reopen failed", freq);
+            log_line(msg);
+        }
+    }
+}
+
+int kh_mt32_begin(const struct kh_mt32_begin_arg *arg) {
+    std::lock_guard<std::recursive_mutex> lk(g_mu); /* K-075 */
+    kh_mt32_end();
+    std::string d = default_rom_dir(arg ? arg->rom_dir : NULL);
+    g_romdir = d;
+    unsigned rate = 0;
+    if (rate_valid(g_rate)) rate = g_rate;
+    else if (arg && rate_valid(arg->rate)) rate = arg->rate;
+    int rc = open_at(d, rate);
+    if (rc == KH_MT32_NO_ROM) {
+        char msg[512];
+        snprintf(msg, sizeof msg, "kh_mt32: no ROM in %s -> GM fallback (MT-32 ROM이 없어 기본 GM으로 냅니다)",
+                 d.c_str());
+        log_line(msg);
+    } else if (rc != KH_MT32_OK) {
+        log_line("kh_mt32: engine open failed");
+        return KH_MT32_FAILED;
+    }
+    return rc;
+}
+
+void kh_mt32_end(void) {
+    std::lock_guard<std::recursive_mutex> lk(g_mu); /* K-075 */
+    close_synth();
+}
+
+int kh_mt32_data(const unsigned char *d, unsigned long n) {
+    std::lock_guard<std::recursive_mutex> lk(g_mu); /* K-075 */
+    if (d == NULL) return KH_MT32_FAILED;
+    int out = 0;
+    for (unsigned long i = 0; i < n; ++i) {
+        int rc = feed(d[i]);
+        if (rc < KH_MT32_OK) return rc;
+        out += rc;
+    }
+    return out;
+}
+
+int kh_mt32_byte(unsigned char b) {
+    std::lock_guard<std::recursive_mutex> lk(g_mu); /* K-075 */
+    return feed(b);
+}
+
+void kh_mt32_log_count(void) {
+    std::lock_guard<std::recursive_mutex> lk(g_mu); /* K-075 */
+    char msg[128];
+    snprintf(msg, sizeof msg, "kh_mt32_count bytes=%lu noteon=%lu", g_bytes, g_noteon);
+    log_line(msg);
+}
+
+int kh_mt32_ready(void) {
+    std::lock_guard<std::recursive_mutex> lk(g_mu); /* K-075 */
+    return (g_ctx != NULL && g_open) ? KH_MT32_OK : KH_MT32_FAILED;
+}
+
+int kh_mt32_noteon(int chan, int key, int vel) {
+    std::lock_guard<std::recursive_mutex> lk(g_mu); /* K-075 */
+    if (chan < 0 || chan > 15 || key < 0 || key > 127 || vel < 0 || vel > 127) return KH_MT32_FAILED;
+    if (vel) g_noteon++;
+    return send_msg((unsigned char)(0x90 | chan), (unsigned char)key, (unsigned char)vel, 2);
+}
+
+int kh_mt32_noteoff(int chan, int key) {
+    std::lock_guard<std::recursive_mutex> lk(g_mu); /* K-075 */
+    if (chan < 0 || chan > 15 || key < 0 || key > 127) return KH_MT32_FAILED;
+    return send_msg((unsigned char)(0x80 | chan), (unsigned char)key, (unsigned char)64, 2);
+}
+
+int kh_mt32_cc(int chan, int ctrl, int val) {
+    std::lock_guard<std::recursive_mutex> lk(g_mu); /* K-075 */
+    if (chan < 0 || chan > 15 || ctrl < 0 || ctrl > 127 || val < 0 || val > 127) return KH_MT32_FAILED;
+    return send_msg((unsigned char)(0xB0 | chan), (unsigned char)ctrl, (unsigned char)val, 2);
+}
+
+int kh_mt32_program_change(int chan, int program) {
+    std::lock_guard<std::recursive_mutex> lk(g_mu); /* K-075 */
+    if (chan < 0 || chan > 15 || program < 0 || program > 127) return KH_MT32_FAILED;
+    return send_msg((unsigned char)(0xC0 | chan), (unsigned char)program, 0, 1);
+}
+
+int kh_mt32_sysex(const char *data, int len) {
+    std::lock_guard<std::recursive_mutex> lk(g_mu); /* K-075 */
+    if (data == NULL || len <= 0) return KH_MT32_FAILED;
+    if (g_ctx == NULL || !g_open) return KH_MT32_FAILED;
+    mt32emu_return_code rc = mt32emu_play_sysex(g_ctx, (const mt32emu_bit8u *)data, (mt32emu_bit32u)len);
+    return (rc == MT32EMU_RC_OK) ? 1 : KH_MT32_FAILED;
+}
+
+int kh_mt32_vol_set(int v) {
+    std::lock_guard<std::recursive_mutex> lk(g_mu); /* K-075 */
+    if (v < 0) v = 0;
+    if (v > 100) v = 100;
+    g_vol = v;
+    return g_vol;
+}
+
+int kh_mt32_vol_get(void) {
+    std::lock_guard<std::recursive_mutex> lk(g_mu); /* K-075 */
+    return g_vol;
+}
+
+int kh_mt32_render_add_stereo(int16_t *out_lr, int n) {
+    std::lock_guard<std::recursive_mutex> lk(g_mu); /* K-075 */
+    if (out_lr == NULL || n <= 0) return KH_MT32_FAILED;
+    if (g_ctx == NULL || !g_open) return KH_MT32_FAILED; /* synth 없음: 무음 유지 */
+    static thread_local float tmp[8192 * 2]; /* interleaved stereo float, 아래에서 chunk (K-075: 스레드별) */
+    int done = 0;
+    while (done < n) {
+        int m = n - done;
+        if (m > 8192) m = 8192;
+        mt32emu_render_float(g_ctx, tmp, (mt32emu_bit32u)m);
+        int v = g_vol;
+        if (v < 0) v = 0;
+        if (v > 100) v = 100;
+        int16_t *o = out_lr + done * 2;
+        for (int i = 0; i < m * 2; i++) {
+            float f = tmp[i] * 32767.0f;
+            int s = (int)(f >= 0.0f ? f + 0.5f : f - 0.5f);
+            if (s > 32767) s = 32767;
+            if (s < -32768) s = -32768;
+            s = (s * v) / 100;
+            int t = (int)o[i] + s;
+            o[i] = (int16_t)(t > 32767 ? 32767 : t < -32768 ? -32768 : t);
+        }
+        done += m;
+    }
+    return KH_MT32_OK;
+}
+
+int kh_mt32_all_notes_off(int chan) {
+    std::lock_guard<std::recursive_mutex> lk(g_mu); /* K-075 */
+    int lo = chan, hi = chan;
+    if (chan < 0 || chan > 15) { lo = 0; hi = 15; }
+    for (int c = lo; c <= hi; c++) {
+        if (send_msg((unsigned char)(0xB0 | c), 123, 0, 2) < KH_MT32_OK) return KH_MT32_FAILED;
+    }
+    return KH_MT32_OK;
+}
+
+int kh_mt32_system_reset(void) {
+    std::lock_guard<std::recursive_mutex> lk(g_mu); /* K-075 */
+    int lo = 0, hi = 15;
+    for (int c = lo; c <= hi; c++) {
+        if (send_msg((unsigned char)(0xB0 | c), 121, 0, 2) < KH_MT32_OK) return KH_MT32_FAILED; /* reset controllers */
+        if (send_msg((unsigned char)(0xB0 | c), 123, 0, 2) < KH_MT32_OK) return KH_MT32_FAILED; /* all notes off */
+    }
+    return KH_MT32_OK;
+}
+
+#endif /* KH_USE_MT32 */
