@@ -112,6 +112,10 @@ void kh_fluid_set_rate(unsigned freq);
 int kh_fluid_vol_midi_set(int v);
 int kh_fluid_vol_midi_get(void);
 
+/* K-109: MIDI 리버브/코러스 단계 0 끔 1 약 2 기본 3 강. 열린 신스에 바로 걸고
+ * 저장해 두어 다음 Begin 때 다시 건다. 기본(2) = 기존과 같은 소리. */
+int kh_fluid_fx_set(int rev, int cho);
+
 /* K-013: 신스 PCM n프레임을 뽑아(합성기 생성 시점의 rate, 코어 믹서 실제
  * freq와 동일 — synth.sample-rate는 begin 인자 rate 또는 kh_fluid_set_rate
  * 값으로 설정, 고정값 없음) 스테레오->모노 평균

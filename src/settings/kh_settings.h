@@ -26,6 +26,8 @@ struct Settings {
     int device = 0;     /* 0 기본 장치 */
     int midi_path = 0;    /* K-006: MIDI 경로 0=미지정·전역 따름 1=기본 GM 2=사용자 SF 3=ROM 음원 */
     int midi_synth = 0;   /* K-066: MIDI 음원 0=GM 1=MT-32 (게임별, fbit 52). 기본 GM. ROM 없으면 GM으로 폴백. K-083: 2=CM-32L 추가(1의 뜻 그대로) */
+    int midi_reverb = 2;   /* K-109: MIDI 리버브 0 끔 1 약 2 기본 3 강 (게임별, fbit 53). 기본 2 = 기존과 같은 소리 */
+    int midi_chorus = 2;   /* K-109: MIDI 코러스 0 끔 1 약 2 기본 3 강 (게임별, fbit 54). 기본 2 = 기존과 같은 소리. munt에는 없음 */
     std::string midi_sf;   /* K-007: 게임별 선택 사운드폰트 파일명(빈칸 = 자동·목록 첫째). 저장 키 midi_sf, fbit 50 */
     int pad = 0;        /* 0 일본식 ○결정 */
     int bmult = 1;      /* 0..4 = x2 x3 x4 x6 x8 */
@@ -141,6 +143,8 @@ static void ini_put(FILE * f, const Settings & s) {
     fprintf(f, "fpsdisp=%d\n", s.fpsd ? 1 : 0);   /* 0 도 쓴다: 작품 구역은 전역 값을 먼저 복사하므로 줄이 없으면 전역 켬이 새어 든다 */
     fprintf(f, "midi_path=%d\n", s.midi_path);   /* K-006: MIDI 경로 0 따름 1 기본GM 2 사용자SF 3 ROM음원 */
     fprintf(f, "midi_synth=%d\n", s.midi_synth);   /* K-066: MIDI 음원 0 GM 1 MT-32 (기본 GM). K-083: 2 CM-32L */
+    fprintf(f, "midi_reverb=%d\n", s.midi_reverb);   /* K-109: MIDI 리버브 0..3 (기본 2) */
+    fprintf(f, "midi_chorus=%d\n", s.midi_chorus);   /* K-109: MIDI 코러스 0..3 (기본 2) */
     if (!s.midi_sf.empty()) fprintf(f, "midi_sf=%s\n", s.midi_sf.c_str());   /* K-007: 빈칸이면 줄 없음(자동) */
 }
 static void ini_put_masked(FILE * f, const Settings & s, unsigned long long m) {   /* #587: 작품 구역에는 바꾼 줄만 쓴다 (비트 = Ui::fbit_of 순서) */
@@ -186,6 +190,8 @@ static void ini_put_masked(FILE * f, const Settings & s, unsigned long long m) {
     if (m & (1u << 30)) fprintf(f, "vofs=%d\n", s.vofs); if (m & (1ull << 32)) fprintf(f, "ovpos_mode=%d\n", s.ovpos_mode ? 1 : 0); if (m & (1ull << 33)) fprintf(f, "ovpos_edge=%d\n", s.ovpos_edge); if (m & (1ull << 34)) fprintf(f, "ovpos_align=%d\n", s.ovpos_align); if (m & (1ull << 35)) fprintf(f, "ovpos_free=%d\n", s.ovpos_free); if (m & (1ull << 36)) fprintf(f, "ovsize=%d\n", s.ovsize); if (m & (1ull << 37)) fprintf(f, "ovalpha=%d\n", s.ovalpha); if (m & (1ull << 38)) fprintf(f, "ovauto=%d\n", s.ovauto ? 1 : 0); if (m & (1ull << 39)) fprintf(f, "vpos=%d\n", s.vpos);   /* v076z: 0 도 쓴다 */   /* v076c #3841: 0 도 쓴다(전역이 0 이 아닐 때 이 작품만 0) */
     if (m & (1ull << 49)) fprintf(f, "midi_path=%d\n", s.midi_path);   /* K-006: 작품별 MIDI 경로 (fbit 49) */
     if (m & (1ull << 52)) fprintf(f, "midi_synth=%d\n", s.midi_synth);   /* K-066: 작품별 MIDI 음원 (fbit 52) */
+    if (m & (1ull << 53)) fprintf(f, "midi_reverb=%d\n", s.midi_reverb);   /* K-109: 작품별 MIDI 리버브 (fbit 53) */
+    if (m & (1ull << 54)) fprintf(f, "midi_chorus=%d\n", s.midi_chorus);   /* K-109: 작품별 MIDI 코러스 (fbit 54) */
     if (m & (1ull << 50)) { if (!s.midi_sf.empty()) fprintf(f, "midi_sf=%s\n", s.midi_sf.c_str()); else fprintf(f, "midi_sf=\n"); }   /* K-007: 작품별 선택 파일명 (fbit 50, 빈칸 = 자동) */
 }
 static inline int midi_synth_parse(const std::string & v) {   /* K-066b: gamedb [override] 칸 값. "mt32"|"mt-32"|"gm" + 0/1 숫자. 기본 GM(0). K-083: "cm32l"|"cm-32l"|2 추가(0..2). */
@@ -195,7 +201,7 @@ static inline int midi_synth_parse(const std::string & v) {   /* K-066b: gamedb 
     if (t == "gm") return 0;
     int n = atoi(t.c_str()); return n < 0 ? 0 : n > 2 ? 2 : n;
 }
-static bool ini_set(Settings & s, const std::string & k, int v) {   if (k == "fmresp") { s.fmresp = v < 0 ? 0 : v > 2 ? 2 : v; return true; }   if (k == "midi_path") { s.midi_path = v < 0 ? 0 : v > 3 ? 3 : v; return true; }   /* K-006 */   if (k == "midi_synth") { s.midi_synth = v < 0 ? 0 : v > 2 ? 2 : v; return true; }   /* K-066: 0 GM 1 MT-32. K-083: 2 CM-32L 추가, 기존 0/1 그대로. */   if (k == "cpucore_game" || k == "cpucore") { s.cpucore = v ? 1 : 0; return true; }   /* K-001: cpucore = 옛 이름 호환 읽기 */
+static bool ini_set(Settings & s, const std::string & k, int v) {   if (k == "fmresp") { s.fmresp = v < 0 ? 0 : v > 2 ? 2 : v; return true; }   if (k == "midi_path") { s.midi_path = v < 0 ? 0 : v > 3 ? 3 : v; return true; }   /* K-006 */   if (k == "midi_synth") { s.midi_synth = v < 0 ? 0 : v > 2 ? 2 : v; return true; }   /* K-066: 0 GM 1 MT-32. K-083: 2 CM-32L 추가, 기존 0/1 그대로. */   if (k == "midi_reverb") { s.midi_reverb = v < 0 ? 0 : v > 3 ? 3 : v; return true; }   /* K-109 */   if (k == "midi_chorus") { s.midi_chorus = v < 0 ? 0 : v > 3 ? 3 : v; return true; }   /* K-109 */   if (k == "cpucore_game" || k == "cpucore") { s.cpucore = v ? 1 : 0; return true; }   /* K-001: cpucore = 옛 이름 호환 읽기 */
     if (k == "bgfx") { s.bgfx = v < 0 ? 0 : v > 12 ? 12 : v; return true; }
     if (k == "bgspd") { s.bgspd = v < 0 ? 0 : v > 2 ? 2 : v; return true; }
     if (k == "bgbri") { s.bgbri = v < 0 ? 0 : v > 2 ? 2 : v; return true; }

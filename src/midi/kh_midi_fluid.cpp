@@ -21,6 +21,9 @@
 #include <mutex> /* K-075: 오디오 콜백(MIXER_CallBack)과 메인 스레드(begin/end) 사이 신스 UAF 방지 */
 #include <string>
 #include <vector> /* K-013: rate 변경 재오픈 시 sf 재장전 목록 */
+#ifndef _WIN32
+#include <dirent.h> /* K-132 */
+#endif
 
 #ifdef _WIN32
 #ifndef WIN32_LEAN_AND_MEAN
@@ -80,6 +83,34 @@ unsigned long g_midi_noteon = 0;
  * 새 설정 UI 없이 코드 상수 (vol_midi=100 기본과 곱합). */
 static float g_gain = 1.0f;
 
+/* K-109: MIDI 리버브/코러스 단계 저장값 (0 끔 1 약 2 기본 3 강, 기본 2 = 기존과 같은 소리).
+ * FluidSynth 기본값(리버브 on roomsize 0.5 damp 0.2 width 0.8 level 0.7 ·
+ * 코러스 on nr 3 level 0.6 speed 0.2 depth 4.25 type sine)을 기본 단계에 그대로 넣어
+ * 기본에서는 열기 직후 상태와 비트 동일. 약/강은 level만 바꾼다. */
+static int g_rev = 2, g_cho = 2;
+static void kh_fluid_fx_apply_locked(void) {   /* g_mu 를 쥔 채로. synth_create·외부 setter 공용 */
+    if (g_synth == NULL) return;
+    static const double rlv[4] = { 0.0, 0.35, 0.7, 1.0 };
+    if (g_rev == 0) fluid_synth_reverb_on(g_synth, -1, 0);
+    else {
+        fluid_synth_reverb_on(g_synth, -1, 1);
+        fluid_synth_set_reverb_group_roomsize(g_synth, -1, 0.5);
+        fluid_synth_set_reverb_group_damp(g_synth, -1, 0.2);
+        fluid_synth_set_reverb_group_width(g_synth, -1, 0.8);
+        fluid_synth_set_reverb_group_level(g_synth, -1, rlv[g_rev]);
+    }
+    static const double clv[4] = { 0.0, 0.3, 0.6, 1.2 };
+    if (g_cho == 0) fluid_synth_chorus_on(g_synth, -1, 0);
+    else {
+        fluid_synth_chorus_on(g_synth, -1, 1);
+        fluid_synth_set_chorus_group_nr(g_synth, -1, 3);
+        fluid_synth_set_chorus_group_level(g_synth, -1, clv[g_cho]);
+        fluid_synth_set_chorus_group_speed(g_synth, -1, 0.2);
+        fluid_synth_set_chorus_group_depth(g_synth, -1, 4.25);
+        fluid_synth_set_chorus_group_type(g_synth, -1, FLUID_CHORUS_MOD_SINE);
+    }
+}
+
 /* K-018i: 렌더 블록별 활성 목소리 수 로그.
  * 기본(환경변수 KH_VOICE_LOG 미설정): voices 변화가 있을 때만 1줄
  * (노트온 전후 구간만 남고 정상 구간은 조용 — 폭주 방지).
@@ -138,6 +169,7 @@ int synth_create(unsigned rate) {
         return FLUID_FAILED;
     }
     fluid_synth_set_gain(g_synth, g_gain); /* K-018i: 기본 0.2 대신 1.0 */
+    kh_fluid_fx_apply_locked();   /* K-109: 저장된 리버브/코러스 단계 (기본 2 = 기존과 같은 소리) */
     g_opened_rate = rate_valid(rate) ? rate : 0;
     return FLUID_OK;
 }
@@ -403,6 +435,18 @@ int load_one(const char *path) {
 
 } /* namespace */
 
+/* K-109: MIDI 리버브/코러스 단계 저장+열린 신스 적용 (외부 링키지 — 디스패처가 부른다).
+ * 단계 0 끔 1 약 2 기본 3 강. 기본(2) = 기존과 같은 소리. */
+int kh_fluid_fx_set(int rev, int cho) {
+    std::lock_guard<std::recursive_mutex> lk(g_mu); /* K-075 */
+    if (rev < 0) rev = 0; if (rev > 3) rev = 3;
+    if (cho < 0) cho = 0; if (cho > 3) cho = 3;
+    if (rev == g_rev && cho == g_cho) return 0;   /* 메뉴 루프 매 프레임 호출 — 바뀔 때만 건드린다 */
+    g_rev = rev; g_cho = cho;
+    kh_fluid_fx_apply_locked();
+    return 0;
+}
+
 /* K-013: MIXER_Init 꼬리에서 코어 믹서 실제 freq를 밀어 넣는다.
  * 신스가 이미 다른 rate로 열려 있으면 재오픈 + sf 재장전
  * (호출 시점은 SDL 오디오 unpause 전이라 콜백 경합 없음). */
@@ -421,6 +465,26 @@ void kh_fluid_set_rate(unsigned freq) {
             load_one(keep[i].c_str()); /* miss면 GM 슬롯 유지 (기존 동작) */
         }
     }
+}
+
+/* K-132: first *.sf2 / *.sf3 in a folder (name order), "" if none */
+static std::string first_soundfont(const char *dir) {
+    std::string best;
+    if (dir == NULL || dir[0] == '\0') return best;
+    auto take = [&best](const std::string &n) {
+        if (n.size() < 4) return;
+        std::string e = n.substr(n.size() - 4);
+        for (char &c : e) if (c >= 'A' && c <= 'Z') c = (char)(c - 'A' + 'a');
+        if ((e == ".sf2" || e == ".sf3") && (best.empty() || n < best)) best = n;
+    };
+#ifdef _WIN32
+    WIN32_FIND_DATAA fd;
+    HANDLE h = FindFirstFileA(join_path(dir, "*.sf?").c_str(), &fd);
+    if (h != INVALID_HANDLE_VALUE) { do { take(fd.cFileName); } while (FindNextFileA(h, &fd)); FindClose(h); }
+#else
+    if (DIR *d = opendir(dir)) { while (struct dirent *de = readdir(d)) take(de->d_name); closedir(d); }
+#endif
+    return best.empty() ? best : join_path(dir, best.c_str());
 }
 
 int kh_mpu401_begin(const struct kh_mpu401_begin_arg *arg) {
@@ -450,6 +514,29 @@ int kh_mpu401_begin(const struct kh_mpu401_begin_arg *arg) {
         fprintf(stderr, "kh_gain gain=%.2f\n", (double)fluid_synth_get_gain(g_synth));
         fflush(stderr);
 #endif
+        {   /* K-109: 현황 실측 1줄 (get API 값 그대로, 추정 없음). on/off는 저장 단계에서 옴(rev/cho 0=끔). */
+            double rs = -1, dp = -1, wd = -1, lv = -1, cl = -1, sp = -1, dt = -1;
+            int cn = -1, ct = -1;
+            fluid_synth_get_reverb_group_roomsize(g_synth, 0, &rs);
+            fluid_synth_get_reverb_group_damp(g_synth, 0, &dp);
+            fluid_synth_get_reverb_group_width(g_synth, 0, &wd);
+            fluid_synth_get_reverb_group_level(g_synth, 0, &lv);
+            fluid_synth_get_chorus_group_nr(g_synth, 0, &cn);
+            fluid_synth_get_chorus_group_level(g_synth, 0, &cl);
+            fluid_synth_get_chorus_group_speed(g_synth, 0, &sp);
+            fluid_synth_get_chorus_group_depth(g_synth, 0, &dt);
+            fluid_synth_get_chorus_group_type(g_synth, 0, &ct);
+            char fxm[256];
+            snprintf(fxm, sizeof fxm, "K109 fx rev=%d(%s) room=%.2f damp=%.2f width=%.2f level=%.2f cho=%d(%s) nr=%d level=%.2f speed=%.2f depth=%.2f type=%d",
+                     g_rev, g_rev == 0 ? "off" : "on", rs, dp, wd, lv,
+                     g_cho, g_cho == 0 ? "off" : "on", cn, cl, sp, dt, ct);
+#ifdef __ANDROID__
+            __android_log_print(ANDROID_LOG_INFO, "kh", "%s", fxm);
+#else
+            fprintf(stderr, "%s\n", fxm);
+            fflush(stderr);
+#endif
+        }
     }
     g_rs = 0;
     g_have = 0;
@@ -487,6 +574,10 @@ int kh_mpu401_begin(const struct kh_mpu401_begin_arg *arg) {
         if (load_one(p.c_str()) != FLUID_OK) {
             p = join_path(gmdir, "SC-55.sf2");
             load_one(p.c_str()); /* miss keeps synth open, silent */
+        }
+        if (g_sf_id == 0) {   /* K-132: any other soundfont the user put there */
+            const std::string any = first_soundfont(gmdir);
+            if (!any.empty()) load_one(any.c_str());
         }
         if (g_sf_id == 0) {
 #ifdef __ANDROID__

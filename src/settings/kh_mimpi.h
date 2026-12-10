@@ -36,12 +36,36 @@ struct EnsureRes { int made; int kept; bool complete; std::string note; EnsureRe
 
 /* K-085 ensure: only create dirs (tools\, music\, soundfonts\). No bundle
  * deploy, no game.ini creation, no tool_ids insert. */
+/* K-109: 9 Mutopia MIDI + MIDI_출처.txt seed. res\music\ (exe 옆, 읽기 전용 취급)에
+ * 있는 번들을 music\ (사용자 폴더)에 없으면 복사한다. 같은 이름 있으면
+ * 덮어쓰지 않고, res\music\ 자체가 없으면(안드 등) 아무것도 안 한다.
+ * NOTE: this file must not gain Hangul string literals (prebuild check2). */
 inline EnsureRes ensure(const std::string & exedir, bool is_restore) {
     EnsureRes r;
     (void)is_restore;
     plat::mkdir(tools_dir(exedir).c_str());
     plat::mkdir(music_dir(exedir).c_str());
     plat::mkdir((exedir + "\\soundfonts").c_str());
+    static const char * const k109m[] = {
+        "bach_toccata_fugue.mid", "bach_bwv910.mid", "grieg_mountain_king.mid",
+        "beethoven_egmont_overture_orch.mid", "beethoven_sym5_1_orch.mid",
+        "beethoven_sym7_1_orch.mid", "beethoven_violin_concerto_orch.mid",
+        "beethoven_piano_concerto3_orch.mid", "beethoven_quartet_op18no4_1.mid",
+        "MIDI_출처.txt"
+    };
+    for (size_t i = 0; i < sizeof k109m / sizeof k109m[0]; i++) {
+        std::string dst = music_dir(exedir) + "\\" + k109m[i];
+        if (plat::exists(dst)) { r.kept++; continue; }   /* 같은 이름 있으면 덮어쓰지 않음 */
+        std::string src = exedir + "\\res\\music\\" + k109m[i];
+        if (!plat::exists(src)) continue;   /* 번들 없음(안드 등) = 스킵 */
+        std::vector<unsigned char> b;
+        if (!read_all(src, b)) continue;
+        FILE * f = fopen(dst.c_str(), "wb");
+        if (!f) continue;
+        fwrite(b.data(), 1, b.size(), f);
+        fclose(f);
+        r.made++;
+    }
     r.complete = true;
     return r;
 }

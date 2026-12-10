@@ -55,14 +55,74 @@
 #include "ui/screens/touch.h"   /* t859-K: S_TOUCH */
 #include "ui/screens/mplay.h"   /* K-088: S_MPLAY MIDI 플레이어 */
 
+/* K-108: 별/UI 층 분리. UI 는 변화 있을 때만 재그리해 캐시(별 빠진 상태), 별은 매 프레임 합성.
+ * 겹침 순서는 기존과 동일(별 뒤, UI 불투명·상자 안쪽 어둡게·glow). 별 위치는 시간 기준 그대로(K-106).
+ * 캐시는 S_MAIN/S_PICK + 효과 미리보기(S_SCREEN+bgfx_pg)의 640x400 메뉴에만. 게임중·bgfx==0·변환캔버스·그 밖 화면은 기존 경로.
+ * UI 무효화 = 입력(U::key) + 500ms 하트비트(bgfx==0과 동일) + 상태키(scr/sel/cur/fxe/모양/언어/목록수).
+ * 합성은 캐시 복사+별점 수준(d=star*F/100+glow, 메뉴 전체 재그리기 없음). K-104 센서 안 깨우기·아래 화면·게임·소리 불변. */
 inline void Ui::draw(Canvas & c) {
     c.shim = !in_game && g.shim != 0 && !c.xf();
     ov::g_flat = (g.menuflat >= 1) && scr != S_OSK && !tmini;   /* K-092: 플랫 모양. K-092b: 1 플랫·2 플랫(가운데) 모두 상자 없음. 화면 키보드·작은 창·아래 화면은 그대로 */
     ov::g_center = (g.menuflat == 2) && scr != S_OSK && !tmini;   /* K-092b: 가운데 모드 */
     g_shim.mode = g.shim; g_shim.amp = g.shim_amp; g_shim.spd = g.shim_spd; g_shim.glow = g.shim_glow; g_shim.col = g.shim_col; g_shim.ms = ts_ms;
+    const bool pn_ = g_ui_panel_fn && g_ui_panel_fn();   /* v076o: 아래 화면에 메뉴가 있으면 배경 효과 상시 */
+    const int fxe = bgfx_pv() >= 0 ? bgfx_pv() : g.bgfx;   /* kx-bg: the effect page previews the cursor row */
+    const bool idle_scr = !in_game && (scr == S_MAIN || scr == S_PICK || (scr == S_SCREEN && bgfx_pg));
+    const bool star_on = idle_scr && fxe > 0 && !c.xf() && !c.nobg && c.w == 640 && c.h == 400;
+    if (!star_on) {
+        if (c.shim) g_shim_mask.assign((size_t)c.PW() * c.PH(), 0);
+        draw_body(c);
+        if (c.shim) { shim_glow(c); c.shim = false; }
+        k108_ok = false;
+        return;
+    }
+    const int coarse = ts_ms / 500;   /* UI 하트비트 500ms(bgfx==0과 동일). 별 합성은 50ms(uitest 루프). */
+    const bool key_ok = k108_ok && k108_scr == (int)scr && k108_sel == sel && k108_cur == cur
+        && k108_fxe == fxe && k108_shim == g.shim && k108_flat == (int)g.menuflat
+        && k108_games == (int)games.size() && k108_lang == lang && k108_coarse == coarse;
+    if (!key_ok) {
+        /* K-108 이중 렌더: 같은 UI 를 바탕 0x646464(A)/검정(B)에. A-B=어둡게 비율*100, B=glow+불투명색. */
+        static std::vector<uint32_t> tA, tB;
+        tA.assign((size_t)640 * 400, 0x00646464u); tB.assign((size_t)640 * 400, 0u);
+        Canvas qA = { tA.data(), 640, 400 }, qB = { tB.data(), 640, 400 };
+        qA.shim = qB.shim = c.shim; qA.bgfill = qB.bgfill = true;
+        if (c.shim) g_shim_mask.assign((size_t)640 * 400, 0);
+        draw_body(qA, true, 0x00646464u);   /* hits 갱신. 상자 어둡게·glow 유지, 별·바탕 제외 */
+        if (c.shim) g_shim_mask.assign((size_t)640 * 400, 0);
+        draw_body(qB, true, 0u);
+        if (qA.shim) { shim_glow(qA); qA.shim = false; }
+        if (qB.shim) { shim_glow(qB); qB.shim = false; }
+        k108_pack.assign((size_t)640 * 400, 0u);
+        for (size_t i = 0; i < (size_t)640 * 400; i++) {
+            const uint32_t a = tA[i], b = tB[i];
+            const int dr = (int)((a >> 16) & 255u) - (int)((b >> 16) & 255u);
+            const int dg = (int)((a >> 8) & 255u) - (int)((b >> 8) & 255u);
+            const int db = (int)(a & 255u) - (int)(b & 255u);
+            int f = (dr + dg + db) / 3; if (f < 0) f = 0; if (f > 255) f = 255;   /* 100=투명, 70=1회 어둡게, 0=불투명 */
+            k108_pack[i] = ((uint32_t)f << 24) | (b & 0xFFFFFFu);
+        }
+        k108_scr = (int)scr; k108_sel = sel; k108_cur = cur; k108_fxe = fxe;
+        k108_shim = g.shim; k108_flat = (int)g.menuflat; k108_games = (int)games.size();
+        k108_lang = lang; k108_coarse = coarse; k108_ok = true; k108_miss++;
+    } else k108_hits++;
     if (c.shim) g_shim_mask.assign((size_t)c.PW() * c.PH(), 0);
-    draw_body(c);
-    if (c.shim) { shim_glow(c); c.shim = false; }
+    c.unclip();
+    c.rect(0, 0, c.w, c.h, K);
+    c.bgfill = true;
+    bgx::draw(c, g, ts_ms, fxe);   /* 전 효과(fx 1~12) 같은 합성 경로. 위치는 시간 기반(K-106). */
+    uint32_t * d = c.p;
+    const uint32_t * s = k108_pack.data();
+    const size_t n = (size_t)640 * 400;
+    for (size_t i = 0; i < n; i++) {
+        const uint32_t p = s[i]; const unsigned f = p >> 24;
+        if (f == 0) { d[i] = p & 0xFFFFFFu; continue; }   /* 불투명 UI 그대로 */
+        const uint32_t st = d[i], gl = p & 0xFFFFFFu;
+        const unsigned r = (((st >> 16) & 255u) * f) / 100u + ((gl >> 16) & 255u);
+        const unsigned g2 = (((st >> 8) & 255u) * f) / 100u + ((gl >> 8) & 255u);
+        const unsigned b2 = ((st & 255u) * f) / 100u + (gl & 255u);
+        d[i] = ((r > 255u ? 255u : r) << 16) | ((g2 > 255u ? 255u : g2) << 8) | (b2 > 255u ? 255u : b2);
+    }
+    c.shim = false;
 }
 /* v076w: 아래 화면(pw x ph 실제 픽셀)에 메뉴를 그린다. 바깥(패널 전체)에 배경 효과를 먼저 깔고, 메뉴(640x400)는 가운데에 변환 캔버스로, 뒤로 화살표는 구석에 따로 */
 inline ov::PanelXf Ui::draw_panel_xf(std::vector<uint32_t> & out, int pw, int ph, bool arrow, const std::string & bw, const std::string & osd) {
@@ -83,12 +143,16 @@ inline ov::PanelXf Ui::draw_panel_xf(std::vector<uint32_t> & out, int pw, int ph
     if (X.arrow) ov::draw_back_arrow(out.data(), pw, ph, X.ax, X.ay, X.an);
     return X;
 }
-inline void Ui::draw_body(Canvas & c) {
+inline void Ui::draw_body(Canvas & c, bool for_cache, uint32_t fill) {
     g_pause_full = false; hits.clear(); ov::g_chit.clear();   /* v076zg: 틀 쓰는 화면이 다시 켠다 */
     jp_refresh();   /* t52h (#134) */
     c.bgfill = false;
     const bool pn_ = g_ui_panel_fn && g_ui_panel_fn();   /* v076o: 아래 화면에 메뉴가 있으면 배경 효과 상시 */
-    if (pn_ || (scr != S_GAME && scr != S_KEYS && !(in_game && (scr == S_QUIT || scr == S_SWAP || scr == S_SWAPI)))) {
+    if (for_cache) {
+        /* K-108 캐시 구축: 지정 바탕(fill)으로 칠하고 별 제외, 상자 어둡게(darken)·glow는 유지. */
+        if (!c.nobg) c.rect(0, 0, c.w, c.h, fill);
+        c.bgfill = true;
+    } else if (pn_ || (scr != S_GAME && scr != S_KEYS && !(in_game && (scr == S_QUIT || scr == S_SWAP || scr == S_SWAPI)))) {
         if (!c.nobg) c.rect(0, 0, c.w, c.h, K);
         const int fxe = bgfx_pv() >= 0 ? bgfx_pv() : g.bgfx;   /* kx-bg: the effect page previews the cursor row */
         if ((!in_game || pn_) && fxe > 0) { c.bgfill = true; if (!c.nobg) bgx::draw(c, g, ts_ms, fxe); }   /* kx-bg: behind everything */
@@ -143,11 +207,12 @@ inline void Ui::draw_body(Canvas & c) {
 }
 
 inline Act Ui::key(UKey k) {
+    k108_ok = false;   /* K-108: 입력은 UI 캐시 무효(다음 draw에서 재구축) */
     Act a; if (k == UK_NONE) return a;
     if (new_scr()) { Act r2 = key2(k); if (pend.t != A_NONE) { r2 = pend; pend = Act(); } return r2; }
     if (scr == S_QUIT) { k_quit(k, a); return a; }
     if (scr == S_GAME && g_pause_full && g_ui_panel_fn && g_ui_panel_fn() && (k == UK_UP || k == UK_DOWN || k == UK_LEFT || k == UK_RIGHT)) {   /* v076zn: 아래 화면 일시정지 = 2열 격자 — 방향키 상하좌우 */
-        const bool nx_ = !stage_next_label.empty(); std::vector<std::vector<int>> g_ = { {0}, {1, 2}, {3, 4}, {5, 6}, {7, 8} }; if (nx_) g_.push_back({10 }); g_.push_back({9 });
+        const bool nx_ = !stage_next_label.empty(); std::vector<std::vector<int>> g_ = { {0}, {1, 2}, {3, 4}, {5, 6}, {7, 8}, {9}, {10, 11} }; if (nx_) g_.push_back({12});   /* K-134: 그리는 배치(game.h)와 같은 표 */
         static int lastcol_ = 0; int rr = 0, cc = 0; for (size_t i = 0; i < g_.size(); i++) for (size_t j = 0; j < g_[i].size(); j++) if (g_[i][j] == sel) { rr = (int)i; cc = (int)j; }
         const int R_ = (int)g_.size();
         if (k == UK_LEFT) { if (g_[rr].size() > 1) { cc = 0; lastcol_ = 0; } }

@@ -1,3 +1,4 @@
+extern "C" void kh_avs_config(int hle, int vol);   /* K-129: pc98_fm_K127.cpp */
 /* app/main_core.h -- S9c: main() steps J-L: config, device init, run loop. Bodies moved unchanged from gensei_host.cpp main (as of t54u). Included in place before main; single translation unit. */
 #include "settings/kh_mimpi.h"   /* K-049: tool C:/D: mounts */
 #include "app/kh_g01_overlay_c.h"   /* K-029c: G01/G05 폰트 오버레이 (원본 읽기만, 캐시 사본을 font=에) */
@@ -291,6 +292,12 @@ static void gh_main_devinit() {
         GH_INIT(Init_MemHandles());
         GH_INIT(AllocCallback2());
         GH_INIT(MSG_Init());
+        {   /* K-129: game.ini avshle=1 (INT D9h PCM on a real MS-DOS boot), avsvol=0..15 (HLE PCM volume cap) */
+            const int ah_ = gApp.prof_.kv.count("avshle") ? atoi(gApp.prof_.kv["avshle"].c_str()) : -1;
+            const int av_ = gApp.prof_.kv.count("avsvol") ? atoi(gApp.prof_.kv["avsvol"].c_str()) : -1;
+            kh_avs_config(ah_, av_);
+            if (ah_ >= 0 || av_ >= 0) gh_log("AVS config: avshle=%d avsvol=%d", ah_, av_);
+        }
         if (gApp.dosmode) {   /* t36cd: 내장 DOS - sdlmain 의 초기화 목록 중 DOS·CD 몫 (마우스는 호스트 몫이라 제외) */
             void DOS_Init(); void XMS_Init(); void EMS_Init(); void DOS_KeyboardLayout_Init(); void CDROM_Image_Init(); void MSCDEX_Init(); void DRIVES_Init(); void AUTOEXEC_Init();
             control->ParseConfigString("gensei:dos0", gApp.ems_req ? "[dos]\nems=true\n" : "[dos]\nems=false\n");   /* PC-98 에서는 EMS 불필요 - bad_alloc 회피 */

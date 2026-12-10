@@ -331,8 +331,11 @@ static bool gh_profile(const std::string & id, GProfile & p, bool quick = false)
     if (q.kv.count("never_map")) p.never_map = q.kv["never_map"];
     if (q.kv.count("keys")) gh_parse_keys(q.kv["keys"], p.keys);
     if (q.kv.count("bootkeys")) gh_parse_bootkeys(q.kv["bootkeys"], p.bootkeys);
-    if (q.kv.count("cd")) { p.cd = aw::sys_from_ini(q.kv["cd"]); if (!p.cd.empty() && !(p.cd.size() > 1 && p.cd[1] == ':') && p.cd[0] != '\\') p.cd = imgdir + "\\" + p.cd;
-      if (q.kv.count("srcdir") && !plat::exists(p.cd)) { std::string alt = q.kv["srcdir"] + "\\" + p.cd.substr(p.cd.find_last_of('\\') + 1); if (plat::exists(alt)) p.cd = alt; } }   /* hanacd: .cmd 가 다른 폴더에 있을 때 */
+    /* K-131: a folder outside games\ (Android: public games folder) may carry its own game.ini; the auto entry in games\<id> has no cd= for HDD+CD sets */
+    if (!q.kv.count("cd") && imgdir != dir) { prof::Ini ui; if (prof::ini_load(imgdir + "\\game.ini", ui) && ui.count("game") && ui["game"].count("cd") && ui["game"]["cd"] != "-") {
+        q.kv["cd"] = ui["game"]["cd"]; gh_log("profile '%s': cd= from the image folder game.ini: %s", id.c_str(), q.kv["cd"].c_str()); } }
+    if (q.kv.count("cd")) { p.cd = aw::sys_from_ini(q.kv["cd"]); if (!p.cd.empty() && !(p.cd.size() > 1 && p.cd[1] == ':') && p.cd[0] != '\\' && p.cd[0] != '/') p.cd = imgdir + "\\" + p.cd;
+      if (q.kv.count("srcdir") && !plat::exists(p.cd)) { std::string alt = q.kv["srcdir"] + "\\" + p.cd.substr(p.cd.find_last_of("\\/") + 1); if (plat::exists(alt)) p.cd = alt; } }   /* hanacd: .cmd 가 다른 폴더에 있을 때 */
     if (q.kv.count("autoexec")) p.autoexec = aw::sys_from_ini(q.kv["autoexec"]);
     if (!quick) gh_log("profile '%s' [%s] 제목='%s' 부팅=%c A=%s B=%s C=%s D=%s swap=%d keys=%d cycles=%s font=%s cd=%s bootkeys=%d | %s", id.c_str(), p.src.c_str(), p.title.c_str(), p.bootletter, p.disk[0] ? p.disk[0] : "-", p.disk[1] ? p.disk[1] : "-", p.disk[2] ? p.disk[2] : "-", p.disk[3] ? p.disk[3] : "-", (int)p.swap.size(), (int)p.keys.size(), p.cycles.c_str(), p.font.c_str(), p.cd.empty() ? "-" : p.cd.c_str(), (int)p.bootkeys.size(), p.reason.c_str());
     return true;

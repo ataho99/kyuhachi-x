@@ -3,7 +3,7 @@
 # 사용: bash build_and.sh <태그> [--expect-bogus]   (WSL에서 실행)
 #   <태그> 필수, 없으면 실패. 예: bash 작업본/tools/build_and.sh K015a
 # 고정: K-034b_and.sh 파이프라인을 그대로 부름(로직 동일, TAG 토큰만 치환한
-#   사본 재개/K-015a/and_<태그>.sh 생성 후 all 1회). VB=853, versionCode=142 (K-106).
+#   사본 재개/K-015a/and_<태그>.sh 생성 후 all 1회). VB=854, versionCode=153 (K-119).
 # ⑤libmain 새 컴파일 확인(.o mtime ≥ 시작시각·SKIP 0)·compare_zz19 ⑥요약 1파일.
 # --expect-bogus: 빌드를 다시 하지 않고 검사 단계만 돌며 intelligent 표식 문자열을
 #   틀린 값으로 지정 → 표식 0건 → exit 1 (지시 ⑦).
@@ -18,7 +18,7 @@ WB="$(cd "$W/../.." && pwd)"
 R15="$WB/../재개/K-015a"
 R34="$WB/../재개/K-034b"
 export K015S2_W="$W" K015S2_SRCS="${K015S2_SRCS:-$W/tools/common_srcs.tsv}"
-VB=853
+VB=854
 TAG=""
 BOGUS=0
 for a in "$@"; do
@@ -215,6 +215,23 @@ open(p, "w", encoding="utf-8", newline="").write(s)
 print("shim K062d shadow ok")
 PYEOF6
   [ "$?" = "0" ] || fail "K062d shadow 심 실패" 2
+  echo "-- K-130 core mirrors (INT D9h/21h PCM HLE: cpu.cpp, pc98_fm.cpp) 심"
+  python3 -I - "$PIPE" <<'PYEOF_K130'
+import sys
+p = sys.argv[1]
+s = open(p, encoding="utf-8").read()
+anchor = 'touch "$B/.coreB_done"'
+assert s.count(anchor) == 1, "anchor x%d: coreB_done" % s.count(anchor)
+cmd = 'timeout 1200 $CXX28 -std=c++17 -x c++ -c -fPIC -O3 -w -ferror-limit=0 -D_M_ARM64 $CORE_DEF $INC_BASE -I$ANA/src/hardware -I$ANA/src/cpu -I$ANA/include'
+block = ('echo "-- K-130 core mirrors";\n'
+ + cmd + ' "$W/core_mirror/cpu_K128.cpp" -o "$B/obj/cpu.cpp.o" > "$B/log/cpu.cpp.log" 2>&1; echo "K130 cpu rc=$?";\n'
+ + cmd + ' "$W/core_mirror/hardware/pc98_fm_K127.cpp" -o "$B/obj/pc98_fm.cpp.o" > "$B/log/pc98_fm.cpp.log" 2>&1; echo "K130 pc98_fm rc=$?";\n'
+ + 'grep -a -q "HOST AVSHOOK" "$B/obj/pc98_fm.cpp.o" || { echo "거부: K130 pc98_fm 미러 obj 아님"; exit 3; };\n')
+s = s.replace(anchor, block + anchor)
+open(p, "w", encoding="utf-8", newline="").write(s)
+print("shim K130 mirrors ok")
+PYEOF_K130
+  [ "$?" = "0" ] || fail "K130 mirror 심 실패" 2
   echo "-- K-087 munt 심 (MT-32 static + dispatcher, content-keyed cache; 구 K-073 심 정식 승격)"
   python3 -I - "$PIPE" <<'PYEOF7'
 import sys
@@ -308,6 +325,24 @@ open(p, "w", encoding="utf-8", newline="").write(s)
 print("shim K093b eexit ok")
 PYEOF9
   [ "$?" = "0" ] || fail "K093b E_Exit 심 실패" 2
+  echo "-- K109 music 스테이징 심 (Mutopia 9곡 + MIDI_출처.txt, 템플릿 직접)"
+  python3 -I - "$PIPE" <<'PYEOFK109'
+import sys
+p = sys.argv[1]
+s = open(p, encoding="utf-8").read()
+old = 'cp "$W/res/shaders/"* "$B/build/andstage/app/src/main/assets/kha/shaders/"'
+assert s.count(old) == 1, "music anchor x1 아님"
+new = (old + '\n'
+ 'mkdir -p "$B/build/andstage/app/src/main/assets/kha/music"\n'
+ 'cp "$W/android/template/app/src/main/assets/kha/music/"*.mid "$B/build/andstage/app/src/main/assets/kha/music/"\n'
+ 'cp "$W/android/template/app/src/main/assets/kha/music/MIDI_출처.txt" "$B/build/andstage/app/src/main/assets/kha/music/"\n'
+ 'echo "music staged $(ls "$B/build/andstage/app/src/main/assets/kha/music" | wc -l) files (기대 10)"\n'
+ '[ "$(ls "$B/build/andstage/app/src/main/assets/kha/music" | wc -l)" = "10" ] || { echo "거부: music 10개 아님"; exit 3; }')
+s = s.replace(old, new)
+open(p, "w", encoding="utf-8", newline="").write(s)
+print("shim K109 music ok")
+PYEOFK109
+  [ "$?" = "0" ] || fail "K109 music 심 실패" 2
   echo "-- K087 andstage 템플릿 확보 (build 제외 복사 시 템플릿 없음 → K-078 all 실패 재발 방지)"
   if [ ! -f "$W/build/andstage/gradlew" ]; then
     REF87="$W/../작업본/build/andstage"
@@ -397,12 +432,13 @@ PYEOF9
   cat "$B/k015s4_units.txt"
 fi
 
-echo "-- versionCode 142 확인 (설치 금지)"
+echo "-- versionCode 153 확인 (설치 금지)"
 AAPT=$(ls /home/gfcraig/android-sdk/build-tools/*/aapt2 2>/dev/null | tail -1)
 [ -n "$AAPT" ] || fail "aapt2 없음" 2
 VCODE=$("$AAPT" dump badging "$APK" 2>/dev/null | grep -a -o "versionCode='[0-9]*'" | head -1)
 echo "apk $VCODE"
-[ "$VCODE" = "versionCode='142'" ] || fail "versionCode 142 아님 ($VCODE)" 1
+WANT=$(grep -a -o "KH_VERSION_CODE [0-9]*" "$W/CMakeLists.txt" | head -1 | grep -o "[0-9]*$")
+[ "$VCODE" = "versionCode='$WANT'" ] || fail "versionCode $WANT 아님 ($VCODE)" 1
 
 echo "-- ④ 표식 검사 (libmain + APK 내장 lib)"
 C_GAIN=$(LC_ALL=C grep -a -o 'kh_gain' "$LIB" | wc -l)
@@ -449,7 +485,7 @@ fi
 
 echo "-- ⑥ 요약"
 {
-  echo "tag=$TAG vb=$VB versionCode=142 date=$(date -Is)"
+  echo "tag=$TAG vb=$VB versionCode=153 date=$(date -Is)"
   echo "apk_size=$(stat -c %s "$APK") apk_sha16=$(sha256sum "$APK" | cut -c1-16)"
   echo "lib_size=$(stat -c %s "$LIB") lib_sha16=$(sha256sum "$LIB" | cut -c1-16)"
   if [ "$BOGUS" = "1" ]; then echo "obj=BOGUS-skip"; else echo "obj_new=$ONEW obj_all=$OALL skip=$NSKIP"; fi

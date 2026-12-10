@@ -84,6 +84,11 @@ int kh_mt32_sysex(const char *data, int len);
 int kh_mt32_vol_set(int v);
 int kh_mt32_vol_get(void);
 
+/* K-109: munt 리버브 단계 0 끔 1 약 2 기본 3 강. 열린 신스에 바로 걸고
+ * 저장해 두어 다음 open 때 다시 건다. 기본(2) = 기존과 같은 소리
+ * (reverb enabled + output gain 1.0). 코러스는 munt에 없음. */
+int kh_mt32_fx_set(int rev);
+
 /* K-013 style: core mixer actual freq push. The synth renders at this rate
  * (setStereoOutputSampleRate before open). When the rate changes while open,
  * the synth reopens on the same ROMs. Out-of-range values are ignored. */

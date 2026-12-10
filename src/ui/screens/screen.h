@@ -157,7 +157,7 @@ inline Act Ui::k_screen_conf(UKey k, Act & a) {
     if (scr == S_SCREEN && bgfx_pg) return k_bgfx(k, a);   /* t662 (#635) */
     const Scr scr0 = scr; const std::vector<int> ri = rowids(scr0); const int sidx = sel; const int sid = (sidx >= 0 && sidx < (int)ri.size()) ? ri[sidx] : 0;
     if (k == UK_TRI && scope == 1 && cur >= 0 && cur < MAXG) {   /* build 9: triangle on a marked line = that line back to the global value */
-        const unsigned long long ib = (sid < (scr0 == S_SCREEN ? 15 : 38) || (scr0 == S_SCREEN && (sid >= 16 && sid <= 19)) || (scr0 == S_CONF && ((sid >= 48 && sid <= 50) || (sid >= 62 && sid <= 66) || (scr0 == S_CONF && sid >= 70 && sid <= 76) || sid == 78 || sid == 79 || sid == 80))) ? indiv_bit(scr0, sid) : 0ull;   /* M15c (K-007: 79 SF 파일) (K-009: 80 MIDI) */
+        const unsigned long long ib = (sid < (scr0 == S_SCREEN ? 15 : 38) || (scr0 == S_SCREEN && (sid >= 16 && sid <= 19)) || (scr0 == S_CONF && ((sid >= 48 && sid <= 50) || (sid >= 62 && sid <= 66) || (scr0 == S_CONF && sid >= 70 && sid <= 76) || sid == 78 || sid == 79 || sid == 80 || sid == 83 || sid == 84))) ? indiv_bit(scr0, sid) : 0ull;   /* M15c (K-007: 79 SF 파일) (K-009: 80 MIDI) (K-109: 83 리버브 · 84 코러스) */
         if (ib && (ovm[cur] & ib)) { ov_set(cur, ovm[cur] & ~ib); sync_t(cur); dirty = true; a.t = A_APPLY; return a; }
     }
     struct Gd { Ui & u; Scr s0; int sidx, sid, gi; bool have; Settings pre;   /* #587: 줄 위치 ↔ 실제 줄 번호 · 이 작품 범위에서 바뀐 줄만 개별 값으로 */
@@ -177,7 +177,7 @@ inline Act Ui::k_screen_conf(UKey k, Act & a) {
                 const int ch = conf_child(sel);
                 if (ch) { conf_grp = ch; go(S_CONF, 0); nav_skip = true; }
                 else if (sel == 41) { pad_from_game = false; go(S_PAD, 0); }   /* K-060b #15 */
-                else if (sel == 46) { diag_wait = 0; diag_ans.clear(); go(S_DIAG, 0); }
+                else if (sel == 46) { diag_wait = 0; diag_ans.clear(); diag_ret = S_CONF; go(S_DIAG, 0); }
                 else if (sel == 47 && k == UK_OK) { a.t = A_EXTRA; a.arg = 2; a.game = cur; } }
             break; }
         if (scr == S_CONF && sel == 4 && conf_grp != 0 && (k == UK_OK || k == UK_LEFT || k == UK_RIGHT)) { Settings & s4 = edit(); s4.pad = s4.pad == 1 ? 0 : 1; dirty = true; a.t = A_APPLY; save_note_pend = 1; save_note_until = ts_ms + 2500; return a; }   /* #1478: 결정 버튼 = 컨트롤러 페이지 줄 */
@@ -218,6 +218,8 @@ inline Act Ui::k_screen_conf(UKey k, Act & a) {
         if (scr == S_CONF && sel == 78 && k == UK_OK) { Settings & s78_ = edit(); s78_.fmresp = (s78_.fmresp + 1) % 3; dirty = true; a.t = A_APPLY; save_note_pend = 1; save_note_until = ts_ms + 2500; return a; }   /* zz15 */
         if (scr == S_CONF && sel == 79 && k == UK_OK) { Settings & s79_ = edit(); std::vector<std::string> so_; midi_sf_opts(so_); s79_.midi_sf = midi_sf_step_name(so_, s79_.midi_sf, 1); dirty = true; a.t = A_APPLY; save_note_pend = 1; save_note_until = ts_ms + 2500; return a; }   /* K-007: SF 다음 후보 */
         if (scr == S_CONF && sel == 82 && k == UK_OK) { Settings & s82_ = edit(); s82_.midi_synth = (s82_.midi_synth + 1) % 3; dirty = true; a.t = A_APPLY; save_note_pend = 1; save_note_until = ts_ms + 2500; return a; }   /* K-071: MIDI 음원 GM/MT-32/CM-32L 다음 후보 (82행). K-083: 3종 */
+        if (scr == S_CONF && sel == 83 && k == UK_OK) { Settings & s83_ = edit(); s83_.midi_reverb = (s83_.midi_reverb + 1) % 4; dirty = true; a.t = A_APPLY; save_note_pend = 1; save_note_until = ts_ms + 2500; return a; }   /* K-109: MIDI 리버브 다음 후보 (83행) */
+        if (scr == S_CONF && sel == 84 && k == UK_OK) { Settings & s84_ = edit(); s84_.midi_chorus = (s84_.midi_chorus + 1) % 4; dirty = true; a.t = A_APPLY; save_note_pend = 1; save_note_until = ts_ms + 2500; return a; }   /* K-109: MIDI 코러스 다음 후보 (84행) */
         Settings & s = (sel == 0) ? eff() : edit();
         UKey kk = k;   /* kx-touch: 선택지 없는 값 줄을 탭(○)하면 오른쪽 절반 = 오른쪽 키, 왼쪽 절반 = 왼쪽 키 */
         if (k == UK_OK && ov::g_tap_half != 0) { const int th = ov::g_tap_half; const bool fresh = ov::tap_now_ms() - ov::g_tap_ms < 400; ov::g_tap_half = 0;
@@ -247,6 +249,8 @@ inline Act Ui::k_screen_conf(UKey k, Act & a) {
                 if (sel == 78) s.fmresp = (s.fmresp + d + 3) % 3;   /* zz15 */
                 if (sel == 79) { std::vector<std::string> so2_; midi_sf_opts(so2_); s.midi_sf = midi_sf_step_name(so2_, s.midi_sf, d); }   /* K-007 */
                 if (sel == 82) s.midi_synth = (s.midi_synth + d + 3) % 3;   /* K-071: MIDI 음원 GM/MT-32/CM-32L (82행). K-083: 3종 */
+                if (sel == 83) s.midi_reverb = (s.midi_reverb + d + 4) % 4;   /* K-109: MIDI 리버브 0..3 (83행) */
+                if (sel == 84) s.midi_chorus = (s.midi_chorus + d + 4) % 4;   /* K-109: MIDI 코러스 0..3 (84행) */
                 if (sel == 36) s.vo = clampi(s.vo + d, 0, 8);   /* t831: 음성·PCM */
                 if ((sel >= 70 && sel <= 76) || sel == 80) {   /* M15c: 통로 슬라이더 0..100 (←→ 5씩, 값 바꾸면 A_APPLY -> gh_apply_volume) (K-009: 80 MIDI) */
                     int *vp_ = sel == 70 ? &s.vol_fm : sel == 71 ? &s.vol_ssg : sel == 72 ? &s.vol_ssgv : sel == 73 ? &s.vol_rhy : sel == 74 ? &s.vol_adp : sel == 75 ? &s.vol_p86 : sel == 76 ? &s.vol_cd : &s.vol_midi;
@@ -300,7 +304,7 @@ inline Act Ui::k_screen_conf(UKey k, Act & a) {
         } else if (k == UK_TRI) { Settings def; Settings & e = eff(); if (scr_s) {   /* E2R */
             e.vpos = def.vpos; e.vofs = def.vofs; e.ratio = def.ratio; e.shader = def.shader; e.curve = def.curve; e.bleed = def.bleed;
             e.glow = def.glow; e.scan = def.scan; e.mask = def.mask; e.phos = def.phos; e.menuflat = def.menuflat; e.menu_ar = def.menu_ar; }   /* K-092: 모양도 출하값으로 · K-103: 메뉴 화면비도 출하값(0)으로 */
-        else { e.bgm = def.bgm; e.se = def.se; e.vo = def.vo; e.vol_fm = def.vol_fm; e.vol_ssg = def.vol_ssg; e.vol_ssgv = def.vol_ssgv; e.vol_rhy = def.vol_rhy; e.vol_adp = def.vol_adp; e.vol_p86 = def.vol_p86; e.vol_cd = def.vol_cd; e.vol_midi = def.vol_midi; e.fmresp = def.fmresp;   /* M15c (ch_seen 제외: 새로 걸리면 유지) (K-009: vol_midi) */ e.bmult = def.bmult; e.cpuspd = def.cpuspd;
+        else { e.bgm = def.bgm; e.se = def.se; e.vo = def.vo; e.vol_fm = def.vol_fm; e.vol_ssg = def.vol_ssg; e.vol_ssgv = def.vol_ssgv; e.vol_rhy = def.vol_rhy; e.vol_adp = def.vol_adp; e.vol_p86 = def.vol_p86; e.vol_cd = def.vol_cd; e.vol_midi = def.vol_midi; e.midi_reverb = def.midi_reverb; e.midi_chorus = def.midi_chorus; e.fmresp = def.fmresp;   /* M15c (ch_seen 제외: 새로 걸리면 유지) (K-009: vol_midi) (K-109: 리버브·코러스) */ e.bmult = def.bmult; e.cpuspd = def.cpuspd;
             e.bmode = def.bmode; e.boot = def.boot; e.bosd = def.bosd; e.bsound = def.bsound;
             if (conf_grp == 1) { e.dsnd = def.dsnd; e.dvol = def.dvol; e.pwrseq = def.pwrseq;
                 e.hddhum = def.hddhum; e.hvol = def.hvol; e.mclick = def.mclick; e.vibe = def.vibe; e.vibe_pct = def.vibe_pct; /*E1R*/

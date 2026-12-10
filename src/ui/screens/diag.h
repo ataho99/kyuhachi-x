@@ -41,5 +41,5 @@ inline void Ui::k_diag(UKey k, Act & a) {
         else if (sel == 2) { const std::string p = env.diag_save ? env.diag_save(env.diag(3, diag_ans)) : std::string(); diag_out = p.empty() ? std::string(T("저장하지 못했습니다.")) : std::string(T("저장함:")) + "\n" + p; }
         else if (sel == 3) { if (env.clip_set) { env.clip_set(env.diag(3, diag_ans)); diag_out = T("진단 로그를 클립보드에 복사했습니다."); } }
         }
-    } else if (k == UK_CANCEL) { diag_wait = 0; go(S_CONF, rowidx(S_CONF, 46)); }
+    } else if (k == UK_CANCEL) { diag_wait = 0; if (diag_ret == S_PICK) go(S_PICK, pick); else go(S_CONF, rowidx(S_CONF, 46)); }
 }

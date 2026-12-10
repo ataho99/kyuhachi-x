@@ -168,7 +168,7 @@ static bool gh_ui_main_(std::string & out_id) {
             case ui::A_START: if (U.games[a.game].id.empty()) break; if (!gh_font_guard()) break; if (!gh_disk_guard(U.games[a.game].id)) break; gh_launch_note(U, a); U.cur = a.game; gApp.cur_game = a.game; gApp.resume_slot = a.resume && U.games[a.game].lastslot >= 0 ? U.games[a.game].lastslot + 1 : 0; gh_chain_start(U, a.game); out_id = U.games[a.game].id; ui::settings_save(U, gApp.cfgpath); return true;
             case ui::A_LOAD: if (U.games[a.game].id.empty() || !U.blk_id(U.games[a.game].id).empty()) break; if (!gh_font_guard()) break; if (!gh_disk_guard(U.games[a.game].id)) break; gh_launch_note(U, a); U.cur = gApp.cur_game = a.game; gApp.resume_slot = a.slot + 1; out_id = U.games[a.game].id; ui::settings_save(U, gApp.cfgpath); return true;
             case ui::A_DELSLOT: gh_delete_slot(a.game, a.slot); break;
-            case ui::A_APPLY: if (U.save_now) { ui::settings_save(U, gApp.cfgpath); U.save_now = false; U.dirty = false; } gh_apply_settings(U.scr == ui::S_SCREEN ? U.eff() : U.effective(U.cur), false); kh_western = (U.scr == ui::S_PAD || U.scr == ui::S_PADKEY ? U.eff() : U.effective(U.cur)).pad == 1; break;   /* t48e: 시작 메뉴의 결정/취소 버튼도 방식을 따른다 */
+            case ui::A_APPLY: if (U.save_now) { ui::settings_save(U, gApp.cfgpath); U.save_now = false; U.dirty = false; } gh_apply_settings(U.scr == ui::S_SCREEN ? U.eff() : U.effective(U.cur), false); { const bool nw_ = (U.scr == ui::S_PAD || U.scr == ui::S_PADKEY ? U.eff() : U.effective(U.cur)).pad == 1; if (nw_ != kh_western) gh_log("K113 western %d->%d at=gh_ui_main(A_APPLY)", kh_western ? 1 : 0, nw_ ? 1 : 0); kh_western = nw_; } break;   /* t48e: 시작 메뉴의 결정/취소 버튼도 방식을 따른다 (K-113: 계측 1줄, 동작 불변) */
             case ui::A_WINMULT: gh_win_apply(a.arg, false); break;
             case ui::A_FULLSCR: gh_fs_toggle(); break;
             case ui::A_ADD: gh_add_action(a.arg); break;
@@ -208,12 +208,12 @@ static bool gh_ui_main_(std::string & out_id) {
         khmp::poll(SDL_GetTicks());   /* K-088: 재생 중이면 due 이벤트 먹임(정지 상태면 no-op) */
         if (U.lang_chg) gh_lang_apply_now(U);   /* K-037: 문구만 갈아끼움(DB·목록 재로딩 없음) · t52g (#133) 후속 */
         if (gApp.menushot && !gApp.headless && gApp.win && gh_menushot_tick(U)) return false;   /* t52f 시험 */
-        gh_xtest_poll(U); { const bool busy0_ = (gApp.note_until && SDL_GetTicks() < gApp.note_until) || U.scr != ui::S_MAIN && U.scr != ui::S_PICK; const bool testm_ = gApp.headless || gApp.menushot; static unsigned lastpub_ = 0; const unsigned now0_ = SDL_GetTicks(); const unsigned idle_ms_ = (U.g.bgfx > 0 ? KH_MENU_IDLE_BG_MS : 500u); const bool want_ = busy0_ || testm_ || g_idle_f <= 10u || now0_ - lastpub_ >= idle_ms_; if (!want_) { SDL_Event we0_; if (SDL_WaitEventTimeout(&we0_, 100)) SDL_PushEvent(&we0_); } else { lastpub_ = now0_; U.fs_now = gh_fs_now(); U.ts_ms = (int)SDL_GetTicks(); U.now_s = (long long)time(NULL); U.draw(c);
+        gh_xtest_poll(U); { const bool busy0_ = (gApp.note_until && SDL_GetTicks() < gApp.note_until) || U.scr != ui::S_MAIN && U.scr != ui::S_PICK; const bool testm_ = gApp.headless || gApp.menushot; static unsigned lastpub_ = 0; static unsigned p_n_ = 0; static Uint64 p_t0_ = 0, p_dsum_ = 0, p_psum_ = 0; static unsigned p_dmax_ = 0, p_pmax_ = 0; static double p_msum_ = 0, p_hsum_ = 0; static unsigned p_mn_ = 0, p_hn_ = 0; const unsigned now0_ = SDL_GetTicks(); const int fxe0_ = U.bgfx_pv() >= 0 ? U.bgfx_pv() : U.g.bgfx; const bool star0_ = fxe0_ > 0; const unsigned idle_ms_ = (star0_ ? KH_MENU_IDLE_BG_MS : 500u); const bool want_ = busy0_ || testm_ || g_idle_f <= 10u || now0_ - lastpub_ >= idle_ms_ - 2u; if (!want_) { const unsigned el0_ = now0_ - lastpub_; unsigned rem_ = idle_ms_ > el0_ ? idle_ms_ - el0_ : 0u; unsigned wait_ = rem_ > 100u ? 100u : rem_; if (star0_ && wait_ > 10u) wait_ = 10u; if (wait_ == 0u) wait_ = 1u; SDL_Event we0_; if (SDL_WaitEventTimeout(&we0_, wait_)) SDL_PushEvent(&we0_); } else { lastpub_ = now0_; U.fs_now = gh_fs_now(); U.ts_ms = (int)SDL_GetTicks(); U.now_s = (long long)time(NULL); const unsigned m0_ = U.k108_miss; const Uint64 d0_ = SDL_GetPerformanceCounter(); U.draw(c); const Uint64 d1_ = SDL_GetPerformanceCounter(); const double fq_ = (double)SDL_GetPerformanceFrequency(); const unsigned dms_ = (unsigned)((double)(d1_ - d0_) * 1000.0 / fq_); if (dms_ > p_dmax_) p_dmax_ = dms_; p_dsum_ += dms_; if (U.k108_miss != m0_) { p_msum_ += dms_; p_mn_++; } else { p_hsum_ += dms_; p_hn_++; }
         if (g_k37_menu_t0_) { gh_log("T37 menu first frame %ums", SDL_GetTicks() - g_k37_menu_t0_); g_k37_menu_t0_ = 0; }
         if (gApp.note_until && SDL_GetTicks() < gApp.note_until)
             ov::osd_draw(c, gApp.note, false, 336);
         pwr::menu_fade_apply(buf, 640, 400);
-        gh_publish(buf, 640, 400); if (busy0_ || testm_) SDL_Delay(16); else if (g_idle_f <= 10u) SDL_Delay(16); else SDL_Delay(100); } if (!busy0_ && g_idle_f < 1000000u) g_idle_f++; }   /* K-102: idle menu draw+publish + 100ms event wait (input wake<=100ms). busy/test 16ms unchanged. K-106: bgfx>0이면 20fps(KH_MENU_IDLE_BG_MS), bgfx==0이면 2fps heartbeat 그대로. */
+        const Uint64 pb0_ = SDL_GetPerformanceCounter(); gh_publish(buf, 640, 400); const Uint64 pb1_ = SDL_GetPerformanceCounter(); const unsigned pms_ = (unsigned)((double)(pb1_ - pb0_) * 1000.0 / fq_); if (pms_ > p_pmax_) p_pmax_ = pms_; p_psum_ += pms_; p_n_++; if (p_t0_ == 0) p_t0_ = pb1_; if ((double)(pb1_ - p_t0_) / fq_ >= 5.0) { const double dt_ = (double)(pb1_ - p_t0_) / fq_; gh_log("K108 perf fps=%.1f draws=%u draw_avg=%.2fms draw_max=%ums full_avg=%.2fms(n=%u) comp_avg=%.2fms(n=%u) pub_avg=%.2fms pub_max=%ums bgfx=%d cache_hits=%u cache_miss=%u", (double)p_n_ / dt_, p_n_, (double)p_dsum_ / (double)(p_n_ ? p_n_ : 1u), p_dmax_, p_mn_ ? p_msum_ / (double)p_mn_ : 0.0, p_mn_, p_hn_ ? p_hsum_ / (double)p_hn_ : 0.0, p_hn_, (double)p_psum_ / (double)(p_n_ ? p_n_ : 1u), p_pmax_, (int)U.g.bgfx, U.k108_hits, U.k108_miss); p_n_ = 0; p_dsum_ = 0; p_psum_ = 0; p_dmax_ = 0; p_pmax_ = 0; p_msum_ = 0; p_hsum_ = 0; p_mn_ = 0; p_hn_ = 0; p_t0_ = pb1_; } if (busy0_ || testm_) SDL_Delay(16); else if (g_idle_f <= 10u) SDL_Delay(16); else SDL_Delay(star0_ ? 0 : 100); } if (!busy0_ && g_idle_f < 1000000u) g_idle_f++; }   /* K-102: idle menu draw+publish + 100ms event wait (input wake<=100ms). busy/test 16ms unchanged. K-106: bgfx>0이면 20fps(KH_MENU_IDLE_BG_MS), bgfx==0이면 2fps heartbeat 그대로. K-108: 별 켜짐 idle 은 50ms 간격 합성 + 대기 잔여시간(별 켜짐 최대 10ms)으로 20fps, 그린 뒤 0ms(기존 100ms가 ≤9fps로 낮췄음). 타이머 허용 2ms. full_avg=캐시 재구축(기존 전체 그리기 상당), comp_avg=캐시 합성. 별 끄기 2fps·K-104 센서·게임 타이밍 불변. */
         if (g_zn_pend) { g_zn_pend = false; gh_zn_clean("첫 화면 뒤"); }   /* v076zr #4102-34: 첫 화면을 그린 직후 시작 정리 한 번(게임 중엔 다시 안 돎) */
     }
 }
@@ -544,7 +544,28 @@ if (tk == "blocks") { for (auto & gg : U.games) gh_log("uikeys: BLOCKS %s block=
             if (tk.compare(0, 4, "cur:") == 0) { for (size_t i = 0; i < U.games.size(); i++) if (U.games[i].id == tk.substr(4)) { U.cur = (int)i; U.entg = (int)i; gApp.cur_game = (int)i; } continue; }   /* t48e2 시험 전용: 현재 작품 지정 */
             if (tk == "scrcfg") { U.scr_from = ui::S_MAIN; U.enter_screen_cfg(); U.go(ui::S_SCREEN, 0); continue; }
             if (tk.compare(0, 5, "bgms:") == 0) { U.ts_ms = atoi(tk.c_str() + 5); continue; }
+            if (tk.compare(0, 9, "k108idle:") == 0) {   /* K-108 측량 전용: 별 켠 쉬는 상태의 실제 갱신 주기를 메뉴 루프와 같은 간격으로 잰다. k108idle:<ms>[:태그]. U.draw 캐시 경로 + gh_publish 로 gate 간격마다 돌리고 K108 perf 한 줄. */
+                int ims = atoi(tk.c_str() + 9); if (ims < 1000) ims = 1000; if (ims > 60000) ims = 60000;
+                std::string itag = "idle"; { size_t cc = tk.find(':', 9); if (cc != std::string::npos && cc + 1 < tk.size()) itag = tk.substr(cc + 1); }
+                const int ifxe = U.bgfx_pv() >= 0 ? U.bgfx_pv() : U.g.bgfx;
+                const unsigned gate = ifxe > 0 ? KH_MENU_IDLE_BG_MS : 500u;
+                const double ifq = (double)SDL_GetPerformanceFrequency();
+                unsigned ilast = SDL_GetTicks(); const unsigned it0 = ilast; const Uint64 ipt0 = SDL_GetPerformanceCounter();
+                unsigned in_ = 0; double idsum = 0; unsigned idmax = 0; const unsigned ih0 = U.k108_hits, im0 = U.k108_miss;
+                for (;;) { const unsigned now = SDL_GetTicks(); if (now - it0 >= (unsigned)ims) break;
+                    if (now - ilast >= gate - 2u) { U.ts_ms = (int)now; U.now_s = (long long)time(NULL); const Uint64 a = SDL_GetPerformanceCounter(); U.draw(c); const Uint64 b = SDL_GetPerformanceCounter(); gh_publish(buf, 640, 400); ilast = now; in_++; const unsigned dm = (unsigned)((double)(b - a) * 1000.0 / ifq); idsum += dm; if (dm > idmax) idmax = dm; }
+                    else { SDL_Event e; SDL_WaitEventTimeout(&e, 1); } }
+                const double idt = (double)(SDL_GetPerformanceCounter() - ipt0) / ifq;
+                gh_log("K108 perf tag=%s fps=%.1f draws=%u draw_avg=%.2fms draw_max=%ums bgfx=%d gate=%ums cache_hits=%u cache_miss=%u", itag.c_str(), (double)in_ / idt, in_, in_ ? idsum / (double)in_ : 0.0, idmax, (int)U.g.bgfx, gate, U.k108_hits - ih0, U.k108_miss - im0);
+                continue; }
             if (tk == "bgpg") { U.scr_from = ui::S_MAIN; U.enter_screen_cfg(); U.go(ui::S_SCREEN, 0); U.bgfx_pg = true; U.sel = 0; continue; }
+            if (tk.compare(0, 7, "midifx:") == 0) {   /* K-109 시험 전용: 리버브·코러스 단계 저장+열린 신스 즉시 적용. midifx:<rev>:<cho> (0..3, 기본 2,2). */
+#ifdef KH_USE_FLUIDSYNTH
+                { int rv = 2, cv = 2; size_t c1 = tk.find(':', 6); if (c1 != std::string::npos) { rv = atoi(tk.c_str() + c1 + 1); size_t c2 = tk.find(':', c1 + 1); if (c2 != std::string::npos) cv = atoi(tk.c_str() + c2 + 1); } kh_midi_fx_set(rv, cv); gh_log("uikeys: MIDIFX rev=%d cho=%d", rv < 0 ? 0 : rv > 3 ? 3 : rv, cv < 0 ? 0 : cv > 3 ? 3 : cv); }
+#else
+                gh_log("uikeys: MIDIFX no-fluid");
+#endif
+                continue; }
             if (tk == "phospg") { U.scr_from = ui::S_MAIN; U.enter_screen_cfg(); U.go(ui::S_SCREEN, 0); U.phos_pg = true; U.sel = 0; continue; }   /* t662 (#635) test only: open the phosphor page */
             if (tk.compare(0, 9, "phosdump:") == 0) { const int ci = U.cur; const bool ok = ci >= 0 && ci < (int)ui::Ui::MAXG;
                 gh_log("uikeys: PHOSDUMP %s scr=%d pg=%d sel=%d scope=%d g=%d eff=%d t=%d ovm=%x", tk.c_str() + 9, (int)U.scr, U.phos_pg ? 1 : 0, U.sel, U.scope, U.g.phos, U.eff().phos, ok ? U.t[ci].phos : -1, ok ? U.ovm[ci] : 0u); continue; }
@@ -1036,6 +1057,25 @@ if (tk == "blocks") { for (auto & gg : U.games) gh_log("uikeys: BLOCKS %s block=
             if (tk.compare(0, 11, "resetdisks:") == 0) { std::string gid = tk.substr(11); int nn = gh_reset_disks(gid); gh_log("uikeys: RESETDISKS %s deleted=%d", gid.c_str(), nn); continue; }   /* S3 retro-test token */
             if (tk.compare(0, 10, "spawntest:") == 0) { gh_spawn_test(tk.substr(10), "", 4); continue; }   /* S3 retro-test token */
             if (tk.compare(0, 6, "guard:") == 0) { gApp.note.clear(); gApp.note_until = 0; bool gok = gh_disk_guard(tk.substr(6)); gh_log("uikeys: GUARD id=%s ok=%d note='%s'", tk.substr(6).c_str(), gok ? 1 : 0, gApp.note.c_str()); continue; }   /* #451 test-only: disk preflight result */
+            if (tk == "k113test") {   /* K-113: 헤드리스 재현 — 같은 물리 버튼이 항상 같은 UK 로 가는지 (kh_western 0/1), 이름→retro 판정 헬퍼 검증 */
+                const bool sw_ = kh_western;
+                gh_log("uikeys: K113T retro_helper null=%d xbox=%d ps=%d odin=%d", k113_retro_of(NULL), k113_retro_of("Xbox 360 Controller"), k113_retro_of("DUALSHOCK 4"), k113_retro_of("Odin Controller"));
+                for (int w = 0; w < 2; w++) { kh_western = (w == 1);
+                        SDL_Event e; SDL_zero(e);
+                        e.type = SDL_CONTROLLERBUTTONDOWN; e.cbutton.which = 0; e.cbutton.state = SDL_PRESSED;
+                        e.cbutton.button = SDL_CONTROLLER_BUTTON_A; ui::UKey ka = gh_ev2uk(e, NULL);
+                        e.cbutton.button = SDL_CONTROLLER_BUTTON_B; ui::UKey kb = gh_ev2uk(e, NULL);
+                        e.cbutton.button = SDL_CONTROLLER_BUTTON_DPAD_UP; ui::UKey kd = gh_ev2uk(e, NULL);
+                        SDL_Event k; SDL_zero(k); k.type = SDL_KEYDOWN; k.key.windowID = 0; k.key.state = SDL_PRESSED;
+                        k.key.keysym.sym = SDLK_RETURN; ui::UKey kr = gh_ev2uk(k, NULL);
+                        k.key.keysym.sym = SDLK_ESCAPE; ui::UKey ke = gh_ev2uk(k, NULL);
+                        k.key.keysym.sym = SDLK_UP; ui::UKey ku = gh_ev2uk(k, NULL);
+                        k.key.windowID = 7777; k.key.keysym.sym = SDLK_RETURN; ui::UKey kt = gh_ev2uk(k, NULL);
+                        SDL_Event m; SDL_zero(m); m.type = SDL_MOUSEBUTTONDOWN; m.button.button = SDL_BUTTON_LEFT; m.button.state = SDL_PRESSED; ui::UKey km = gh_ev2uk(m, NULL);
+                        gh_log("uikeys: K113T west=%d btnA->%s btnB->%s dpadU->%s keyRet->%s keyEsc->%s keyUp->%s touchRet->%s mouseL->%s", w, k113_ukname(ka), k113_ukname(kb), k113_ukname(kd), k113_ukname(kr), k113_ukname(ke), k113_ukname(ku), k113_ukname(kt), k113_ukname(km));
+                    }
+                kh_western = sw_; g_rep_k = ui::UK_NONE; continue; }
+            if (tk == "k113cap") { k113_in_n = 1999; SDL_Event e; SDL_zero(e); e.type = SDL_KEYDOWN; e.key.windowID = 0; e.key.state = SDL_PRESSED; e.key.keysym.sym = SDLK_RETURN; gh_ev2uk(e, NULL); gh_ev2uk(e, NULL); gh_ev2uk(e, NULL); gh_log("uikeys: K113CAP n=%u warned=%d", k113_in_n, k113_in_warned ? 1 : 0); continue; }   /* K-113: 상한(2000줄) 동작 확인 */
             int rep = 1; size_t st = tk.find('*'); if (st != std::string::npos) { rep = atoi(tk.c_str() + st + 1); tk = tk.substr(0, st); }
             auto it = KM.find(tk); if (it == KM.end()) { gh_log("uikeys: 알 수 없는 토큰 %s", tk.c_str()); continue; }
             for (int i = 0; i < rep; i++) { ui::Act a = U.key(it->second); if (a.t != ui::A_NONE) { nact++; gh_log("uikeys: act=%d game=%d arg=%d entry=%s", (int)a.t, a.game, a.arg, a.entry.c_str()); if (a.t == ui::A_SETLANG) gh_setlang(a.game, a.arg); if (a.t == ui::A_SETTITLE) gh_settitle(a.game, a.entry); if (a.t == ui::A_TIDY) gh_tidy_do(a.arg, a.slot); } }   /* t44c: A_SETLANG 는 호스트 처리기를 그대로 실행 */

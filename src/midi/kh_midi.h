@@ -81,6 +81,12 @@ void kh_midi_set_rate(unsigned freq);
  * keeps vol_midi. */
 int kh_midi_vol_set(int v);
 
+/* K-109: 리버브/코러스 단계 0 끔 1 약 2 기본 3 강. 저장 후 열린 백엔드에 바로
+ * 적용한다 (fluid = 리버브+코러스, munt = 리버브만. 코러스는 munt에 없음).
+ * 다음 Begin 때 저장값이 다시 걸려 음원 전환·곡 전환·게임 시작 때 유지된다.
+ * 기본(2,2) = 기존과 같은 소리. */
+void kh_midi_fx_set(int rev, int cho);
+
 /* Ready check + close + count line for the open backend. */
 int kh_midi_ready_sel(void);
 void kh_midi_end_sel(void);

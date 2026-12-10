@@ -16,6 +16,8 @@ inline unsigned long long Ui::indiv_bit(Scr s, int id) {
     if (s == S_CONF && id >= 70 && id <= 76) return 1ull << (40 + (id - 70));   /* M15c: 통로 슬라이더 */   /* t831: 음성·PCM */
     if (s == S_CONF && id == 80) return 1ull << 51;   /* K-009: MIDI 슬라이더 = vol_midi (fbit 51) */
     if (s == S_CONF && id == 82) return 1ull << 52;   /* K-071: MIDI 음원 = midi_synth (fbit 52, 82행) */
+    if (s == S_CONF && id == 83) return 1ull << 53;   /* K-109: MIDI 리버브 = midi_reverb (fbit 53, 83행) */
+    if (s == S_CONF && id == 84) return 1ull << 54;   /* K-109: MIDI 코러스 = midi_chorus (fbit 54, 84행) */
     if (s == S_CONF && id >= 62 && id <= 66) return id == 62 ? (1u << 17) : id == 63 ? (1u << 18) : id == 64 ? (1u << 21) : id == 65 ? (1u << 19) : (1u << 20);   /* t869: 마우스 페이지 스틱 줄 */
     if (s == S_CONF) return (id >= 0 && id < 27) ? cf[id] : 0u; /*E1R*/
     return 0u;

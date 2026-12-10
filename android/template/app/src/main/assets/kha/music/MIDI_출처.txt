@@ -1,0 +1,41 @@
+Kyuhachi MIDI 샘플 9곡 — 출처: Mutopia Project (모두 Public Domain, 확인일 2026-12-09)
+
+bach_toccata_fugue.mid
+  곡: Bach BWV565 Toccata and Fugue in D Minor
+  URL: https://www.mutopiaproject.org/cgibin/piece-info.cgi?id=1780
+  License: Public Domain
+bach_bwv910.mid
+  곡: Bach BWV910 Toccata in f sharp minor
+  URL: https://www.mutopiaproject.org/cgibin/piece-info.cgi?id=1814
+  License: Public Domain
+grieg_mountain_king.mid
+  곡: Grieg Op.46 In the Hall of the Mountain King
+  URL: https://www.mutopiaproject.org/cgibin/piece-info.cgi?id=1888
+  License: Public Domain
+beethoven_egmont_overture_orch.mid
+  곡: Beethoven Op.84 Egmont 서곡 (오케스트라)
+  URL: https://www.mutopiaproject.org/cgibin/piece-info.cgi?id=547
+  License: Public Domain
+beethoven_sym5_1_orch.mid
+  곡: Beethoven Op.67 교향곡 5번 1악장 (오케스트라)
+  URL: https://www.mutopiaproject.org/cgibin/piece-info.cgi?id=941
+  License: Public Domain
+beethoven_sym7_1_orch.mid
+  곡: Beethoven Op.92 교향곡 7번 1악장 (오케스트라)
+  URL: https://www.mutopiaproject.org/cgibin/piece-info.cgi?id=891
+  License: Public Domain
+beethoven_violin_concerto_orch.mid
+  곡: Beethoven Op.61 바이올린 협주곡 1악장
+  URL: https://www.mutopiaproject.org/cgibin/piece-info.cgi?id=990
+  License: Public Domain
+beethoven_piano_concerto3_orch.mid
+  곡: Beethoven Op.37 피아노 협주곡 3번 1악장
+  URL: https://www.mutopiaproject.org/cgibin/piece-info.cgi?id=899
+  License: Public Domain
+beethoven_quartet_op18no4_1.mid
+  곡: Beethoven Op.18 No.4 현악 4중주 1악장
+  URL: https://www.mutopiaproject.org/cgibin/piece-info.cgi?id=790
+  License: Public Domain
+
+확인일: 2026-12-09 (Mutopia 상세 페이지 표기 대조)
+취급: 첫 실행에 music\ 폴더로 복사됨. 이미 같은 이름 파일이 있으면 덮어쓰지 않음.

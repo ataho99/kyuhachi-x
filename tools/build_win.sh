@@ -2,7 +2,7 @@
 # build_win.sh -- K-015a 고정 윈도 빌드 (쫄 판단 없이 cmd 한 줄).
 # 사용: bash build_win.sh <태그> [--expect-bogus]   (WSL에서 실행)
 #   <태그> 필수, 없으면 실패. 예: bash 작업본/tools/build_win.sh K015a
-# 고정: ①FLUIDSYNTH=ON·KH_BUILD=<태그>·VB=853·core_patches(cmake/build.sh S2)
+# 고정: ①FLUIDSYNTH=ON·KH_BUILD=<태그>·VB=854·core_patches(cmake/build.sh S2)
 #       ②prebuild_check.ps1 ③cmake/build.sh 빌드 ④표식 검사 ⑥요약 1파일
 # --expect-bogus: 빌드를 다시 하지 않고 검사 단계만 돌며 intelligent 표식 문자열을
 #   틀린 값으로 지정 → 표식 0건 → exit 1 (지시 ⑦).
@@ -15,7 +15,7 @@ WB="$(cd "$W/../.." && pwd)"
 [ -d "$WB/../재개/K-015a" ] || { [ -d "$W/../재개/K-015a" ] && WB="$W"; }
 R15="$WB/../재개/K-015a"
 export K015S2_GCEM="$WB/third_party/gcem" K015S2_FLUID="$WB/../third_party/fluidsynth"
-VB=853
+VB=854
 TAG=""
 BOGUS=0
 INC_FROM=""
@@ -245,7 +245,7 @@ else
   S4_T0=$(date +%s)
   echo "S4_T0=$S4_T0"
   [ -e "$OUT" ] && fail "기존 산출물 있음(덮어쓰기 금지) $OUT" 2
-  KH_FLUID=ON bash "$W/cmake/build.sh" "$TAG" "$VB" 2>&1 | tr -d '\r'
+  KH_FLUID=ON KH_MT32=ON bash "$W/cmake/build.sh" "$TAG" "$VB" 2>&1 | tr -d '\r'
   RC_BUILD=${PIPESTATUS[0]}
   echo "== build rc=$RC_BUILD"
   [ "$RC_BUILD" = "0" ] || fail "빌드 rc=$RC_BUILD" 1

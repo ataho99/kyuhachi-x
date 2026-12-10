@@ -106,7 +106,7 @@ static void gh_apply_profile_input(const GProfile & p, bool refresh = false) {
     std::vector<std::string> nm_all;   /* t48e3 (#662): never_map 은 ',' 와 '+' 둘 다 구분자 (예: XFER+ROLLUP+ROLLDOWN) */
     for (auto & part : prof::split_list(p.never_map)) for (auto & sub : prof::split_list(part, '+')) nm_all.push_back(sub);
     for (auto & nm : nm_all) { KBD_KEYS k = gh_keyname_pad(nm); if (k != KBD_NONE && (int)k < 256) { kh_never[(int)k] = true; gh_log("never_map: %s -> key %d", nm.c_str(), (int)k); } else gh_log("never_map: %s -> (알 수 없는 이름, 무시)", nm.c_str()); }
-    if (!refresh) kh_western = (gApp.cur_game >= 0 && gApp.cur_game < (int)gApp.ui_.games.size() ? gApp.ui_.effective(gApp.cur_game) : gApp.ui_.g).pad == 1;
+    if (!refresh) { const bool nw_ = (gApp.cur_game >= 0 && gApp.cur_game < (int)gApp.ui_.games.size() ? gApp.ui_.effective(gApp.cur_game) : gApp.ui_.g).pad == 1; if (nw_ != kh_western) gh_log("K113 western %d->%d at=gh_apply_profile_input", kh_western ? 1 : 0, nw_ ? 1 : 0); kh_western = nw_; }   /* K-113: 계측만 (동작 불변) */
     kh_pb_defaults();
     std::map<std::string, std::string> pad = p.pad;
     if (refresh && gApp.cur_game >= 0 && gApp.cur_game < (int)gApp.ui_.games.size()) {
@@ -737,6 +737,14 @@ static void gh_ui_init_games(void) {
             mim::tool_ids().insert("midplay");
             gh_log("TOOL 'midplay' kind=tool (built-in MIDI player)");
         }
+        {   /* K-112C: 도구 탭 내장 행 「진단」 = 기존 S_DIAG 화면 진입(폴더·game.ini 없음, 에뮬 시작 없음). 설정 쪽 진입은 유지. 부팅 대상이 아니라 tool_ids에는 넣지 않는다. */
+            E eh;
+            eh.order = 201; eh.g.id = "diag"; eh.g.dir = gApp.exedir + "\\tools\\diag"; eh.g.imgdir = eh.g.dir; eh.g.istool = true;
+            eh.g.title_ko = "진단"; eh.g.title_en = "Diagnostics"; eh.g.title_jp = "診断";
+            eh.g.title_db = eh.g.title_ko; eh.g.title_fb = eh.g.title_ko; eh.g.title = eh.g.title_ko; eh.g.src = "tool";
+            es.push_back(eh);
+            gh_log("TOOL 'diag' kind=tool (built-in diagnostics screen)");
+        }
     }
     std::stable_sort(es.begin(), es.end(), [](const E & a, const E & b) { return a.order < b.order; });
     for (auto & e : es) gApp.ui_.games.push_back(e.g);
@@ -1108,7 +1116,64 @@ static ui::UKey g_rep_k = ui::UK_NONE; static uint32_t g_rep_next = 0; static bo
 static void gh_rep_set(ui::UKey k) { g_rep_k = k; g_rep_kb = false; g_rep_next = SDL_GetTicks() + 400u; }
 static void gh_rep_set_kb(ui::UKey k, SDL_Keycode sym) { g_rep_k = k; g_rep_kb = true; g_rep_sym = sym; g_rep_next = SDL_GetTicks() + 400u; }
 static void gh_pad_rep(void) { if (g_rep_k == ui::UK_NONE) return; if (g_rep_kb && !SDL_GetKeyboardState(NULL)[SDL_GetScancodeFromKey(g_rep_sym)]) { g_rep_k = ui::UK_NONE; g_rep_kb = false; return; } uint32_t n = SDL_GetTicks(); if (n < g_rep_next) return; g_rep_next = (n > g_rep_next + 160u ? n : g_rep_next) + 80u; SDL_Event ke; SDL_zero(ke); ke.type = SDL_KEYDOWN; ke.key.keysym.sym = g_rep_k == ui::UK_UP ? SDLK_UP : g_rep_k == ui::UK_DOWN ? SDLK_DOWN : g_rep_k == ui::UK_LEFT ? SDLK_LEFT : SDLK_RIGHT; ke.key.state = SDL_PRESSED; ke.key.repeat = 1; SDL_PushEvent(&ke); }   /* 키보드 반복과 같은 길로 흘려 보낸다(repeat=1 → 입력 장치 표시는 안 바뀜) */
-static ui::UKey gh_ev2uk(const SDL_Event & e, bool * anykey) {
+/* K-113: 메뉴 입력 번역 계측 (원인 미확정 — 계측만, 입력 처리·속도·타이밍 불변).
+ * src: ctrl=패드 버튼, key=키보드, touch=손가락 합성키(windowID 7777), mouse=마우스.
+ * raw: SDL 버튼/키 이름·번호(:up=뗌 :rep=OS 반복). mapped: 번역된 UK_*. west: kh_western.
+ * swap: retro 판정·패드 이름(교환 걸림 여부, 컨트롤러 경로만). 세션당 2000줄 상한, 초과 시 1줄 경고. 새 설정 없음, 상시 켬. */
+static unsigned k113_in_n = 0;
+static bool k113_in_warned = false;
+static int k113_last_west = -1;
+static const char *k113_ukname(ui::UKey k) {
+    switch (k) {
+    case ui::UK_NONE: return "UK_NONE"; case ui::UK_UP: return "UK_UP"; case ui::UK_DOWN: return "UK_DOWN";
+    case ui::UK_LEFT: return "UK_LEFT"; case ui::UK_RIGHT: return "UK_RIGHT"; case ui::UK_OK: return "UK_OK";
+    case ui::UK_CANCEL: return "UK_CANCEL"; case ui::UK_TRI: return "UK_TRI"; case ui::UK_SQ: return "UK_SQ";
+    case ui::UK_SELECT: return "UK_SELECT"; case ui::UK_L: return "UK_L"; case ui::UK_R: return "UK_R";
+    case ui::UK_PROF: return "UK_PROF"; case ui::UK_ANY: return "UK_ANY"; default: return "UK_?";
+    }
+}
+static int k113_retro_of(const char *nm) {   /* kha_pad_is_retro 와 같은 판정. 윈도(헤드리스 시험)에서도 컴파일되게 g_lblcfg 참조는 안드로이드로 한정 */
+#if defined(__ANDROID__)
+    if (ov::g_lblcfg == 1) return 1;
+    if (ov::g_lblcfg == 2) return 0;
+#endif
+    return (gensei_padkind_of(nm) == 0) ? 1 : 0;
+}
+static void k113_log_ev(const SDL_Event & e, ui::UKey mapped) {
+    const char *src = NULL; char raw[128]; raw[0] = 0;
+    if (e.type == SDL_KEYDOWN || e.type == SDL_KEYUP) {
+        src = (e.key.windowID == 7777) ? "touch" : "key";
+        const char *kn = SDL_GetKeyName(e.key.keysym.sym);
+        snprintf(raw, sizeof raw, "%s(%d)%s", kn && *kn ? kn : "?", (int)e.key.keysym.sym, e.type == SDL_KEYUP ? ":up" : e.key.repeat ? ":rep" : "");
+    } else if (e.type == SDL_CONTROLLERBUTTONDOWN || e.type == SDL_CONTROLLERBUTTONUP) {
+        src = "ctrl";
+        const char *bn = SDL_GameControllerGetStringForButton((SDL_GameControllerButton)e.cbutton.button);
+        snprintf(raw, sizeof raw, "%s(%d)%s", bn && *bn ? bn : "?", (int)e.cbutton.button, e.type == SDL_CONTROLLERBUTTONUP ? ":up" : "");
+    } else if (e.type == SDL_MOUSEBUTTONDOWN || e.type == SDL_MOUSEBUTTONUP) {
+        src = "mouse";
+        snprintf(raw, sizeof raw, "btn%d%s", (int)e.button.button, e.type == SDL_MOUSEBUTTONUP ? ":up" : "");
+    } else if (e.type == SDL_CONTROLLERAXISMOTION) {
+        if (mapped == ui::UK_NONE) return;
+        src = "ctrl";
+        const char *an = SDL_GameControllerGetStringForAxis((SDL_GameControllerAxis)e.caxis.axis);
+        snprintf(raw, sizeof raw, "axis%s(%d)=%d", an && *an ? an : "?", (int)e.caxis.axis, (int)e.caxis.value);
+    } else return;
+    if (k113_in_n >= 2000) { if (!k113_in_warned) { k113_in_warned = true; gh_log("K113 in rate-limit reached (2000), further suppressed"); } return; }
+    k113_in_n++;
+    const int w = kh_western ? 1 : 0;
+    if (k113_last_west < 0) k113_last_west = w;
+    else if (w != k113_last_west) { gh_log("K113 western %d->%d at=gh_ev2uk", k113_last_west, w); k113_last_west = w; }
+    char swap[160]; swap[0] = 0;
+    if (src[0] == 'c') {
+        SDL_JoystickID wid = (e.type == SDL_CONTROLLERAXISMOTION) ? e.caxis.which : e.cbutton.which;
+        SDL_GameController *gc = SDL_GameControllerFromInstanceID(wid);
+        const char *nm = gc ? SDL_GameControllerName(gc) : NULL;
+        const int retro = k113_retro_of(nm);
+        snprintf(swap, sizeof swap, "retro=%d name='%s'", retro, nm ? nm : "?");
+    } else snprintf(swap, sizeof swap, "-");
+    gh_log("K113 in src=%s raw=%s mapped=%s west=%d swap=%s t=%u", src, raw, k113_ukname(mapped), w, swap, SDL_GetTicks());
+}
+static ui::UKey gh_ev2uk_raw(const SDL_Event & e, bool * anykey) {
     if (e.type == SDL_KEYUP && g_rep_kb && e.key.keysym.sym == g_rep_sym) { g_rep_k = ui::UK_NONE; g_rep_kb = false; }   /* v076zu: 방향키 뗌 = 반복 끝 */
     if (e.type == SDL_CONTROLLERBUTTONUP) { int b = e.cbutton.button; if (b == SDL_CONTROLLER_BUTTON_DPAD_UP || b == SDL_CONTROLLER_BUTTON_DPAD_DOWN || b == SDL_CONTROLLER_BUTTON_DPAD_LEFT || b == SDL_CONTROLLER_BUTTON_DPAD_RIGHT) g_rep_k = ui::UK_NONE; }
     if (kh_raw_event(e)) return ui::UK_NONE;   /* extra-buttons tab */
@@ -1157,4 +1222,10 @@ static ui::UKey gh_ev2uk(const SDL_Event & e, bool * anykey) {
         if (!pos && v > 16000) { pos = true; gh_rep_set(ax == 0 ? UK_RIGHT : UK_DOWN); return ax == 0 ? UK_RIGHT : UK_DOWN; } if (pos && v < 8000) { pos = false; g_rep_k = UK_NONE; }
     }
     return UK_NONE;
+}
+/* K-113: 메뉴 입력 번역 계측 래퍼 (원 함수 동작 불변 — 호출부는 그대로 gh_ev2uk) */
+static ui::UKey gh_ev2uk(const SDL_Event & e, bool * anykey) {
+    ui::UKey k = gh_ev2uk_raw(e, anykey);
+    k113_log_ev(e, k);
+    return k;
 }

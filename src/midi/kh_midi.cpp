@@ -397,6 +397,22 @@ int kh_midi_vol_set(int v) {
     return r;
 }
 
+/* K-109: 저장값 + 열린 백엔드에 즉시 적용. 다음 Begin 때 저장값이 다시 걸린다. */
+static int g_fx_rev = 2, g_fx_cho = 2;
+void kh_midi_fx_set(int rev, int cho) {
+    std::lock_guard<std::recursive_mutex> lk(d_mu); /* K-075 */
+    if (rev < 0) rev = 0; if (rev > 3) rev = 3;
+    if (cho < 0) cho = 0; if (cho > 3) cho = 3;
+    if (rev == g_fx_rev && cho == g_fx_cho) return;   /* K-109: 메뉴 루프 매 프레임 호출 — 바뀔 때만 건드린다 */
+    g_fx_rev = rev; g_fx_cho = cho;
+    kh_fluid_fx_set(rev, cho);
+#ifdef KH_USE_MT32
+    kh_mt32_fx_set(rev);
+#else
+    (void)rev;
+#endif
+}
+
 int kh_midi_ready_sel(void) {
     std::lock_guard<std::recursive_mutex> lk(d_mu); /* K-075 */
     if (g_cur == KH_SYNTH_MT32) {

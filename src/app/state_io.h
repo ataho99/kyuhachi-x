@@ -257,6 +257,7 @@ static void gh_apply_volume(const ui::Settings & s) {
       kh_ch_gain_set(KH_CH_CD, s.vol_cd); kh_fmresp = s.fmresp;
 #ifdef KH_USE_FLUIDSYNTH
       kh_midi_vol_set(s.vol_midi);   /* K-011b: K-009 게임별 MIDI 게인 0..100 (기본 100 = 기존과 동일, 양쪽 백엔드) */
+      kh_midi_fx_set(s.midi_reverb, s.midi_chorus);   /* K-109: 게임별 리버브/코러스 (기본 2,2 = 기존과 동일, 양쪽 백엔드·munt는 리버브만) */
       kh_midi_apply_game(s.midi_synth);   /* K-066: 게임별 MIDI 음원 (GM 기본, MT-32/CM-32L은 ROM 있을 때만 전환). K-083: 0/1/2, K-075 잠금 경로 유지 */
       { /* K-078: MT-32 선택 확인용. 요청값·결과·ROM 폴백 문구·ready — 값이 바뀔 때만 게임 로그 1줄. */
         static int k78_req = -9, k78_cur = -9, k78_rdy = -9;
@@ -285,6 +286,9 @@ static void gh_apply_volume(const ui::Settings & s) {
     if (s.bgm != last_b || s.se != last_s || s.vo != last_v) { last_b = s.bgm; last_s = s.se; last_v = s.vo; gh_log("VOLUME parts: bgm=%d -> fm/ssg/rhythm=%u(+CD-DA) | se=%d(%u) -> spk | vo=%d -> adpcm/pcm86=%u | ch fm/ssg/ssgv/rhy/adp/p86/cd=%d,%d,%d,%d,%d,%d,%d | PC-98 ch=%p(1.0) SPKR=%p", s.bgm, nb, s.se, ns, s.vo, nv, s.vol_fm, s.vol_ssg, s.vol_ssgv, s.vol_rhy, s.vol_adp, s.vol_p86, s.vol_cd, (void *)m, (void *)MIXER_FindChannel("SPKR")); }
 }
 static void gh_apply_settings(const ui::Settings & s, bool vol) {
+#ifdef KH_USE_FLUIDSYNTH
+    kh_midi_fx_set(s.midi_reverb, s.midi_chorus);   /* K-109: 메뉴에서도 값 바꾸자마자 열린 신스에 (boot_tick과 무관). 게임 시작·음원 전환·곡 전환은 Begin 때 저장값이 다시 걸린다 */
+#endif
     kh_stk_set(s.stk_l, s.stk_r, s.dz_l, s.dz_r, s.stk_sp);   /* #619/#620/#624 */
     kbov::apply_pos(s.ovpos_mode, s.ovpos_edge, s.ovpos_align, s.ovpos_free);   /* E2R */
     kbov::g_ov_size = s.ovsize; kbov::g_ov_alpha = s.ovalpha; kbov::g_ov_auto = s.ovauto != 0; kbov::g_dirty = true; gApp.vpos = s.vpos; gApp.vofs = s.vofs; kbov::g_topctl = s.topctl; kbov::g_padlayout = s.padlayout; kbov::g_padmode = s.padmode; kbov::g_kbswap = s.kbswap; kbov::g_cpage = s.cpage;

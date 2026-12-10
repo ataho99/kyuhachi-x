@@ -47,6 +47,23 @@ mt32emu_context g_ctx = NULL;
 int g_open = 0;
 int g_vol = 100; /* K-011b style: game MIDI gain 0..100 (default 100) */
 
+/* K-109: munt 리버브 단계 저장값 (0 끔 1 약 2 기본 3 강, 기본 2 = 기존과 같은 소리).
+ * 확인된 munt C API (third_party/munt/mt32emu/src/c_interface/c_interface.h):
+ * mt32emu_set_reverb_enabled(ctx, mt32emu_boolean), mt32emu_is_reverb_enabled,
+ * mt32emu_set_reverb_output_gain(ctx, float), mt32emu_get_reverb_output_gain,
+ * mt32emu_set_reverb_overridden / _compatibility_mode / _preallocate_reverb_memory.
+ * 리버브 모드·시간 직접 설정 API는 없음 (SysEx로만). 코러스 API는 없음. */
+static int g_mrev = 2;
+static void kh_mt32_fx_apply_locked(void) {   /* g_mu 를 쥔 채로. open_at·외부 setter 공용 */
+    if (g_ctx == NULL || !g_open) return;
+    static const float rg[4] = { 0.0f, 0.5f, 1.0f, 1.5f };
+    if (g_mrev == 0) mt32emu_set_reverb_enabled(g_ctx, MT32EMU_BOOL_FALSE);
+    else {
+        mt32emu_set_reverb_enabled(g_ctx, MT32EMU_BOOL_TRUE);
+        mt32emu_set_reverb_output_gain(g_ctx, rg[g_mrev]);
+    }
+}
+
 /* K-013 style: output rate = core mixer actual freq. g_rate is the
  * MIXER_Init-tail push; g_opened_rate is what the open synth renders at.
  * 0 = not fixed yet (native 32000 until the first set_rate).
@@ -272,6 +289,13 @@ int open_at(const std::string &romdir, unsigned rate, int want) {
     if (mt32emu_open_synth(g_ctx) != MT32EMU_RC_OK) { close_synth(); return KH_MT32_FAILED; }
     g_open = 1;
     g_opened_rate = rate_valid(rate) ? rate : 0;
+    kh_mt32_fx_apply_locked();   /* K-109: 저장된 리버브 단계 (기본 2 = 기존과 같은 소리: enabled + gain 1.0) */
+    {   /* K-109: munt API 확인 로그 1줄 (get 값 그대로). */
+        char fxm[192];
+        snprintf(fxm, sizeof fxm, "K109 munt rev api=set_reverb_enabled+set_reverb_output_gain rev=%d enabled=%d gain=%.2f",
+                 g_mrev, (int)mt32emu_is_reverb_enabled(g_ctx), (double)mt32emu_get_reverb_output_gain(g_ctx));
+        log_line(fxm);
+    }
     {   /* K-078: 열기 성공 요약. mt32emu ROM 정보 API로 실제 사용 control/pcm ROM을
          * 확인한다(mt32+cm32l 4개를 다 add하면 나중에 들어간 쪽이 이긴다). */
         mt32emu_rom_info ri;
@@ -292,6 +316,17 @@ int open_at(const std::string &romdir, unsigned rate, int want) {
 }
 
 } /* namespace */
+
+/* K-109: munt 리버브 단계 저장+열린 신스 적용 (외부 링키지 — 디스패처가 부른다).
+ * 단계 0 끔 1 약 2 기본 3 강. 기본(2) = 기존과 같은 소리. 코러스는 munt에 없음. */
+int kh_mt32_fx_set(int rev) {
+    std::lock_guard<std::recursive_mutex> lk(g_mu); /* K-075 */
+    if (rev < 0) rev = 0; if (rev > 3) rev = 3;
+    if (rev == g_mrev) return 0;   /* 메뉴 루프 매 프레임 호출 — 바뀔 때만 건드린다 */
+    g_mrev = rev;
+    kh_mt32_fx_apply_locked();
+    return 0;
+}
 
 void kh_mt32_set_rate(unsigned freq) {
     std::lock_guard<std::recursive_mutex> lk(g_mu); /* K-075 */

@@ -5,15 +5,17 @@
  * 윗 메뉴 스타일: 검정 바탕 · 흰 2px 테두리 · 청록 글자 · 눌림 = 반전. */
 #pragma once
 #include "input/kh_padconst.h"   /* K-060b #14: L/R·트랙패드·strip 길게 상수 공유 */
-#if defined(__ANDROID__)
-#include <jni.h>
-#include <dlfcn.h>
 #include <mutex>
 #include <vector>
 #include <string>
 #include <cstring>
+#include <cstdlib>
+#if defined(__ANDROID__)
+#include <jni.h>
+#include <dlfcn.h>
 static void gh_touch_key(SDL_Keycode k);   /* ui_env.h */
-static void gh_touch_feed(const SDL_Event & e);   /* v076p: 메뉴 직접 터치 */
+static void gh_touch_feed(const SDL_Event & e);
+#endif   /* v076p: 메뉴 직접 터치 */
 
 namespace kd {
 typedef void * Ptr;
@@ -285,6 +287,7 @@ static int g_strip_dn = -1; static bool g_l_dn = false, g_r_dn = false, g_pad_dn
 static bool g_place_dn = false;   /* K-091: 배열 안 배치 버튼 눌림 표시 */
 
 /* ---- dlopen 한 함수들 */
+#if defined(__ANDROID__)
 static void * (*p_fromSurface)(JNIEnv *, jobject) = 0; static void (*p_release)(void *) = 0;
 typedef void * (*pf_gcd)(void); typedef unsigned (*pf_mk)(void *, void *, void *, void *); typedef void * (*pf_cws)(void *, void *, void *, const int *);
 static struct EGLF {
@@ -315,8 +318,9 @@ static void drop_surface_locked(void) {   /* g_mx 를 쥔 채로 */
     if (g_nw && p_release) p_release(g_nw);
     g_nw = 0; g_nw_new = false;
 }
+#endif
 } // namespace kd
-
+#if defined(__ANDROID__)
 extern "C" JNIEXPORT void JNICALL Java_org_libsdl_app_KhDual_nativeSurface(JNIEnv * env, jclass, jobject surface, jint w, jint h, jfloat dens) {
     std::lock_guard<std::mutex> lk(kd::g_mx);
     if (!kd::load_dl()) return;
@@ -329,6 +333,7 @@ extern "C" JNIEXPORT void JNICALL Java_org_libsdl_app_KhDual_nativeTouch(JNIEnv 
     std::lock_guard<std::mutex> lk(kd::g_mx);
     if (kd::g_q.size() < 512) kd::g_q.push_back({ (int)act, (int)pid, (float)x, (float)y, (int)vw, (int)vh });
 }
+#endif
 
 namespace kd {
 /* ---- 그리기 (ov::Canvas 소프트웨어) */
@@ -396,6 +401,7 @@ static void place_button(ov::Canvas & c, const Rect & r, const char * s, bool do
     frame(c, r, bd);
     label(c, r, s, fg, down ? bg : C_BG);
 }
+#if defined(__ANDROID__)
 static int g_cx = 0, g_cy = 0, g_cw = 640, g_ch = 400; static bool g_menu_on = false; static std::vector<uint32_t> g_menu_px; static int g_nav_dn = -1; static unsigned g_nav_next[10];
 static const char * const k_nav[8] = { "\xEC\xB7\xA8\xEC\x86\x8C", "\xE2\x86\x90", "\xE2\x86\x91", "\xE2\x86\x93", "\xE2\x86\x92", "\xED\x99\x95\xEC\x9D\xB8", "\x4C", "\x52" };
 static const SDL_Keycode k_navk[8] = { SDLK_ESCAPE, SDLK_LEFT, SDLK_UP, SDLK_DOWN, SDLK_RIGHT, SDLK_RETURN, SDLK_q, SDLK_e };   /* 취소 ← ↑ ↓ → 확인 L R */
@@ -410,14 +416,8 @@ __attribute__((unused)) static void menu_geo_old(const Lay & L, Rect & img, Rect
     img = Rect{ (L.W - iw) / 2, m, iw, ih }; const int ny = m + ih + m; int nh = L.H - ny - m; if (nh < 20) nh = 20; const int bw = (L.W - 2 * m - 7 * g) / 8;
     for (int i = 0; i < 8; i++) nav[i] = Rect{ m + i * (bw + g), ny, bw, nh };
 }
-static void fx_bg(std::vector<uint32_t> & buf, const Lay & L) {   /* v076p: 아래 화면 전체에 배경 효과 상시(검은 칠 없음) */
-    const int fh = 640 * L.H / (L.W > 0 ? L.W : 1); if (fh < 40 || fh > 2000) return;
-    static std::vector<uint32_t> fx; fx.assign((size_t)640 * fh, 0u);
-    ov::Canvas fc; fc.p = fx.data(); fc.w = 640; fc.h = fh; fc.shim = false; fc.bgfill = true;
-    fc.rect(0, 0, 640, fh, 0x000000); ui::bgx::draw(fc, gApp.ui_.g, (int)SDL_GetTicks(), -1);
-    ov::Canvas c; c.p = buf.data(); c.w = L.W; c.h = L.H; c.shim = false; c.bgfill = false;
-    ov::blit_scaled(c, fx.data(), 640, fh, 0, 0, L.W, L.H);
-}
+#endif
+#if defined(__ANDROID__)
 static void draw_menu_panel(std::vector<uint32_t> & buf, const Lay & L) {
     if (g_xok && g_xw == L.W && g_xh == L.H && g_xpx.size() == (size_t)L.W * L.H) { g_inact = false; buf = g_xpx; for (auto & p : buf) p |= 0xFF000000u; return; }   /* v076w: 이미 패널 크기로 그려 둔 메뉴 */
     g_inact = false; buf.assign((size_t)L.W * L.H, C_BG); ov::Canvas c; c.p = buf.data(); c.w = L.W; c.h = L.H; c.shim = false; c.bgfill = false;   /* v076t: 패널 바탕 비 효과 끔 — 메뉴 그림 안의 비 하나만 */
@@ -428,10 +428,30 @@ static void draw_menu_panel(std::vector<uint32_t> & buf, const Lay & L) {
     { Rect tr{ L.W / 4, L.H / 2 - 20, L.W / 2, 40 }; label(c, tr, phr_("menu_preparing"), C_FG, C_BG); }   /* K-060b #17: 준비 전 검은 화면 대신 「메뉴 준비 중」 한 줄 */
     for (auto & p : buf) p |= 0xFF000000u;
 }
+#endif
+static void panel_no_menu(std::vector<uint32_t> & buf, const Lay & L);
+static void panel_ui(ov::Canvas & c, const Lay & L);
+static void k111_stars(std::vector<uint32_t> & buf, const Lay & L, int ms, double & t_fx, double & t_blit);
+#if defined(__ANDROID__)
 static void draw_panel(std::vector<uint32_t> & buf, const Lay & L) {
-    if (g_menu_on) { draw_menu_panel(buf, L); return; }   /* v076m: 메뉴가 열려 있으면 아래 화면 = 메뉴 */
+    if (g_menu_on) { draw_menu_panel(buf, L); return; }
+    panel_no_menu(buf, L);
+}
+#endif
+static void panel_full_ms(std::vector<uint32_t> & buf, const Lay & L, int ms) {
     g_inact = !gApp.boot_tick;
-    buf.assign((size_t)L.W * L.H, C_BG); ov::Canvas c; c.p = buf.data(); c.w = L.W; c.h = L.H; c.shim = false; c.bgfill = false; fx_bg(buf, L);
+    buf.assign((size_t)L.W * L.H, 0x000000u);
+    double tfx_ = 0, tbl_ = 0; k111_stars(buf, L, ms, tfx_, tbl_);
+    ov::Canvas c; c.p = buf.data(); c.w = L.W; c.h = L.H; c.shim = false; c.bgfill = false;
+    panel_ui(c, L);
+    for (auto & p : buf) p |= 0xFF000000u;
+}
+static void panel_no_menu(std::vector<uint32_t> & buf, const Lay & L) {
+    panel_full_ms(buf, L, (int)SDL_GetTicks());
+}
+static void panel_ui(ov::Canvas & c, const Lay & L) {   /* v076m: 메뉴가 열려 있으면 아래 화면 = 메뉴 */
+    g_inact = !gApp.boot_tick;
+    /* K-111: background+stars+alpha are done by the caller - UI only here */
     for (int i = 0; i < NSTRIP; i++) button(c, L.strip[i], phr_(strip_name(i)), g_strip_dn == i, !k_wired[i], L.ssc);   /* v076zc: 윗줄 글씨 배율 공통 / K-091 띠 6개 */
     if (L.hasPlace) place_button(c, L.placeR, phr_("ts_place"), g_place_dn);   /* K-091: 배열 안 배치 버튼(띠에 없음, 다른 색) */
     if (L.collapsed) { button(c, L.tabK, phr_("\xED\x82\xA4\xEB\xB3\xB4\xEB\x93\x9C"), g_tab == 0, false); button(c, L.tabP, phr_("\xED\x8C\xA8\xEB\x93\x9C"), g_tab == 1, false); }
@@ -451,13 +471,384 @@ static void draw_panel(std::vector<uint32_t> & buf, const Lay & L) {
         label(c, Rect{ L.pad.x + L.pad.w / 4, L.pad.y + L.pad.h / 3, L.pad.w / 2, L.pad.h / 3 }, phr_("\xED\x8A\xB8\xEB\x9E\x99\xED\x8C\xA8\xEB\x93\x9C"), C_DIM, g_pad_dn ? 0x103030 : C_BG); }
         if (L.bL.w > 0 && L.bR.w > 0) { button(c, L.bL, "L", g_l_dn, false); button(c, L.bR, "R", g_r_dn, false); }
     }
-    for (auto & p : buf) p |= 0xFF000000u;
 }
 
 /* ---- gl 스레드: 위 화면 swap 직후 불린다 */
-static GLuint g_tex = 0; static int g_tw = 0, g_th = 0; static std::vector<uint32_t> g_buf, g_up;
-static Lay g_lay; static bool g_err_once = false;
+
+/* K-111: lower star layer split (same idea as upper K-108: UI cached, stars composited).
+ * Composite output is pixel-identical to the old full redraw (panel_full_ms) -
+ * guaranteed by the dual-render mask. Stage times go to the K111 perf log.
+ * (Headless has no GL, so EGL upload/swap times are logged as unknown.) */
+static double k111_tfx = 0, k111_tblit = 0;
+static unsigned k111_nfx = 0;
+static void k111_stars(std::vector<uint32_t> & buf, const Lay & L, int ms, double & t_fx, double & t_blit) {
+    const int fh = 640 * L.H / (L.W > 0 ? L.W : 1);
+    t_fx = 0; t_blit = 0; if (fh < 40 || fh > 2000) return;
+    static std::vector<uint32_t> fx; fx.assign((size_t)640 * fh, 0u);
+    ov::Canvas fc; fc.p = fx.data(); fc.w = 640; fc.h = fh; fc.shim = false; fc.bgfill = true;
+    fc.rect(0, 0, 640, fh, 0x000000);
+    const double fq_ = (double)SDL_GetPerformanceFrequency();
+    const uint64_t a_ = SDL_GetPerformanceCounter();
+    ui::bgx::draw(fc, gApp.ui_.g, ms, -1);
+    const uint64_t b_ = SDL_GetPerformanceCounter();
+    ov::Canvas c; c.p = buf.data(); c.w = L.W; c.h = L.H; c.shim = false; c.bgfill = false;
+    ov::blit_scaled(c, fx.data(), 640, fh, 0, 0, L.W, L.H);
+    const uint64_t d_ = SDL_GetPerformanceCounter();
+    t_fx = (double)(b_ - a_) * 1000.0 / fq_; t_blit = (double)(d_ - b_) * 1000.0 / fq_;
+    k111_tfx += t_fx; k111_tblit += t_blit; k111_nfx++;
+}
+/* K-115: star-only small draw (no CPU upscale). Device GL path uploads this small
+ * buffer (640xfh) and lets the GPU expand it with k115_star_src. The CPU reference
+ * path (k111_stars above: fx draw + blit_scaled) is kept intact for headless/desktop
+ * tests. Star dots' shape/size/position/order vs UI (stars behind UI) unchanged:
+ * same ui::bgx::draw call into the same 640xfh canvas. */
+#if defined(__ANDROID__)
+static void k115_fx_small(std::vector<uint32_t> & fx, int & fw, int & fh, const Lay & L, int ms, double & t_fx) {
+    fh = 640 * L.H / (L.W > 0 ? L.W : 1);
+    fw = 640;
+    t_fx = 0; if (fh < 40 || fh > 2000) { fx.clear(); fw = 0; return; }
+    fx.assign((size_t)640 * fh, 0u);
+    ov::Canvas fc; fc.p = fx.data(); fc.w = 640; fc.h = fh; fc.shim = false; fc.bgfill = true;
+    fc.rect(0, 0, 640, fh, 0x000000);
+    const double fq_ = (double)SDL_GetPerformanceFrequency();
+    const uint64_t a_ = SDL_GetPerformanceCounter();
+    ui::bgx::draw(fc, gApp.ui_.g, ms, -1);
+    const uint64_t b_ = SDL_GetPerformanceCounter();
+    t_fx = (double)(b_ - a_) * 1000.0 / fq_;
+}
+#endif
+/* K-115: CPU mimic of the GL star-sampling rule (integer arithmetic).
+ * GL shader (k115_star_src, device only): s = vec2(u,1-v)*uSrcSize - 0.5*uSrcSize/uDstSize
+ * (+1e-4 epsilon); src = floor(s); tuv = (src+0.5)/uSrcSize. At fragment centers
+ * u = (dx+0.5)/dw, 1-v = (dy+0.5)/dh this yields sx = floor(dx*sw/dw),
+ * sy = floor(dy*sh/dh) -- the same formula as the non-xf branch of ov::blit_scaled
+ * (src/ui/kh_draw.h:541: sx=(x*sw)/dw, sy=(y*sh)/dh, &0xFFFFFF mask). */
+#if !defined(__ANDROID__)
+static void k115_expand_mimic(uint32_t * dst, const uint32_t * src, int sw, int sh, int dw, int dh) {
+    for (int y = 0; y < dh; y++) { const int sy = (int)((long long)y * sh / dh); for (int x = 0; x < dw; x++) { const int sx = (int)((long long)x * sw / dw); dst[(size_t)y * dw + x] = src[(size_t)sy * sw + sx] & 0xFFFFFFu; } }
+}
+#endif
+struct K111Key {
+    int w, h, padmode, padlayout, kbswap, kset, cpage, s0, s1, s2;
+    int tab, lang, inact, sdn; bool ldn, rdn, pdn, pldn; unsigned ph, densb;
+};
+static std::vector<uint32_t> k111_ui;
+static std::vector<uint8_t> k111_mask;
+static K111Key k111_key;
+static bool k111_ok = false;
+static unsigned k111_hits = 0, k111_miss = 0;
+static inline unsigned k111_phash(void) {
+    unsigned h = 2166136261u;
+    for (int i = 0; i < 160; i++) { h ^= kbov::g_pressed[i] ? 1u : 0u; h *= 16777619u; }
+    for (int i = 0; i < 160; i++) { h ^= kbov::g_latch[i] ? 1u : 0u; h *= 16777619u; }
+    return h;
+}
+static K111Key k111_curkey(const Lay & L, float dens) {
+    K111Key k; k.w = L.W; k.h = L.H;
+    k.padmode = kbov::g_padmode; k.padlayout = kbov::g_padlayout; k.kbswap = kbov::g_kbswap;
+    k.kset = kbov::g_kset; k.cpage = kbov::g_cpage;
+    k.s0 = kbov::g_kswap[0]; k.s1 = kbov::g_kswap[1]; k.s2 = kbov::g_kswap[2];
+    k.tab = g_tab; k.lang = gApp.ui_.lang; k.inact = g_inact ? 1 : 0; k.sdn = g_strip_dn;
+    k.ldn = g_l_dn; k.rdn = g_r_dn; k.pdn = g_pad_dn; k.pldn = g_place_dn; k.ph = k111_phash();
+    unsigned u; memcpy(&u, &dens, 4); k.densb = u;
+    return k;
+}
+static inline bool k111_keyeq(const K111Key & a, const K111Key & b) {
+    return a.w == b.w && a.h == b.h && a.padmode == b.padmode && a.padlayout == b.padlayout
+        && a.kbswap == b.kbswap && a.kset == b.kset && a.cpage == b.cpage
+        && a.s0 == b.s0 && a.s1 == b.s1 && a.s2 == b.s2 && a.tab == b.tab && a.lang == b.lang
+        && a.inact == b.inact && a.sdn == b.sdn && a.ldn == b.ldn && a.rdn == b.rdn
+        && a.pdn == b.pdn && a.pldn == b.pldn && a.ph == b.ph && a.densb == b.densb;
+}
+static double k111_rebuild(const Lay & L) {
+    const double fq_ = (double)SDL_GetPerformanceFrequency();
+    const uint64_t a_ = SDL_GetPerformanceCounter();
+    const int W = L.W, H = L.H; const size_t n = (size_t)W * H;
+    static std::vector<uint32_t> t0, t1;
+    t0.assign(n, 0x000000u); t1.assign(n, 0x00FF00FFu);
+    ov::Canvas c0; c0.p = t0.data(); c0.w = W; c0.h = H; c0.shim = false; c0.bgfill = false;
+    ov::Canvas c1; c1.p = t1.data(); c1.w = W; c1.h = H; c1.shim = false; c1.bgfill = false;
+    panel_ui(c0, L); panel_ui(c1, L);
+    k111_ui.assign(n, 0u); k111_mask.assign(n, 0u);
+    for (size_t i = 0; i < n; i++) { k111_ui[i] = t0[i] & 0xFFFFFFu; k111_mask[i] = (t0[i] == t1[i]) ? 1u : 0u; }
+    const uint64_t b_ = SDL_GetPerformanceCounter();
+    return (double)(b_ - a_) * 1000.0 / fq_;
+}
+static void k111_compose(std::vector<uint32_t> & buf, const Lay & L, int ms, double & t_fx, double & t_blit, double & t_comp) {
+    if (buf.size() != (size_t)L.W * L.H) buf.assign((size_t)L.W * L.H, 0u);
+    k111_stars(buf, L, ms, t_fx, t_blit);
+    const uint64_t a_ = SDL_GetPerformanceCounter();
+    const size_t n = (size_t)L.W * L.H;
+    const uint32_t * u = k111_ui.data(); const uint8_t * m = k111_mask.data();
+    for (size_t i = 0; i < n; i++) buf[i] = (m[i] ? u[i] : buf[i]) | 0xFF000000u;
+    const uint64_t b_ = SDL_GetPerformanceCounter();
+    t_comp = (double)(b_ - a_) * 1000.0 / (double)SDL_GetPerformanceFrequency();
+}
+#if !defined(__ANDROID__)
+/* K-115 수치 검증: GL 샘플링 흉내(k115_expand_mimic) vs 기존 CPU 확대(ov::blit_scaled).
+ * 여러 하단 크기에서 픽셀 비교, 불일치 0이어야 함. GL 쉐이더 자체는 헤드리스에서 못
+ * 돌리므로 쉐이더 소스 대응은 결과.md 줄 대조표로 적는다. */
+static unsigned k115_verify_expand(void) {
+    static const int SZ[][2] = { {1400,1050}, {1920,1200}, {1240,1080}, {1280,720}, {800,600} };
+    unsigned total = 0;
+    for (size_t si = 0; si < sizeof SZ / sizeof SZ[0]; si++) {
+        const int dw = SZ[si][0], dh = SZ[si][1];
+        const int sw = 640, sh = 640 * dh / dw;
+        std::vector<uint32_t> src((size_t)sw * sh), d1((size_t)dw * dh), d2((size_t)dw * dh);
+        for (size_t i = 0; i < src.size(); i++) { const uint32_t h = ui::bgx::hash((uint32_t)i * 2654435761u + 97u); src[i] = h & 0xFFFFFFu; }
+        ov::Canvas c; c.p = d1.data(); c.w = dw; c.h = dh; c.shim = false; c.bgfill = false;
+        ov::blit_scaled(c, src.data(), sw, sh, 0, 0, dw, dh);
+        k115_expand_mimic(d2.data(), src.data(), sw, sh, dw, dh);
+        unsigned diff = 0; for (size_t i = 0; i < d1.size(); i++) if ((d1[i] & 0xFFFFFFu) != d2[i]) diff++;
+        total += diff;
+        gh_log("K115 sample cmp W=%d H=%d sw=%d sh=%d diff=%u", dw, dh, sw, sh, diff);
+    }
+    gh_log("K115 sample done totaldiff=%u", total);
+    return total;
+}
+static void k111_selftest(const std::string & dir) {
+    gh_log("K111 selftest start lang=%d", gApp.ui_.lang);
+    const int sg_bgfx = gApp.ui_.g.bgfx, sg_spd = gApp.ui_.g.bgspd, sg_bri = gApp.ui_.g.bgbri;
+    const int sv_pm = kbov::g_padmode, sv_pl = kbov::g_padlayout, sv_ks = kbov::g_kbswap;
+    const int sv_kset = kbov::g_kset, sv_cpage = kbov::g_cpage;
+    int sv_ksw[3] = { kbov::g_kswap[0], kbov::g_kswap[1], kbov::g_kswap[2] };
+    const unsigned sv_bt = gApp.boot_tick;
+    const int sv_tab = g_tab, sv_sdn = g_strip_dn;
+    const bool sv_l = g_l_dn, sv_r = g_r_dn, sv_p = g_pad_dn, sv_pl2 = g_place_dn;
+    bool sv_pr[160], sv_la[160];
+    for (int i = 0; i < 160; i++) { sv_pr[i] = kbov::g_pressed[i]; sv_la[i] = kbov::g_latch[i]; kbov::g_pressed[i] = false; kbov::g_latch[i] = false; }
+    g_tab = 0; g_strip_dn = -1; g_l_dn = g_r_dn = g_pad_dn = g_place_dn = false;
+    gApp.ui_.g.bgfx = 1; gApp.ui_.g.bgspd = 0; gApp.ui_.g.bgbri = 1;
+    gApp.boot_tick = 0;
+    k111_tfx = k111_tblit = 0; k111_nfx = 0; k111_hits = k111_miss = 0; k111_ok = false;
+    const float dens = 2.625f;
+    struct Cfg { int W, H, pm, ks, pl; const char * nm; };
+    static const Cfg cfgs[] = {
+        {1400,1050, 0,0,0, "43_A"}, {1400,1050, 0,0,1, "43_A_nopad"},
+        {1400,1050, 1,0,0, "43_B_padonly"}, {1400,1050, 1,0,1, "43_B_nopad"},
+        {1400,1050, 1,1,0, "43_B_2key"}, {1400,1050, 3,0,0, "43_C"},
+        {1400,1050, 2,0,0, "43_big"},
+        {1920,1200, 0,0,0, "1610_A"}, {1920,1200, 0,0,1, "1610_A_nopad"},
+        {1920,1200, 1,0,0, "1610_B_padonly"}, {1920,1200, 1,0,1, "1610_B_nopad"},
+        {1920,1200, 1,1,0, "1610_B_2key"}, {1920,1200, 3,0,0, "1610_C"},
+        {1920,1200, 2,0,0, "1610_big"},
+        {1240,1080, 0,0,0, "1240_A"},
+    };
+    const double fq_ = (double)SDL_GetPerformanceFrequency();
+    const int ms0 = 20000;
+    unsigned alldiff = 0;
+    { const unsigned vd_ = k115_verify_expand(); gh_log("K115 selftest expand totaldiff=%u", vd_); if (vd_ != 0) alldiff++; }   /* K-115 수치 검증 (GL 규칙 = CPU 참조 규칙) */
+    for (size_t ci = 0; ci < sizeof cfgs / sizeof cfgs[0]; ci++) {
+        const Cfg & cf = cfgs[ci];
+        kbov::g_padmode = cf.pm; kbov::g_kbswap = cf.ks; kbov::g_padlayout = cf.pl; kbov::g_kset = 0;
+        Lay L; calc_layout(L, cf.W, cf.H, dens);
+        std::vector<uint32_t> oldb, newb;
+        const uint64_t a_ = SDL_GetPerformanceCounter();
+        panel_full_ms(oldb, L, ms0);
+        const uint64_t b_ = SDL_GetPerformanceCounter();
+        const double oldms = (double)(b_ - a_) * 1000.0 / fq_;
+        const K111Key kk = k111_curkey(L, dens);
+        double rbms = 0;
+        if (!k111_ok || !k111_keyeq(kk, k111_key)) { rbms = k111_rebuild(L); k111_key = kk; k111_ok = true; k111_miss++; }
+        else k111_hits++;
+        double tfx = 0, tbl = 0, tcp = 0;
+        k111_compose(newb, L, ms0, tfx, tbl, tcp);
+        unsigned diff = 0;
+        if (oldb.size() != newb.size()) diff = 0xFFFFFFFFu;
+        else { for (size_t i = 0; i < oldb.size(); i++) if (oldb[i] != newb[i]) { diff++; if (diff > 50) break; } }
+        if (diff != 0) alldiff++;
+        gh_log("K111 cmp cfg=%s W=%d H=%d diff=%u old=%.1fms rebuild=%.1fms fx=%.1fms blit=%.1fms comp=%.1fms", cf.nm, cf.W, cf.H, diff, oldms, rbms, tfx, tbl, tcp);
+        char pp[512]; snprintf(pp, sizeof pp, "%s\\k111_%s_fx1.png", dir.c_str(), cf.nm);
+        gh_png(pp, newb.data(), cf.W, cf.H);
+    }
+    {   /* all fx kinds on the same path + determinism (same ms -> same pixels) */
+        kbov::g_padmode = 0; kbov::g_kbswap = 0; kbov::g_padlayout = 0;
+        Lay L; calc_layout(L, 1920, 1200, dens);
+        for (int fx = 1; fx <= 12; fx++) {
+            gApp.ui_.g.bgfx = fx;
+            g_inact = !gApp.boot_tick;
+            k111_rebuild(L); k111_key = k111_curkey(L, dens); k111_ok = true; k111_miss++;
+            std::vector<uint32_t> b1, b2;
+            double tfx = 0, tbl = 0, tcp = 0, u2 = 0, u3 = 0, u4 = 0;
+            k111_compose(b1, L, ms0, tfx, tbl, tcp);
+            k111_compose(b2, L, ms0, u2, u3, u4);
+            unsigned diff = 0;
+            if (b1.size() != b2.size()) diff = 0xFFFFFFFFu;
+            else for (size_t i = 0; i < b1.size(); i++) if (b1[i] != b2[i]) diff++;
+            gh_log("K111 fx n=%d det=%u fxms=%.2f compms=%.2f", fx, diff, tfx, tcp);
+            if (fx <= 6) { char pp[512]; snprintf(pp, sizeof pp, "%s\\k111_1610_A_fx%d.png", dir.c_str(), fx); gh_png(pp, b1.data(), 1920, 1200); }
+        }
+        gApp.ui_.g.bgfx = 1;
+    }
+    {   /* pressed keys + in-game look (bright panel) take the same path */
+        kbov::g_padmode = 0; kbov::g_kbswap = 0; kbov::g_padlayout = 0;
+        kbov::g_pressed[10] = true; kbov::g_pressed[40] = true; kbov::g_latch[5] = true;
+        gApp.boot_tick = 1;
+        Lay L; calc_layout(L, 1400, 1050, dens);
+        std::vector<uint32_t> oldb, newb;
+        panel_full_ms(oldb, L, ms0);
+        k111_rebuild(L); k111_key = k111_curkey(L, dens); k111_ok = true; k111_miss++;
+        double tfx = 0, tbl = 0, tcp = 0;
+        k111_compose(newb, L, ms0, tfx, tbl, tcp);
+        unsigned diff = 0;
+        if (oldb.size() != newb.size()) diff = 0xFFFFFFFFu;
+        else { for (size_t i = 0; i < oldb.size(); i++) if (oldb[i] != newb[i]) { diff++; if (diff > 50) break; } }
+        if (diff != 0) alldiff++;
+        gh_log("K111 cmp cfg=pressed_game diff=%u", diff);
+        char pp[512]; snprintf(pp, sizeof pp, "%s\\k111_43_A_pressed.png", dir.c_str());
+        gh_png(pp, newb.data(), 1400, 1050);
+        kbov::g_pressed[10] = kbov::g_pressed[40] = kbov::g_latch[5] = false;
+        gApp.boot_tick = 0;
+    }
+    {   /* time-based check: same ms -> same phase; +1000ms moves fx1 stars by 12/24/48px (spd0) */
+        for (int tc = 0; tc < 2; tc++) {
+            const int W = 640, H = tc ? 350 : 400;
+            static std::vector<uint32_t> px0; px0.assign((size_t)W * H, 0u);
+            ov::Canvas c0; c0.p = px0.data(); c0.w = W; c0.h = H; c0.shim = false; c0.bgfill = true;
+            gApp.ui_.g.bgfx = 1; gApp.ui_.g.bgspd = 0; gApp.ui_.g.bgbri = 1;
+            ui::bgx::draw(c0, gApp.ui_.g, ms0, -1);
+            int ok = 0;
+            for (int i = 0; i < 3; i++) {
+                const int ly = i % 3;
+                const uint32_t h = ui::bgx::hash((uint32_t)i * 7919u + 13u);
+                const int bx = (int)(h % (uint32_t)W), by = (int)((h >> 10) % (uint32_t)H);
+                static const double V[3] = { 12.0, 20.0, 32.0 };
+                double x = (double)bx - V[gApp.ui_.g.bgspd] * (double)(1 << ly) * ((double)ms0 / 1000.0);
+                x = std::fmod(x, (double)W); if (x < 0) x += (double)W;
+                bool found = false;
+                for (int xx = (int)x - 3; xx <= (int)x + 3; xx++) {
+                    const int qx = (xx % W + W) % W;
+                    if (px0[(size_t)by * W + qx] != 0) { found = true; break; }
+                }
+                if (found) ok++;
+            }
+            gh_log("K111 phase size=%dx%d ok=%d/3", W, H, ok);
+        }
+        gApp.ui_.g.bgfx = 1;
+    }
+    {   /* 50ms gate: ~20fps on desktop CPU (GL upload/swap excluded headless) */
+        kbov::g_padmode = 0; kbov::g_kbswap = 0; kbov::g_padlayout = 0;
+        Lay L; calc_layout(L, 1920, 1200, dens);
+        g_inact = !gApp.boot_tick;
+        k111_rebuild(L); k111_key = k111_curkey(L, dens); k111_ok = true;
+        std::vector<uint32_t> fb;
+        const uint64_t p0_ = SDL_GetPerformanceCounter();
+        const unsigned t0 = SDL_GetTicks();
+        unsigned last = t0, n = 0; double csum = 0, fsum = 0, bsum = 0, cmax = 0;
+        for (;;) {
+            const unsigned now = SDL_GetTicks();
+            if (now - t0 >= 6000u) break;
+            if (now - last >= 48u) {
+                double tfx = 0, tbl = 0, tcp = 0;
+                k111_compose(fb, L, (int)now, tfx, tbl, tcp);
+                fsum += tfx; bsum += tbl; csum += tcp; if (tcp > cmax) cmax = tcp; n++; last = now;
+            } else { SDL_Delay(1); }
+        }
+        const double dt = (double)(SDL_GetPerformanceCounter() - p0_) / fq_;
+        gh_log("K111 perf tag=lower_20fps fps=%.1f draws=%u comp_avg=%.2fms comp_max=%.2fms fx_avg=%.2fms blit_avg=%.2fms gate=50ms bgfx=1 size=1920x1200 gl_up_swap=unknown mk=0.00ms st_pre=0.00ms draw=%.2fms fin=0.00ms oth=0.00ms", (double)n / dt, n, n ? csum / n : 0, cmax, n ? fsum / n : 0, n ? bsum / n : 0, n ? (fsum + bsum + csum) / n : 0);
+    }
+    {   /* stars off: old full-draw cost + 500ms gate (2fps heartbeat kept) */
+        kbov::g_padmode = 0; kbov::g_kbswap = 0; kbov::g_padlayout = 0;
+        Lay L; calc_layout(L, 1400, 1050, dens);
+        double sum = 0, mx = 0;
+        std::vector<uint32_t> b0;
+        for (int k = 0; k < 10; k++) {
+            const uint64_t a_ = SDL_GetPerformanceCounter();
+            gApp.ui_.g.bgfx = 0; panel_full_ms(b0, L, ms0);
+            const uint64_t d_ = SDL_GetPerformanceCounter();
+            const double m = (double)(d_ - a_) * 1000.0 / fq_; sum += m; if (m > mx) mx = m;
+            gApp.ui_.g.bgfx = 1;
+        }
+        gh_log("K111 perf tag=star_off full_avg=%.2fms full_max=%.2fms gate=500ms bgfx=0 mk=0.00ms st_pre=0.00ms draw=%.2fms fin=0.00ms oth=0.00ms", sum / 10.0, mx, sum / 10.0);
+        gApp.ui_.g.bgfx = 1;
+    }
+    gApp.ui_.g.bgfx = sg_bgfx; gApp.ui_.g.bgspd = sg_spd; gApp.ui_.g.bgbri = sg_bri;
+    kbov::g_padmode = sv_pm; kbov::g_padlayout = sv_pl; kbov::g_kbswap = sv_ks;
+    kbov::g_kset = sv_kset; kbov::g_cpage = sv_cpage;
+    kbov::g_kswap[0] = sv_ksw[0]; kbov::g_kswap[1] = sv_ksw[1]; kbov::g_kswap[2] = sv_ksw[2];
+    gApp.boot_tick = sv_bt;
+    g_tab = sv_tab; g_strip_dn = sv_sdn; g_l_dn = sv_l; g_r_dn = sv_r; g_pad_dn = sv_p; g_place_dn = sv_pl2;
+    for (int i = 0; i < 160; i++) { kbov::g_pressed[i] = sv_pr[i]; kbov::g_latch[i] = sv_la[i]; }
+    k111_ok = false;
+    gh_log("K111 selftest done alldiff=%u", alldiff);
+}
+static bool k111_done = false;
+static void k111_stub_hook(void) {
+    static unsigned last_ = 0; static double sum_ = 0, mx_ = 0; static unsigned n_ = 0;
+    const unsigned now = SDL_GetTicks();
+    if (last_ != 0) { const double dt = (double)(now - last_); sum_ += dt; if (dt > mx_) mx_ = dt; n_++; if (n_ % 200 == 0) gh_log("K111 hookstub n=%u avg=%.1fms max=%.1fms", n_, sum_ / (double)n_, mx_); }
+    last_ = now;
+}
+static void k111_maybe_selftest(void) {
+    if (k111_done) return; k111_done = true;
+    if (!::getenv("K111_SELFTEST")) return;
+    if (gApp.uitest_dir.empty()) { gh_log("K111 selftest skip (no uitest_dir)"); return; }
+    k111_selftest(gApp.uitest_dir);
+}
+#endif
 } // namespace kd
+
+#if defined(__ANDROID__)
+static GLuint g_tex = 0; static int g_tw = 0, g_th = 0; static std::vector<uint32_t> g_buf, g_up;
+static kd::Lay g_lay; static bool g_err_once = false;
+/* K-115: two-texture lower path. Star layer = small (640xfh) texture uploaded every
+ * frame, GPU expands it (k115_star_src, same nearest rule as ov::blit_scaled).
+ * UI layer (k111_ui+mask -> straight-alpha RGBA) is uploaded only when rebuilt.
+ * g_buf full-composite upload is gone from the steady-state star path (menu and
+ * bgfx==0 paths below keep the old single-texture upload: they redraw rarely). */
+static GLuint k115_tex_star = 0, k115_tex_ui = 0;
+static int k115_star_tw = 0, k115_star_th = 0, k115_ui_tw = 0, k115_ui_th = 0;
+static std::vector<uint32_t> k115_fx, k115_star_up, k115_ui_up, k115_ui_tex;
+static GProg k115_sp; static bool k115_sp_tried = false; static bool k115_star_old = false;
+static const char * k115_star_src =
+    "varying vec2 vUV;\n#ifdef VERTEX\nattribute vec2 aPos;\nattribute vec2 aUV;\nvoid main(){ gl_Position = vec4(aPos, 0.0, 1.0); vUV = aUV; }\n#endif\n"
+    "#ifdef FRAGMENT\nuniform sampler2D uTex;\nuniform vec2 uSrcSize;\nuniform vec2 uDstSize;\nvoid main(){\n"
+    "  vec2 h = 0.5 * uSrcSize / uDstSize;\n"
+    "  vec2 s = vec2(vUV.x, 1.0 - vUV.y) * uSrcSize - h + vec2(0.0001);\n"
+    "  vec2 src = floor(s);\n"
+    "  vec2 tuv = vec2((src.x + 0.5) / uSrcSize.x, (src.y + 0.5) / uSrcSize.y);\n"
+    "  gl_FragColor = vec4(texture2D(uTex, tuv).rgb, 1.0);\n}\n#endif\n";
+
+static volatile bool g_star = false;
+static double k111_afx = 0, k111_ablit = 0, k111_acomp = 0, k111_afull = 0, k111_atex = 0, k111_aswap = 0;
+static double k111_amk = 0, k111_apre = 0, k111_adraw = 0, k111_afin = 0;   /* K-115: mk/st_pre/draw/fin 5초 평균용 누적 */
+static unsigned k111_anstar = 0, k111_anfull = 0, k111_admax = 0;
+static unsigned k111_aw0 = 0; static uint64_t k111_ap0 = 0;
+static unsigned k111_ahl = 0; static double k111_ahsum = 0, k111_ahmax = 0; static unsigned k111_ahn = 0, k111_aover = 0;
+static void k111_hook_enter(unsigned now) {
+    if (k111_ahl != 0) {
+        const double dt = (double)(now - k111_ahl);
+        k111_ahsum += dt; if (dt > k111_ahmax) k111_ahmax = dt; k111_ahn++;
+        if (dt > 50.0) k111_aover++;
+    }
+    k111_ahl = now;
+}
+static void k111_hook_tail(unsigned now) {
+    if (k111_aw0 == 0) { k111_aw0 = now; k111_ap0 = SDL_GetPerformanceCounter(); return; }
+    if (now - k111_aw0 >= 5000u) {
+        const double dt = (double)(SDL_GetPerformanceCounter() - k111_ap0) / (double)SDL_GetPerformanceFrequency();
+        const unsigned gate = gApp.boot_tick ? 33u : 50u;
+        gh_log("K111 perf fps=%.1f draws=%u draw_max=%ums full_avg=%.2fms(n=%u) fx=%.2fms blit=%.2fms comp=%.2fms tex=%.2fms swap=%.2fms hook_avg=%.1fms hook_max=%.1fms hook_over50=%u bgfx=%d gate=%ums hits=%u miss=%u mk=%.2fms st_pre=%.2fms draw=%.2fms fin=%.2fms oth=%.2fms",
+            dt > 0 ? (double)k111_anstar / dt : 0.0, k111_anstar, k111_admax,
+            k111_anfull ? k111_afull / (double)k111_anfull : 0.0, k111_anfull,
+            k111_anstar ? k111_afx / (double)k111_anstar : 0.0,
+            k111_anstar ? k111_ablit / (double)k111_anstar : 0.0,
+            k111_anstar ? k111_acomp / (double)k111_anstar : 0.0,
+            k111_anstar ? k111_atex / (double)k111_anstar : 0.0,
+            k111_anstar ? k111_aswap / (double)k111_anstar : 0.0,
+            k111_ahn ? k111_ahsum / (double)k111_ahn : 0.0, k111_ahmax, k111_aover,
+            (int)gApp.ui_.g.bgfx, gate, kd::k111_hits, kd::k111_miss,
+            k111_anstar ? k111_amk / (double)k111_anstar : 0.0,
+            k111_anstar ? k111_apre / (double)k111_anstar : 0.0,
+            k111_anstar ? k111_adraw / (double)k111_anstar : 0.0,
+            k111_anstar ? k111_afin / (double)k111_anstar : 0.0,
+            (k111_ahn ? k111_ahsum / (double)k111_ahn : 0.0) - (k111_anstar ? (k111_ablit + k111_acomp + k111_atex + k111_aswap + k111_afx + k111_amk) / (double)k111_anstar : 0.0));
+        k111_afx = k111_ablit = k111_acomp = k111_afull = k111_atex = k111_aswap = 0;
+        k111_amk = k111_apre = k111_adraw = k111_afin = 0;
+        k111_anstar = k111_anfull = k111_admax = 0; k111_aw0 = now; k111_ap0 = SDL_GetPerformanceCounter();
+        k111_ahl = now; k111_ahsum = 0; k111_ahmax = 0; k111_ahn = 0; k111_aover = 0;
+    }
+}
 
 namespace kd {
 static void hook(void) {
@@ -478,17 +869,100 @@ static void hook(void) {
     }
     if (g_sw <= 0 || g_sh <= 0) return;
     const unsigned now = SDL_GetTicks();
+    k111_hook_enter(now);
     { static int pl_last_ = -1; const int pl_ = (kbov::g_padlayout * 2 + kbov::g_kbswap) * 4 + kbov::g_padmode; if (pl_last_ != pl_) { pl_last_ = pl_; g_dirty = true; } }
     { static int ia_ = -1; const int ia = gApp.boot_tick ? 0 : 1; if (ia_ != ia) { ia_ = ia; g_dirty = true; } }   /* v076l: 활성/비활성 바뀌면 다시 그림 */   /* v076e: 배치 바뀌면 다시 그림 */
-    { static unsigned fxl_ = 0; const unsigned step_ = gApp.boot_tick ? 33u : 500u; if (gApp.ui_.g.bgfx > 0 && now - fxl_ >= step_) { fxl_ = now; g_dirty = true; } }   /* K-097: 런처(boot 전)만 500ms(2fps)로 — 게임 중엔 33ms 그대로. v076p 효과 애니메이션 ~30fps (K-096 동치) */
-    if (!g_dirty && now - g_last_post < 1000u) return;
-    if (!E.MakeCurrent(dpy, g_surf, g_surf, ctx)) { if (!g_err_once) { g_err_once = true; gh_log("KD eglMakeCurrent(아래) fail err=0x%x", E.GetError()); } return; }
+    /* K-111: launcher gate 500->50ms (match upper 20fps). game 33ms / bgfx==0 / menu paths unchanged. */
+    { static unsigned fxl_ = 0; const unsigned step_ = gApp.boot_tick ? 33u : 50u; if (gApp.ui_.g.bgfx > 0 && now - fxl_ >= step_) { fxl_ = now; if (g_menu_on) g_dirty = true; else g_star = true; } }   /* K-097: 런처(boot 전)만 500ms(2fps)로 — 게임 중엔 33ms 그대로. v076p 효과 애니메이션 ~30fps (K-096 동치) */
+    if (!g_dirty && !g_star && now - g_last_post < 1000u) return;
+    bool k115_two_ = false; int k115_fh_ = 0; bool k115_ui_up_ = false; double fin_ = 0;   /* K-115: 2-텍스처 경로 상태 (tm_ 은 위 선언 재사용) */
+    { const uint64_t mk0_ = SDL_GetPerformanceCounter(); if (!E.MakeCurrent(dpy, g_surf, g_surf, ctx)) { if (!g_err_once) { g_err_once = true; gh_log("KD eglMakeCurrent(아래) fail err=0x%x", E.GetError()); } return; } k111_amk += kms_(mk0_); }   /* K-115 mk: 아래 면 MakeCurrent */
     E.SwapInterval(dpy, 0);
-    if (g_dirty || g_buf.size() != (size_t)g_sw * g_sh) { { const uint64_t d0_ = SDL_GetPerformanceCounter(); calc_layout(g_lay, g_sw, g_sh, g_dens); draw_panel(g_buf, g_lay); dm_ = kms_(d0_); } g_dirty = false; if (g_tex) { g_tw = 0; } }
+    const int fxm_ = gApp.ui_.g.bgfx;
+    const bool sized_ = (g_buf.size() != (size_t)g_sw * g_sh);
+    if (g_menu_on) {
+        if (g_dirty || sized_) { const uint64_t d0_ = SDL_GetPerformanceCounter(); calc_layout(g_lay, g_sw, g_sh, g_dens); draw_menu_panel(g_buf, g_lay); dm_ = kms_(d0_); if (dm_ > k111_admax) k111_admax = (unsigned)dm_; g_dirty = false; if (g_tex) { g_tw = 0; } }
+        g_star = false;
+    } else if (fxm_ <= 0) {
+        if (g_dirty || sized_) { const uint64_t d0_ = SDL_GetPerformanceCounter(); calc_layout(g_lay, g_sw, g_sh, g_dens); panel_no_menu(g_buf, g_lay); dm_ = kms_(d0_); if (dm_ > k111_admax) k111_admax = (unsigned)dm_; g_dirty = false; k111_ok = false; if (g_tex) { g_tw = 0; } }
+        g_star = false;
+    } else {
+        /* K-115: 별은 작은 텍스처로, UI 는 바뀔 때만. 매 프레임 L.WxL.H 합성+전체 업로드 없음. */
+        if (g_dirty || sized_) calc_layout(g_lay, g_sw, g_sh, g_dens);
+        g_inact = !gApp.boot_tick;
+        const K111Key kk_ = k111_curkey(g_lay, g_dens);
+        if (g_dirty || sized_ || !k111_ok || (int)k111_ui.size() != g_lay.W * g_lay.H || !k111_keyeq(kk_, k111_key)) {
+            const uint64_t d0_ = SDL_GetPerformanceCounter(); const double rb_ = k111_rebuild(g_lay);
+            dm_ = rb_; if (rb_ > k111_admax) k111_admax = (unsigned)rb_;
+            k111_afull += rb_; k111_anfull++; k111_miss++;
+            k111_key = kk_; k111_ok = true;
+            g_dirty = false; if (g_tex) { g_tw = 0; }
+            {   /* K-115: UI 텍스처(직접 알파) 재구축. 마스크 1 = UI 불투명, 0 = 별 보임 */
+                const size_t n_ = (size_t)g_lay.W * g_lay.H;
+                k115_ui_tex.assign(n_, 0u);
+                for (size_t i = 0; i < n_; i++) k115_ui_tex[i] = k111_mask[i] ? (0xFF000000u | k111_ui[i]) : 0x00000000u;
+                k115_ui_up_ = true;
+            }
+        } else { k111_hits++; dm_ = 0; }
+        k111_apre += kms_(hk0_);   /* K-115 st_pre: 훅 진입~별 그리기 직전(면 전환+레이아웃+UI재구축 포함) */
+        double tfx_ = 0, tbl_ = 0, tcp_ = 0;
+        if (k115_star_old) {   /* 쉐이더 빌드 실패 폴백: 옛 CPU 합성 경로 그대로 (blit/comp 실측 유지) */
+            k111_compose(g_buf, g_lay, (int)now, tfx_, tbl_, tcp_);
+        } else {
+            int fw_ = 0, fh_ = 0;
+            k115_fx_small(k115_fx, fw_, fh_, g_lay, (int)now, tfx_);
+            k115_fh_ = fh_;   /* blit/comp 는 실기 경로에서 0 (CPU 확대·합성 제거) */
+        }
+        k111_afx += tfx_; k111_ablit += tbl_; k111_acomp += tcp_;
+        k111_adraw += tfx_ + tbl_ + tcp_;   /* K-115 draw: 그리기 전체 (신경로 = fx만) */
+        if (!k115_sp_tried) { k115_sp_tried = true; if (!gl_build(k115_star_src, k115_sp, false, "k115-star")) { k115_sp.ok = false; k115_star_old = true; gh_log("K115 star shader FAIL -> old CPU path"); } }
+        k115_two_ = !k115_star_old && k115_sp.ok && k115_fh_ >= 40 && k115_fh_ <= 2000;
+        if (!k115_two_) {   /* 폴백·비정상 크기: 옛 합성 결과를 올림 (아래 공용 업로드 분기) */
+            if (!k115_star_old) { double u1_ = 0, u2_ = 0, u3_ = 0; k111_compose(g_buf, g_lay, (int)now, u1_, u2_, u3_); k111_afx += u1_; k111_ablit += u2_; k111_acomp += u3_; k111_adraw += u1_ + u2_ + u3_; tfx_ += u1_; tbl_ += u2_; tcp_ += u3_; }
+        }
+        k111_anstar++; g_star = false;
+    }
+    if (k115_two_) {   /* K-115: 작은 별 텍스처(매 프레임) + UI 텍스처(바뀔 때만), GL 블렌딩 합성 */
+        const uint64_t f0_ = SDL_GetPerformanceCounter();   /* K-115 fin: 그리기 후 GL 호출 구간 */
+        if (k115_tex_star == 0) { glGenTextures(1, &k115_tex_star); glBindTexture(GL_TEXTURE_2D, k115_tex_star); glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE); glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE); k115_star_tw = k115_star_th = 0; }
+        glBindTexture(GL_TEXTURE_2D, k115_tex_star);
+        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_NEAREST); glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_NEAREST);
+        { const uint64_t t0_ = SDL_GetPerformanceCounter();
+          if (k115_star_tw != 640 || k115_star_th != k115_fh_) { glTexImage2D(GL_TEXTURE_2D, 0, GH_INTFMT, 640, k115_fh_, 0, GH_PIXFMT, GL_UNSIGNED_BYTE, gh_up(k115_fx, (size_t)640 * k115_fh_, k115_star_up)); k115_star_tw = 640; k115_star_th = k115_fh_; }
+          else glTexSubImage2D(GL_TEXTURE_2D, 0, 0, 0, 640, k115_fh_, GH_PIXFMT, GL_UNSIGNED_BYTE, gh_up(k115_fx, (size_t)640 * k115_fh_, k115_star_up));
+          tm_ = kms_(t0_); k111_atex += tm_; }
+        if (k115_tex_ui == 0) { glGenTextures(1, &k115_tex_ui); glBindTexture(GL_TEXTURE_2D, k115_tex_ui); glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE); glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE); k115_ui_tw = k115_ui_th = 0; }
+        glBindTexture(GL_TEXTURE_2D, k115_tex_ui);
+        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_NEAREST); glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_NEAREST);
+        if (k115_ui_up_ || k115_ui_tw != g_lay.W || k115_ui_th != g_lay.H) {
+            const uint64_t t1_ = SDL_GetPerformanceCounter(); const size_t n_ = (size_t)g_lay.W * g_lay.H;
+            if (k115_ui_tw != g_lay.W || k115_ui_th != g_lay.H) { glTexImage2D(GL_TEXTURE_2D, 0, GH_INTFMT, g_lay.W, g_lay.H, 0, GH_PIXFMT, GL_UNSIGNED_BYTE, gh_up(k115_ui_tex, n_, k115_ui_up)); k115_ui_tw = g_lay.W; k115_ui_th = g_lay.H; }
+            else glTexSubImage2D(GL_TEXTURE_2D, 0, 0, 0, g_lay.W, g_lay.H, GH_PIXFMT, GL_UNSIGNED_BYTE, gh_up(k115_ui_tex, n_, k115_ui_up));
+            const double tu_ = kms_(t1_); tm_ += tu_; k111_atex += tu_;
+        }
+        glViewport(0, 0, g_sw, g_sh); glDisable(GL_BLEND);
+        if (gApp.prog_ov.ok) {   /* k115_sp.ok 는 위에서 보장 (실패면 k115_two_ 가 false) */
+            F.UseProgram(k115_sp.p); if (k115_sp.uTex >= 0) F.Uniform1i(k115_sp.uTex, 0);
+            if (k115_sp.uSrc >= 0) F.Uniform2f(k115_sp.uSrc, 640.0f, (float)k115_fh_);
+            if (k115_sp.uOut >= 0) F.Uniform2f(k115_sp.uOut, (float)g_sw, (float)g_sh);
+            F.BindBuffer(GL_ARRAY_BUFFER, gApp.vbo); F.EnableVertexAttribArray(0); F.EnableVertexAttribArray(1);
+            F.VertexAttribPointer(0, 2, GL_FLOAT, 0, 16, (const void *)0); F.VertexAttribPointer(1, 2, GL_FLOAT, 0, 16, (const void *)8);
+            glDrawArrays(GL_TRIANGLE_STRIP, 0, 4);   /* 별층: 작은 텍스처를 GL 확대 */
+            glBindTexture(GL_TEXTURE_2D, k115_tex_ui);
+            glEnable(GL_BLEND); glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
+            F.UseProgram(gApp.prog_ov.p); if (gApp.prog_ov.uTex >= 0) F.Uniform1i(gApp.prog_ov.uTex, 0);
+            F.BindBuffer(GL_ARRAY_BUFFER, gApp.vbo); F.EnableVertexAttribArray(0); F.EnableVertexAttribArray(1);
+            F.VertexAttribPointer(0, 2, GL_FLOAT, 0, 16, (const void *)0); F.VertexAttribPointer(1, 2, GL_FLOAT, 0, 16, (const void *)8);
+            glDrawArrays(GL_TRIANGLE_STRIP, 0, 4);   /* UI층: 불투명 마스크로 별 위에 합성 */
+            glDisable(GL_BLEND); glBindTexture(GL_TEXTURE_2D, gApp.tex_gl);
+        }
+        fin_ = kms_(f0_); k111_afin += fin_;
+    } else {
     if (g_tex == 0) { glGenTextures(1, &g_tex); glBindTexture(GL_TEXTURE_2D, g_tex); glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE); glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE); g_tw = g_th = 0; }
     glBindTexture(GL_TEXTURE_2D, g_tex);
     glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_NEAREST); glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_NEAREST);
-    { const uint64_t t0_ = SDL_GetPerformanceCounter(); glTexImage2D(GL_TEXTURE_2D, 0, GH_INTFMT, g_sw, g_sh, 0, GH_PIXFMT, GL_UNSIGNED_BYTE, gh_up(g_buf, (size_t)g_sw * g_sh, g_up)); tm_ = kms_(t0_); } g_tw = g_sw; g_th = g_sh;
+    { const uint64_t t0_ = SDL_GetPerformanceCounter(); glTexImage2D(GL_TEXTURE_2D, 0, GH_INTFMT, g_sw, g_sh, 0, GH_PIXFMT, GL_UNSIGNED_BYTE, gh_up(g_buf, (size_t)g_sw * g_sh, g_up)); tm_ = kms_(t0_); k111_atex += tm_; } g_tw = g_sw; g_th = g_sh;
+    { const uint64_t f0_ = SDL_GetPerformanceCounter();
     glViewport(0, 0, g_sw, g_sh); glDisable(GL_BLEND);
     if (gApp.prog_ov.ok) {
         F.UseProgram(gApp.prog_ov.p); if (gApp.prog_ov.uTex >= 0) F.Uniform1i(gApp.prog_ov.uTex, 0);
@@ -496,11 +970,15 @@ static void hook(void) {
         F.VertexAttribPointer(0, 2, GL_FLOAT, 0, 16, (const void *)0); F.VertexAttribPointer(1, 2, GL_FLOAT, 0, 16, (const void *)8);
         glDrawArrays(GL_TRIANGLE_STRIP, 0, 4);
     }
-    { const uint64_t s0_ = SDL_GetPerformanceCounter(); E.SwapBuffers(dpy, g_surf); const double sm_ = kms_(s0_); static int ln_ = 0; if ((gApp.menu_open || sm_ > 4.0) && ln_ < 3000) { ln_++; gh_log("KD lower-swap draw=%.1f tex=%.1f swap=%.1f since_hook=%.1f", dm_, tm_, sm_, kms_(hk0_)); } } g_last_post = now; { static bool lm_ = false; if (g_menu_on && !lm_) gh_log("MENULAT swap menu"); lm_ = g_menu_on; }
-    E.MakeCurrent(dpy, sd, sr, ctx);   /* 위 화면 면으로 복귀 */
+    fin_ = kms_(f0_); k111_afin += fin_; }
+    }
+    { const uint64_t s0_ = SDL_GetPerformanceCounter(); E.SwapBuffers(dpy, g_surf); const double sm_ = kms_(s0_); k111_aswap += sm_; static int ln_ = 0; if ((gApp.menu_open || sm_ > 4.0) && ln_ < 3000) { ln_++; gh_log("KD lower-swap draw=%.1f tex=%.1f swap=%.1f since_hook=%.1f", dm_, tm_, sm_, kms_(hk0_)); } } g_last_post = now; { static bool lm_ = false; if (g_menu_on && !lm_) gh_log("MENULAT swap menu"); lm_ = g_menu_on; }
+    { const uint64_t mk1_ = SDL_GetPerformanceCounter(); E.MakeCurrent(dpy, sd, sr, ctx); k111_amk += kms_(mk1_); }   /* K-115 mk: 위 화면 면으로 복귀 */
     glBindTexture(GL_TEXTURE_2D, gApp.tex_gl);
+    k111_hook_tail(now);
 }
 } // namespace kd
+#if defined(__ANDROID__)
 static void khd_gl_hook(void) { kd::hook(); }
 static bool khd_panel_on(void) { return kd::g_nw != 0; }
 static bool khd_xf_ready(void) { std::lock_guard<std::mutex> lk(kd::g_mx); return kd::g_xok && kd::g_menu_on; }   /* v076zx #4822: 변환 메뉴가 이미 아래 화면에 올라 있으면 메뉴 스레드가 640x400 메뉴를 또 그릴 필요 없다 */
@@ -516,9 +994,11 @@ static void khd_menu_render_xf(ui::Ui & U, const std::string & bw, const std::st
     kd::g_xw = pw; kd::g_xh = ph; kd::g_xk = X.k; kd::g_xox = X.ox; kd::g_xoy = X.oy; kd::g_xarrow = kd::Rect{ 0, 0, aw_, ah_ }; kd::g_xarrow_on = X.arrow; if (!kd::g_xok) gh_log("MENULAT xf ready"); kd::g_xok = true;
 }
 static void khd_menu_end(void) { std::lock_guard<std::mutex> lk(kd::g_mx); if (kd::g_menu_on) { ov::g_khd_nobk = false; g_khd_nosq = false; kd::g_menu_on = false; kd::g_xok = false; kd::g_nav_dn = -1; kd::g_dirty = true; } }
+#endif
 
 
 /* ---- 메인 스레드: GFX_Events 에서 매 루프 부른다. 터치 대기열을 기존 입력 경로로 보낸다 */
+#if defined(__ANDROID__)
 namespace kd {
 struct Own { bool on = false; int pid = 0; int type = 0; int idx = 0; unsigned t0 = 0; };   /* type: 1 키 2 줄 3 탭 4 패드 5 L 6 R 9 배열안 배치 */
 static Own g_own[10];
@@ -629,9 +1109,10 @@ static void khd_pump(void) {
     for (auto & t : q) { if (logn < 400) { logn++; gh_log("KD touch act=%d pid=%d x=%d y=%d view=%dx%d", t.act, t.pid, (int)t.x, (int)t.y, t.vw, t.vh); } kd::on_touch(t); }
     /* 눌림 표시(키 반전)용 레이아웃을 gl 스레드와 공유: 마지막 계산본 */
 }
+#endif
 #else
-static void khd_gl_hook(void) {}
-static bool khd_panel_on(void) { return false; }
+static void khd_gl_hook(void) { kd::k111_stub_hook(); }
+static bool khd_panel_on(void) { kd::k111_maybe_selftest(); return false; }
 static bool khd_xf_ready(void) { return false; }
 static void khd_pump(void) {}
 static void khd_menu_frame(const uint32_t *) {}

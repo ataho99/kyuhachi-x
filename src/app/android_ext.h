@@ -4,6 +4,8 @@
  * 설정은 <앱 폴더>\android.ini (padlayout_android= auto|retro|xbox · sndbuf= 0..3 · cpucore_android= 0|1 · lib= 경로 여러 줄). settings.ini 키는 건드리지 않는다. (K-001) */
 #include <string>
 #include <vector>
+#include <map>
+#include <string>
 #include <algorithm>   /* E3R: SD 후보 정렬 */
 #include <dirent.h>   /* E3R: /storage 열거 */
 static const char * const KHA_BASE = "/storage/emulated/0/Kyuhachi";   /* 사용자에게는 「내부 저장소/Kyuhachi」 로만 보인다 */
@@ -15,14 +17,45 @@ static bool kha_pad_is_retro(SDL_JoystickID id) {   /* t147 (공지522): 패드 
     SDL_GameController * gc = SDL_GameControllerFromInstanceID(id); const char * nm = gc ? SDL_GameControllerName(gc) : NULL;
     return gensei_padkind_of(nm) == 0;
 }
-static int SDLCALL kha_pad_swap_watch(void *, SDL_Event * e) {   /* 이벤트가 큐에 들어가기 전에 버튼 번호를 바꾼다 → 게임·메뉴 모두 같은 값으로 본다 */
-    if (e->type != SDL_CONTROLLERBUTTONDOWN && e->type != SDL_CONTROLLERBUTTONUP) return 0;
-    Uint8 b = e->cbutton.button, n = b;
-    if (b == SDL_CONTROLLER_BUTTON_A) n = SDL_CONTROLLER_BUTTON_B; else if (b == SDL_CONTROLLER_BUTTON_B) n = SDL_CONTROLLER_BUTTON_A; else if (b == SDL_CONTROLLER_BUTTON_X) n = SDL_CONTROLLER_BUTTON_Y; else if (b == SDL_CONTROLLER_BUTTON_Y) n = SDL_CONTROLLER_BUTTON_X;
-    if (n != b && kha_pad_is_retro(e->cbutton.which)) { static int pn = 0; if (pn < 12) { pn++; gh_log("KHA padswap %d→%d (%d/12)", (int)b, (int)n, pn); } e->cbutton.button = n; }
+/* K-133: retro pads get a swapped SDL mapping (a<->b, x<->y) once, instead of rewriting button numbers event by event.
+   The per-event rewrite let a press and its release arrive as different buttons on the device (A/B randomly reversed). */
+static std::map<std::string, std::string> g_kha_orig;   /* guid -> mapping as SDL had it */
+static std::map<std::string, int> g_kha_swapped;        /* guid -> 1 swapped mapping is active */
+static std::string kha_swap_mapping(const std::string & m) {
+    std::vector<std::string> f; std::string cur;
+    for (char c : m) { if (c == ',') { f.push_back(cur); cur.clear(); } else cur += c; }
+    if (!cur.empty()) f.push_back(cur);
+    std::string out;
+    for (size_t i = 0; i < f.size(); i++) {
+        std::string t = f[i];
+        if (t.size() > 2 && t[1] == ':') {
+            if (t[0] == 'a') t[0] = 'b'; else if (t[0] == 'b') t[0] = 'a'; else if (t[0] == 'x') t[0] = 'y'; else if (t[0] == 'y') t[0] = 'x';
+        }
+        out += t; out += ',';
+    }
+    return out;
+}
+static void kha_pad_apply(int idx) {   /* device index */
+    if (idx < 0 || idx >= SDL_NumJoysticks() || !SDL_IsGameController(idx)) return;
+    char guid[40] = { 0 }; SDL_JoystickGetGUIDString(SDL_JoystickGetDeviceGUID(idx), guid, sizeof guid);
+    const char * nm = SDL_GameControllerNameForIndex(idx);
+    const int want = (ov::g_lblcfg == 1) ? 1 : (ov::g_lblcfg == 2) ? 0 : (gensei_padkind_of(nm) == 0 ? 1 : 0);
+    if (g_kha_swapped.count(guid) && g_kha_swapped[guid] == want) return;
+    if (!g_kha_orig.count(guid)) { char * m = SDL_GameControllerMappingForDeviceIndex(idx); if (!m) return; g_kha_orig[guid] = m; SDL_free(m); }
+    if (!want && !g_kha_swapped.count(guid)) { g_kha_swapped[guid] = 0; return; }
+    const std::string map = want ? kha_swap_mapping(g_kha_orig[guid]) : g_kha_orig[guid];
+    const int rc = SDL_GameControllerAddMapping(map.c_str());
+    g_kha_swapped[guid] = want;
+    gh_log("KHA padswap mapping %s rc=%d name='%s'", want ? "swapped (A<->B, X<->Y)" : "original", rc, nm ? nm : "?");
+}
+static int SDLCALL kha_pad_swap_watch(void *, SDL_Event * e) {
+    if (e->type == SDL_CONTROLLERDEVICEADDED) kha_pad_apply(e->cdevice.which);
+    else if (e->type == SDL_CONTROLLERBUTTONUP) {   /* layout setting may have changed: re-apply between presses only */
+        for (int i = 0; i < SDL_NumJoysticks(); i++) if (SDL_JoystickGetDeviceInstanceID(i) == e->cbutton.which) kha_pad_apply(i);
+    }
     return 0;
 }
-static void kha_pad_swap_reg(void) { static bool r = false; if (r || !SDL_WasInit(SDL_INIT_VIDEO)) return; r = true; SDL_AddEventWatch(kha_pad_swap_watch, NULL); gh_log("KHA padswap watch registered (A<->B, X<->Y when pad is retro)"); }
+static void kha_pad_swap_reg(void) { static bool r = false; if (r || !SDL_WasInit(SDL_INIT_VIDEO)) return; r = true; SDL_AddEventWatch(kha_pad_swap_watch, NULL); for (int i = 0; i < SDL_NumJoysticks(); i++) kha_pad_apply(i); gh_log("KHA padswap watch registered (mapping swap for retro pads)"); }
 static void kha_cfg_load(void) {
     kha_pad_swap_reg();
     ov::g_kha_save = kha_cfg_save;
@@ -228,10 +261,14 @@ static void kha_seed_assets(void) {
         { "kha/dsn/boot_beep.wav", "res\\disk-noises\\boot_beep.wav" },
         { "kha/dsn/crt_on.wav", "res\\disk-noises\\crt_on.wav" }, { "kha/dsn/crt_off.wav", "res\\disk-noises\\crt_off.wav" },   /* t714: CRT 켜짐/꺼짐 소리 - 풀기 목록에 빠져 노바에서 「CRT sfx 없음」 */
         { "kha/dsn/CREDITS_boot.txt", "res\\disk-noises\\CREDITS_boot.txt" },
+        { "kha/music/bach_toccata_fugue.mid", "music\\bach_toccata_fugue.mid" }, { "kha/music/bach_bwv910.mid", "music\\bach_bwv910.mid" }, { "kha/music/grieg_mountain_king.mid", "music\\grieg_mountain_king.mid" },   /* K-109: Mutopia 9곡 (첫 실행 복사, 같은 이름 있으면 스킵) */
+        { "kha/music/beethoven_egmont_overture_orch.mid", "music\\beethoven_egmont_overture_orch.mid" }, { "kha/music/beethoven_sym5_1_orch.mid", "music\\beethoven_sym5_1_orch.mid" }, { "kha/music/beethoven_sym7_1_orch.mid", "music\\beethoven_sym7_1_orch.mid" },
+        { "kha/music/beethoven_violin_concerto_orch.mid", "music\\beethoven_violin_concerto_orch.mid" }, { "kha/music/beethoven_piano_concerto3_orch.mid", "music\\beethoven_piano_concerto3_orch.mid" }, { "kha/music/beethoven_quartet_op18no4_1.mid", "music\\beethoven_quartet_op18no4_1.mid" },
+        { "kha/music/MIDI_출처.txt", "music\\MIDI_출처.txt" },
         { "kha/flags.ini", "res\\flags.ini" }, { "kha/gamecontrollerdb.txt", "res\\gamecontrollerdb.txt" },
         { "kha/strings_ko.txt", "strings_ko.txt" }, { "kha/strings_en.txt", "strings_en.txt" }, { "kha/strings_ja.txt", "strings_ja.txt" },
         { "kha/gamedb.ini", "gamedb.ini" }, { "kha/gamedb_nk.tsv", "gamedb_nk.tsv" }, { "kha/gamedb_nk_boot.tsv", "gamedb_nk_boot.tsv" }, { "kha/gamedb_nk_stem.tsv", "gamedb_nk_stem.tsv" }, { "kha/library_meta.tsv", "library_meta.tsv" } };   /* v076zu #4102-48: 작품 제목·소개 표(앱 안 기본표) */   /* #L5: 기동 상태표(빌드 때 assets/kha 에 복사) */
-    plat::mkdir(gApp.exedir + "\\res"); plat::mkdir(gApp.exedir + "\\res\\fonts"); plat::mkdir(gApp.exedir + "\\res\\rhythm"); plat::mkdir(gApp.exedir + "\\res\\shaders"); plat::mkdir(gApp.exedir + "\\res\\disk-noises"); plat::mkdir(gApp.exedir + "\\res\\fonts\\menu");
+    plat::mkdir(gApp.exedir + "\\res"); plat::mkdir(gApp.exedir + "\\res\\fonts"); plat::mkdir(gApp.exedir + "\\res\\rhythm"); plat::mkdir(gApp.exedir + "\\res\\shaders"); plat::mkdir(gApp.exedir + "\\res\\disk-noises"); plat::mkdir(gApp.exedir + "\\res\\fonts\\menu"); plat::mkdir(gApp.exedir + "\\music");   /* K-109: music 폴더도 미리 만든다 */
     int made = 0, have = 0, miss = 0;
     for (auto & p : T) {
         std::string dst = gApp.exedir + "\\" + p[1]; if (plat::exists(dst) && strncmp(p[1], "strings_", 8) != 0 && strncmp(p[1], "gamedb_nk_boot", 14) != 0 && strncmp(p[1], "gamedb_nk_stem", 14) != 0 && strncmp(p[1], "library_meta", 12) != 0 && strncmp(p[1], "res\\shaders\\pc98_crt", 20) != 0 && strncmp(p[1], "res\\fonts\\menu\\", 15) != 0 && strncmp(p[1], "res\\fonts\\kr_mg15", 17) != 0) { have++; continue; }   /* 4: 문구 파일은 APK 것으로 매번 갱신(사용자 덮어쓰기는 strings.txt) */

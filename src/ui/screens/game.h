@@ -26,9 +26,9 @@ inline void Ui::d_game(Canvas & c) {
             else put_(main_, 3, X0 + cw / 2, Y0 + rh / 2, cw - 24, on ? (qt_ ? WH : K) : txtc_, on ? fillc_ : (qt_ ? NOBG : K));
             Hit ht = { (int)floorf((float)(X0 - RX) / c.k), (int)floorf((float)Y0 * 400.0f / (float)PHr), (int)ceilf((float)cw / c.k), (int)ceilf((float)rh * 400.0f / (float)PHr), idx, sel }; hits.push_back(ht); (void)ci_; };
         cell_(0, 0, 1); r_++;
-        for (int i = 1; i <= 9; i += 2) { cell_(i, 0, 2); cell_(i + 1, 1, 2); r_++; }   /* K-060b #15: 1줄 추가로 2열 5행 */
-        cell_(10, 0, 1);
-        cell_(11, 0, 1); r_++;   /* K-041b: 게임 재시작 전폭 */
+        for (int i = 1; i <= 7; i += 2) { cell_(i, 0, 2); cell_(i + 1, 1, 2); r_++; }
+        cell_(9, 0, 1); r_++;                       /* 메인 메뉴 */
+        cell_(10, 0, 2); cell_(11, 1, 2); r_++;     /* K-134: 끝내기 · 게임 재시작 한 줄 (전에는 겹쳐 그려짐) */
         if (nx_) { cell_(12, 0, 1); r_++; }   /* K-041b: 다음 단계는 재시작(11) 뒤 */
         return;
     }
@@ -36,6 +36,7 @@ inline void Ui::d_game(Canvas & c) {
     if (center_on(c)) {   /* K-092b 플랫(가운데): 한 열 화면 중앙. 아래 화면 분기는 위에서 이미 return */
         std::vector<std::string> ac = { phr_("pad_assign"), phr_("pg_resume"), phr_("pg_save"), phr_("pg_load"), phr_("pg_swap"),
             phr_("pg_set"), T("전역으로 저장"), phr_("pg_kb"), phr_("pg_cheat"), phr_("pg_main"), phr_("pg_quit") };
+        ac.push_back(fit(phr_("pg_restart"), 280));   /* K-134: 플랫(가운데)에도 재시작 */
         if (!stage_next_label.empty()) ac.push_back(fit(stage_next_label, 280));
         const int X = 110, W = 420;   /* 110..530, 중심 320 */
         for (size_t i = 0; i < ac.size(); i++) {
