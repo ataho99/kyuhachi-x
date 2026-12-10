@@ -371,6 +371,23 @@ open(p, "w", encoding="utf-8", newline="").write(s)
 print("shim K146 icon ok")
 PYEOFK146
 [ "$?" = "0" ] || fail "K146 icon 심 실패" 2
+echo "-- K164 안드 버전 심 (kh_version.h 를 CMakeLists 값으로)"
+python3 -I - "$PIPE" "$W/CMakeLists.txt" <<'PYEOFK164'
+import re, sys
+p, cm = sys.argv[1], sys.argv[2]
+c = open(cm, encoding="utf-8").read()
+patch = re.search(r'^#define KH_VER_PATCH (\d+)', c, re.M).group(1)
+base = re.search(r'^#define KH_VER_BASE \\"([0-9.]+)\\"', c, re.M).group(1)
+s = open(p, encoding="utf-8").read()
+for pat, new in ((r'echo "#define KH_VER_PATCH \d+"', 'echo "#define KH_VER_PATCH %s"' % patch),
+                 (r'echo "#define KH_VER_BASE \\"[0-9.]+\\""', 'echo "#define KH_VER_BASE \\"%s\\""' % base),
+                 (r'echo "#define KH_VERSION \\"[0-9.]+-', 'echo "#define KH_VERSION \\"%s-' % base)):
+    s, n = re.subn(pat, lambda m, new=new: new, s)
+    assert n == 1, ("version line x1 아님", pat, n)
+open(p, "w", encoding="utf-8", newline="").write(s)
+print("shim K164 version ok", base, patch)
+PYEOFK164
+[ "$?" = "0" ] || fail "K164 version 심 실패" 2
   echo "-- K087 andstage 템플릿 확보 (build 제외 복사 시 템플릿 없음 → K-078 all 실패 재발 방지)"
   if [ ! -f "$W/build/andstage/gradlew" ]; then
     REF87="$W/../작업본/build/andstage"

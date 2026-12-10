@@ -110,7 +110,8 @@ k015s4_appkey() {
   local W="$1" B="$2" src="$3" H HH
   H=$(sha256sum "$src" | cut -d' ' -f1 | cut -c1-16) || return 2
   HH=$(k015s4_hdrhash "$W" "$B" "$src") || return 2
-  echo "${H}_${HH}"
+  local V; V=$(grep -m1 "^#define KH_VER_BASE" "$W/CMakeLists.txt" | grep -o "[0-9]\+\.[0-9]\+\.[0-9]\+" | head -1)   # K-165: 버전이 바뀌면 캐시를 쓰지 않는다
+  echo "${H}_${HH}_v${V}"
 }
 
 # k015s4_midi_hdrhashes <W> <B> <WB> -> "<FHH> <HHH>"
