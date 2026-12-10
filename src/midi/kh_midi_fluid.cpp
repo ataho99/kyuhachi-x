@@ -478,9 +478,15 @@ static std::string first_soundfont(const char *dir) {
         if ((e == ".sf2" || e == ".sf3") && (best.empty() || n < best)) best = n;
     };
 #ifdef _WIN32
-    WIN32_FIND_DATAA fd;
-    HANDLE h = FindFirstFileA(join_path(dir, "*.sf?").c_str(), &fd);
-    if (h != INVALID_HANDLE_VALUE) { do { take(fd.cFileName); } while (FindNextFileA(h, &fd)); FindClose(h); }
+    const std::string pat = join_path(dir, "*.sf?");   /* K-135: UTF-8 경로 (한글 폴더) */
+    wchar_t wpat[1024];
+    if (MultiByteToWideChar(CP_UTF8, 0, pat.c_str(), -1, wpat, 1024) <= 0) return best;
+    WIN32_FIND_DATAW fd;
+    HANDLE h = FindFirstFileW(wpat, &fd);
+    if (h != INVALID_HANDLE_VALUE) {
+        do { char u[780]; if (WideCharToMultiByte(CP_UTF8, 0, fd.cFileName, -1, u, (int)sizeof u, NULL, NULL) > 0) take(u); } while (FindNextFileW(h, &fd));
+        FindClose(h);
+    }
 #else
     if (DIR *d = opendir(dir)) { while (struct dirent *de = readdir(d)) take(de->d_name); closedir(d); }
 #endif

@@ -39,6 +39,20 @@ static const char * strip_name(int i) {
     return k_strip[i]; }   /* K-097: C 6번째 칸도 「위아래」(ts_updown). K-095 판전환(ts_c_prev/ts_c_next)은 kC_twopage 와 함께 꺼 둠 */   /* v076ze #4059: ja 윗줄 4글자 라벨(メニュー·ディスク)이 배율을 깎던 것 — 윗줄 전용 짧은 이름 */   /* K-095: 띠 6개([4]=배치). K-060b 당시 7개 시절 sw 를 6칸으로 계산해 「위아래」가 화면 밖으로 나갔음 — 아래 padmode0 분기 참조 */
 static Rect keyrect(const Lay & L, int i);   /* K-097: 전방 선언(아래 정의). C 직접 배치에서 제네릭 격자식을 빌려 쓴다 */
 /* 비율 배치 규칙: 윗줄 6버튼 / 키보드 / 아래에 트랙패드 + L·R. 아래 자리가 90dp 보다 작으면 [키보드|패드] 탭으로 접는다 */
+/* K-139: 배치 B·C 의 윗줄도 A 와 같은 크기(1240x1080 기준 y8~96 6칸)와 같은 글씨 배율 */
+static void k139_strip(Lay & L, int W, int H) {
+    const float fx = (float)W / 1240.0f, fy = (float)H / 1080.0f;
+    const int sx0 = (int)(8 * fx + 0.5f), sg = (int)(4 * fx + 0.5f), sw = (W - 2 * sx0 - 5 * sg) / 6, sy = (int)(8 * fy + 0.5f), sh2 = (int)(88 * fy + 0.5f);
+    for (int i = 0; i < NSTRIP; i++) L.strip[i] = { sx0 + i * (sw + sg), sy, sw, sh2 };
+    int twmax = 8; for (int i = 0; i < NSTRIP; i++) { const int t = ov::tw(phr_(strip_name(i))) + 2; if (t > twmax) twmax = t; }
+    int sc = (int)((float)(sh2 - 8) * 0.66f / 16.0f); if (sc < 1) sc = 1; if (sc > 5) sc = 5; const int pad = (int)(2.0f * L.d);
+    for (; sc > 1; sc--) { if ((long)twmax * sc + 2 * pad <= sw) break; }
+    L.ssc = sc;
+}
+/* K-139: 배치 C 의 좁은 칸 4개만 줄임 표기 (나머지는 K-098 그대로 전체 이름) */
+static const char * k139_c_label(const char * s) {
+    return !strcmp(s, "STOP") ? "STP" : !strcmp(s, "COPY") ? "CPY" : !strcmp(s, "CTRL") ? "CTL" : !strcmp(s, "CAPS") ? "CAP" : s;
+}
 static void calc_layout(Lay & L, int W, int H, float d) {
     L.W = W; L.H = H; L.d = d > 0.5f ? d : 2.625f; L.big = false; L.nbig = 0; L.nk0 = 0; L.hasPlace = false; L.placeR = {};   /* v076zc #4027 A: 이전 계산의 큰 키가 패드 모드에 남던 버그(Lay 를 다시 쓰므로 매번 비움) */
     L.m = (int)fmaxf(6.0f * L.d, 0.013f * W); L.g = (int)fmaxf(3.0f * L.d, 0.0065f * W);
@@ -77,6 +91,7 @@ static void calc_layout(Lay & L, int W, int H, float d) {
         {   /* K-095: 키 없는 배치도 윗줄 배치로 순환 — 배열안 배치 없음 */ }
     }
     if (kbov::g_padmode == 1 && kbov::g_kbswap == 1) {   /* K-025 새 배치: 트랙패드+L·R 위, 키 2줄(ESC~A, S~▶) 아래. 맨 윗줄 메뉴 막대는 기본 틀 그대로. 그리기(draw_panel)·터치(on_touch)가 같은 L.k0r/L.pad 좌표를 씀 */
+        k139_strip(L, W, H);
         const float fx = (float)W / 1240.0f, fy = (float)H / 1080.0f;
         auto X = [&](float v) { return (int)(v * fx + 0.5f); }; auto Y = [&](float v) { return (int)(v * fy + 0.5f); };
         L.collapsed = false; L.tabK = {}; L.tabP = {}; L.big = false; L.nbig = 0; L.nk0 = 0; L.kb = Rect{}; L.hasPlace = false; L.placeR = {};
@@ -118,6 +133,7 @@ static void calc_layout(Lay & L, int W, int H, float d) {
         if (kbov::g_padlayout) { L.pad = Rect{}; L.bL = { L.m, py, fw, hq }; L.bR = { L.m, py + hq + L.g, fw, hq }; }
     }
     if (kbov::g_padmode == 3) {   /* K-097: C = 초창기 풀배열(제네릭 전키 격자, 위) + 트랙패드·L/R(아래, 세트 A와 같은 경로). K-095 두 판 코드는 kC_twopage 로 꺼 둠(삭제 없음, 아래 if 안). 저장된 g_cpage 값은 건드리지 않는다. */
+        k139_strip(L, W, H);
         L.collapsed = false; L.tabK = {}; L.tabP = {}; L.big = false; L.nbig = 0; L.nk0 = 0; L.kb = Rect{}; L.hasPlace = false; L.placeR = {};
         L.pad = Rect{}; L.bL = Rect{}; L.bR = Rect{};
         if (kC_twopage) {
@@ -459,11 +475,11 @@ static void panel_ui(ov::Canvas & c, const Lay & L) {   /* v076m: 메뉴가 열�
     if ((!L.collapsed || g_tab == 0) && (kbov::g_padmode == 0 || kbov::g_padmode == 3 || (kbov::g_padmode == 1 && kbov::g_kbswap == 1))) {   /* K-025: 새 배치(1,1)도 k0 키 그림 */
         const bool full = (kbov::g_padmode == 3);   /* K-098: C만 정답 라벨(전체 이름·방향키 문자). A·B 불변 */
         int ksc = 5;   /* v076zd #4047-3: 키보드 글씨는 전부 한 크기 — 가장 불리한 칸(가장 긴 3글자·가장 작은 칸)에 맞춤. K-098: C는 전체 이름 기준 */
-        for (int i = 0; i < kbt::g_nkeys && i < 160; i++) { const char * lb = full ? kbt::g_keys[i].label : short_key(kbt::g_keys[i].label); if (!full && dir_of(lb) >= 0) continue; const Rect r = keyrect(L, i); if (r.w <= 0) continue; const int tw = ov::tw(lb); if (tw <= 0) continue;
+        for (int i = 0; i < kbt::g_nkeys && i < 160; i++) { const char * lb = full ? k139_c_label(kbt::g_keys[i].label) : short_key(kbt::g_keys[i].label); if (!full && dir_of(lb) >= 0) continue; const Rect r = keyrect(L, i); if (r.w <= 0) continue; const int tw = ov::tw(lb); if (tw <= 0) continue;
             int s1 = (int)fminf((float)(r.h - 8) * 0.55f / 16.0f, (float)(r.w - 24) / (float)tw);   /* v076zq #4102-27 6: 글씨 좌우 여백 12px 이상 */  if (s1 < 1) s1 = 1; if (s1 < ksc) ksc = s1; }
         for (int i = 0; i < kbt::g_nkeys && i < 160; i++) { Rect r = keyrect(L, i); if (r.w <= 0) continue; bool dn = kbov::g_pressed[i] || kbov::g_latch[i];
-            int ks_ = ksc; { const char * lb_ = full ? kbt::g_keys[i].label : short_key(kbt::g_keys[i].label); const int tw_ = ov::tw(lb_); if ((full || dir_of(lb_) < 0) && tw_ > 0) { int s2 = (int)fminf(3.0f, fminf((float)(r.h - 8) * 0.62f / 16.0f, (float)(r.w - 10) / (float)tw_)); if (s2 < 1) s2 = 1; if (s2 > ks_) ks_ = s2; } }   /* v076zs B: 키 글씨 약 1.5배 — 칸마다 너비에 맞춰(최대 3배, 좌우 5px 여백). K-098: C는 넘치는 칸만 작게 */
-            if (full) button_full(c, r, kbt::g_keys[i].label, dn, false, ks_); else button(c, r, kbt::g_keys[i].label, dn, false, ks_); }
+            int ks_ = ksc; { const char * lb_ = full ? k139_c_label(kbt::g_keys[i].label) : short_key(kbt::g_keys[i].label); const int tw_ = ov::tw(lb_); if ((full || dir_of(lb_) < 0) && tw_ > 0) { int s2 = (int)fminf(3.0f, fminf((float)(r.h - 8) * 0.62f / 16.0f, (float)(((lb_[0] == 'f' || lb_[0] == 'F') && lb_[1] >= '0' && lb_[1] <= '9') ? r.w : (full && k139_c_label(kbt::g_keys[i].label) != kbt::g_keys[i].label) ? r.w + 2 : r.w - 10) / (float)tw_)); /* K-136: 펑션 키는 f10도 f1~f9와 같은 크기 */ if (s2 < 1) s2 = 1; if (s2 > ks_) ks_ = s2; } }   /* v076zs B: 키 글씨 약 1.5배 — 칸마다 너비에 맞춰(최대 3배, 좌우 5px 여백). K-098: C는 넘치는 칸만 작게 */
+            if (full) button_full(c, r, k139_c_label(kbt::g_keys[i].label), dn, false, ks_); else button(c, r, kbt::g_keys[i].label, dn, false, ks_); }
     }
     if (!L.collapsed || g_tab == 1) {
         if (L.pad.w > 0) {   /* v076e: 트랙패드 없음이면 그리지 않음 */

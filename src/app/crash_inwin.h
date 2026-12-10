@@ -259,6 +259,7 @@ static bool gh_inwin_cycle(void) {
         if (gApp.dosmode || gApp.dosfd) return fail("지금 내장 DOS/CD 부팅(범위 밖)");
         if (gApp.demo) return fail("--demo 시작(범위 밖)");
         if (gh_prof_isdos(np)) return fail("다음이 내장 DOS/CD 부팅(범위 밖)");
+        if (gApp.cdguest || !np.cd.empty()) return fail("게스트 CD 장착 작품(범위 밖)");   /* K-137: 리셋이 IDE 를 새로 만들어 CD 가 빠진다 -> 프로세스 재실행 */
         bool samegame = (kind == 1) && (sel_id == gApp.pid);   /* K-041c: 「게임 재시작」은 같은 작품·같은 항목 재부팅 — HDD(C/D)도 같은 디스크 재연결이면 허용(메뉴 확인 「예」·토큰 공통) */
         if (!samegame) {
             if (np.disk[2] || np.disk[3] || gApp.prof_.disk[2] || gApp.prof_.disk[3] || imageDiskList[2] || imageDiskList[3]) return fail("HDD 칸 있음(범위 밖)");
@@ -293,6 +294,7 @@ static bool gh_inwin_cycle(void) {
         /* 원본 reboot 순서 (sdlmain.cpp L10601~10628) */
         void CPU_Snap_Back_To_Real_Mode(); void CPU_Snap_Back_Forget(); void MAPPER_ReleaseAllKeys(); void MAPPER_LosingFocus(void);
         CPU_Snap_Back_To_Real_Mode(); CPU_Snap_Back_Forget();
+        { void CPU_SetCPL(Bitu); CPU_SetCPL(0); }   /* K-137: EMM386(V86, cpl 3) 상태로 재부팅하면 트리플 폴트 */
         DispatchVMEvent(VM_EVENT_RESET);
         MAPPER_ReleaseAllKeys(); MAPPER_LosingFocus();
         /* 호스트 쪽 부팅 상태 되돌림(설계 §4) */

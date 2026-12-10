@@ -337,7 +337,10 @@ new = (old + '\n'
  'cp "$W/android/template/app/src/main/assets/kha/music/"*.mid "$B/build/andstage/app/src/main/assets/kha/music/"\n'
  'cp "$W/android/template/app/src/main/assets/kha/music/MIDI_출처.txt" "$B/build/andstage/app/src/main/assets/kha/music/"\n'
  'echo "music staged $(ls "$B/build/andstage/app/src/main/assets/kha/music" | wc -l) files (기대 10)"\n'
- '[ "$(ls "$B/build/andstage/app/src/main/assets/kha/music" | wc -l)" = "10" ] || { echo "거부: music 10개 아님"; exit 3; }')
+ '[ "$(ls "$B/build/andstage/app/src/main/assets/kha/music" | wc -l)" = "10" ] || { echo "거부: music 10개 아님"; exit 3; }\n'
+ 'if [ -d "$B/build/andstage/app/src/main/assets/kha/rhythm" ]; then mv "$B/build/andstage/app/src/main/assets/kha/rhythm" "$B/build/andstage_rhythm_removed_$(date +%H%M%S)"; fi\n'   # K-137: YM2608 rhythm samples are not shipped
+ 'mkdir -p "$B/build/andstage/app/src/main/assets/licenses"\n'
+ 'cp "$W/licenses/"* "$B/build/andstage/app/src/main/assets/licenses/"')
 s = s.replace(old, new)
 open(p, "w", encoding="utf-8", newline="").write(s)
 print("shim K109 music ok")

@@ -25,9 +25,39 @@
 #include "midi/kh_rcpm.h"   /* K-090: RCP/R36/G36/MCP + MMD -> SMF (memory) */
 #ifdef KH_USE_FLUIDSYNTH
 #include "midi/kh_midi.h"   /* dispatcher: begin/data/render/ready/part-name */
+#include "text/kh_phrase.h"  /* K-135: phr_ */
 #endif
 #if defined(__ANDROID__)
 #include <android/log.h>    /* K-093c: 1초 tick + stall 로그 (안드 stderr는 null FILE*) */
+#endif
+
+#ifdef __ANDROID__
+/* K-140: 안드로이드 SDL 은 출력 장치를 한 번에 하나만 연다. 게임을 한 번 켜면 코어 믹서가 장치를 계속 쥐고 있어
+ * 플레이어가 "Audio device already open" 으로 실패했다. 믹서의 열기 호출(허용 변경 != 0 인 유일한 호출)을 여기서 받아
+ * 콜백을 한 겹 감싸 두고, 플레이어는 필요할 때 그 장치를 빌린다. 코어는 고치지 않는다. */
+#include <dlfcn.h>
+static SDL_AudioCallback g_khmix_cb = NULL; static void * g_khmix_ud = NULL;
+static volatile SDL_AudioCallback g_khmix_over = NULL;
+static SDL_AudioDeviceID g_khmix_dev = 0; static int g_khmix_freq = 0;
+static void SDLCALL khmix_tramp(void *, Uint8 *stream, int len) {
+    SDL_AudioCallback o = g_khmix_over;
+    if (o) o(NULL, stream, len); else if (g_khmix_cb) g_khmix_cb(g_khmix_ud, stream, len);
+}
+extern "C" SDL_AudioDeviceID SDLCALL SDL_OpenAudioDevice(const char *name, int iscap, const SDL_AudioSpec *want, SDL_AudioSpec *got, int allow) {
+    typedef SDL_AudioDeviceID (SDLCALL *fn_t)(const char *, int, const SDL_AudioSpec *, SDL_AudioSpec *, int);
+    static fn_t real = NULL;
+    if (!real) { void *h = dlopen("libSDL2.so", RTLD_NOW); if (h) real = (fn_t)dlsym(h, "SDL_OpenAudioDevice"); }
+    if (!real) return 0;
+    if (allow == 0 || iscap || want == NULL || want->callback == NULL) return real(name, iscap, want, got, allow);
+    SDL_AudioSpec w = *want; w.callback = khmix_tramp; w.userdata = NULL;
+    SDL_AudioSpec o; SDL_zero(o);
+    g_khmix_cb = want->callback; g_khmix_ud = want->userdata;
+    const SDL_AudioDeviceID d = real(name, iscap, &w, &o, allow);
+    if (d) { g_khmix_dev = d; g_khmix_freq = o.freq; }
+    if (got) *got = o;
+    return d;
+}
+#define KHMIX_BORROWED ((SDL_AudioDeviceID)0x7fffffff)
 #endif
 
 namespace khmp {
@@ -735,7 +765,7 @@ static std::string lcd_text(void) {
     if (g.synth == 0) return std::string();
 #ifdef KH_USE_FLUIDSYNTH
     const char *nn = kh_midi_no_rom_note();   /* 폴백이면 안내가 우선 */
-    if (nn && nn[0]) return std::string(nn);
+    if (nn && nn[0]) return std::string(phr_(nn));
     if (g.begun) {
         char b[24];
         if (kh_midi_lcd_text(b, sizeof b) == 0 && b[0]) return std::string(b);
@@ -753,6 +783,7 @@ static const char *note_name(int n) {
     return b;
 }
 
+
 static bool audio_open(std::string &err) {
     init_once();
     if (g.dev) return true;
@@ -761,7 +792,18 @@ static bool audio_open(std::string &err) {
     w.freq = (int)RATE; w.format = AUDIO_S16SYS; w.channels = 2;
     w.samples = 2048; w.callback = cb; w.userdata = NULL;
     g.dev = SDL_OpenAudioDevice(NULL, 0, &w, &h, 0);
-    if (!g.dev) { err = SDL_GetError(); return false; }
+    if (!g.dev) {
+        err = SDL_GetError();
+#ifdef __ANDROID__
+        if (g_khmix_dev && g_khmix_freq == (int)RATE) {   /* K-140: 코어 믹서 장치를 빌린다 */
+            SDL_LockAudioDevice(g_khmix_dev); g_khmix_over = cb; SDL_UnlockAudioDevice(g_khmix_dev);
+            SDL_PauseAudioDevice(g_khmix_dev, 0);
+            g.dev = KHMIX_BORROWED; err.clear();
+            return true;
+        }
+#endif
+        return false;
+    }
     if (h.freq != (int)RATE || h.format != AUDIO_S16SYS || h.channels != 2) {
         SDL_CloseAudioDevice(g.dev); g.dev = 0;
         /* K-093c: 안드 실기 판정용으로 얻은 값도 남긴다(허용 변경 0이라 SDL이
@@ -779,6 +821,9 @@ static bool audio_open(std::string &err) {
 static void audio_close(void) {
     init_once();
     if (!g.dev) return;
+#ifdef __ANDROID__
+    if (g.dev == KHMIX_BORROWED) { SDL_LockAudioDevice(g_khmix_dev); g_khmix_over = NULL; SDL_UnlockAudioDevice(g_khmix_dev); g.dev = 0; return; }
+#endif
     SDL_PauseAudioDevice(g.dev, 1);
     SDL_CloseAudioDevice(g.dev);
     g.dev = 0;

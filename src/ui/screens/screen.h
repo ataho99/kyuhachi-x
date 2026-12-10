@@ -69,7 +69,7 @@ inline void Ui::d_screen(Canvas & c) {   /* t48c (#624·#625): 필터 1줄 + 효
             if (!w_.empty()) { int vx_ = VC2 - tw(w_) / 2; text(c, vx_, yy, w_, sl_ ? YL : center092c::CN_VAL, NOBG); }
         }
         lst_arrows(c, top2, NR2, CAP2, 320, 29, 300);
-        { std::string dtx0 = T("값을 바꾸면 이 화면에 바로 적용됩니다.");
+        { std::string dtx0 = T("값을 바꾸면 이 화면에도 바로 적용됩니다.");
           std::string dtx = dtx0;
           if (save_note_pend) { save_note = std::string(T("저장함: ")) + row_name_now + (g_row_val.empty() ? std::string() : " = " + g_row_val) + (scope == 1 ? T(" (이 작품)") : T(" (전역)")); save_note_pend = 0; }
           if (!save_note.empty() && ts_ms < save_note_until) center092c::cdesc(c, save_note, center092c::CN_DESC_Y);

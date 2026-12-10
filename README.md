@@ -7,7 +7,7 @@ Pick a game. Play. No config files, no mapper menus.
 
 [![Downloads](https://img.shields.io/github/downloads/ataho99/kyuhachi-x/total?label=downloads)](https://github.com/ataho99/kyuhachi-x/releases)
 [![Latest](https://img.shields.io/github/downloads/ataho99/kyuhachi-x/latest/total?label=latest)](https://github.com/ataho99/kyuhachi-x/releases/latest)
-![version](https://img.shields.io/badge/version-v0.7.7-ff4d6d)
+![version](https://img.shields.io/badge/version-v0.7.8-ff4d6d)
 ![platform](https://img.shields.io/badge/platform-Windows%20%7C%20Android-0078d4)
 ![engine](https://img.shields.io/badge/engine-DOSBox--X%20core-6c5ce7)
 ![license](https://img.shields.io/badge/license-GPL--2.0-2ea44f)
@@ -16,7 +16,7 @@ English · [한국어](README.ko.md) · [日本語](README.ja.md)
 
 ![Kyuhachi X game list](docs/img/screenshot-list-en.png)
 
-**[⬇ Download the latest release (`KyuhachiX-v0.7.7-windows.zip` · `KyuhachiX-v0.7.7-android.apk`)](https://github.com/ataho99/kyuhachi-x/releases/latest)**
+**[⬇ Download the latest release (`KyuhachiX-v0.7.8-windows.zip` · `KyuhachiX-v0.7.8-android.apk`)](https://github.com/ataho99/kyuhachi-x/releases/latest)**
 
 **[☕ Support on Ko-fi](https://ko-fi.com/smash99)** — Supports tool development. Game files are not distributed.
 
@@ -42,6 +42,8 @@ English · [한국어](README.ko.md) · [日本語](README.ja.md)
 Frontends (ES-DE / Daijisho): [docs/frontends.md](docs/frontends.md) · Details and history: [CHANGELOG](CHANGELOG.md) · Build from source: [docs/BUILD.md](docs/BUILD.md)
 
 ## License / Notices
+
+MIDI playback uses FluidSynth (LGPL-2.1, [`licenses/`](licenses/)). YM2608 rhythm samples are not included: put your own `2608_bd/sd/top/hh/tom/rim.wav` in `res/rhythm/`, or next to a game before adding it.
 
 GNU GPL v2 (see [`LICENSE`](LICENSE)); it contains parts of [DOSBox-X](https://github.com/joncampbell123/dosbox-x). Third-party components and licenses (SDL, zlib, libpng, Neodgm (OFL), Shinonome, SDL_GameControllerDB, shader) are in [`NOTICE.md`](NOTICE.md).
 

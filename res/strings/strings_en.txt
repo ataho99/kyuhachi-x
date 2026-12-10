@@ -1583,7 +1583,7 @@ B1\=파일 기준(19/1) B2\=만들기 기준(18/88)=B1 = by file (19/1)  B2 = by
 CD 작품입니다 - CD 드라이브 지원 전이라 아직 실행할 수 없습니다=This is a CD game - CD drive support is not ready yet, so it cannot run
 DB 일치 - %s=DB match - %s
 같은 경로·같은 파일명 → %s 이미지 교체 (제목·세이브·설정 유지)=Same path and file name - switching to the %s image (title, saves and settings kept)
-리듬음 파일 없음 - 넣는 곳: run\\res\\rhythm\\=Rhythm sound files missing - put them in: run\\res\\rhythm\\
+리듬음 파일 없음 - 넣는 곳: res\\rhythm\\=Rhythm sound files missing - put them in: res\\rhythm\\
 보조 이미지 - 주 작품(%s)이 등록되면 붙음=Extra image - is attached once the main game (%s) is registered
 부팅할 수 있는 디스크가 없음 - 첫 섹터가 비어 있거나 전부 FF 인 데이터 디스크뿐 (본편 디스크가 필요한 추가 디스크)=No bootable disk - only data disks whose first sector is empty or all FF (add-on disks that need the main disk)
 원판과 같은 파일 - %s [%s] (DB 일치)=Same file as the original - %s [%s] (DB match)
@@ -1685,6 +1685,6 @@ mplay_songcap=Songs %d/%d
 전역 기본값 변경=Change global default
 이 작품 ...=This title ...
 자동 (탐색 기본)=Auto (default search)
-바뀐 내용을 저장하지 않고 나갑니까?=Leave without saving changes?
+바뀐 내용을 저장하고 나갑니까?=Save the changes and leave?
 도구 모음(MIDI 플레이어 등)을 엽니다. 뒤로는 메인으로 돌아옵니다.=Opens the tools (MIDI player etc.). Back returns to the main menu.
 화면 자동=Auto (screen)

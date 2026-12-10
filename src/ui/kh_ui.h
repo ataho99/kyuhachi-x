@@ -299,7 +299,11 @@ struct Ui {
     }
     int row_warn(int gi) { int ei = row_ent(gi); return ei >= 0 ? ent_warn(gi, ei) : 0; }
     int pos_of(int g) const { for (size_t k = 0; k < vis.size(); k++) { int gi = vis[k]; if (gi == g) return (int)k; for (auto & e : games[gi].ents) if (e.vgi == g && e.vgi >= 0) return (int)k; } return 0; }
+    int game_cur = -1;   /* K-142: 마지막으로 고른 작품(도구 제외) — 도구에서 메인으로 나오면 되돌린다 */
+    int last_played() const { int b = -1; for (int i = 0; i < (int)games.size(); i++) if (!games[i].istool && games[i].last_run > 0 && (b < 0 || games[i].last_run > games[b].last_run)) b = i; return b >= 0 ? b : game_cur; }
+    void note_game_cur() { if (cur >= 0 && cur < (int)games.size() && !games[cur].istool) game_cur = cur; }
     void sync_cur() {
+        note_game_cur();
         if (pick >= 0 && pick < (int)vis.size()) { int gi = vis[pick], ei = row_ent(gi); const UiEnt * e = ei >= 0 ? &games[gi].ents[ei] : NULL; cur = (e && e->vgi >= 0) ? e->vgi : gi; sel_entry = (e && e->vgi < 0 && !e->pseudo) ? e->name : std::string(); }
     }
     static int cls_of(uint32_t cp) { if (cp >= 0xAC00 && cp <= 0xD7A3) return 0; if (cp < 0x80 && isalpha((int)cp)) return 1; if (cp < 0x80 && isdigit((int)cp)) return 2; return 3; }
@@ -326,7 +330,7 @@ struct Ui {
         }
         int c = title_key(A.title).compare(title_key(B.title)); if (c) return c < 0; return a < b;
     }
-    void rebuild_vis(int keep_game = -2) {
+    void rebuild_vis(int keep_game = -2) { note_game_cur();
         int keep = keep_game == -2 ? cur : keep_game; if (rent.size() < games.size()) rent.resize(games.size(), -1);
         vis.clear(); for (size_t i = 0; i < games.size(); i++) if (row_in_tab((int)i)) vis.push_back((int)i);
         std::stable_sort(vis.begin(), vis.end(), [&](int a, int b) { return less_rows(a, b); });
@@ -1042,7 +1046,7 @@ struct Ui {
     Act yn_do() {
         Act a; int act = yn_act;
         if (act == YN_DISCARD) { leave_edit_to_ent(); msg.clear(); }
-        else if (act == YN_KEYDISCARD) { sel = 7; scr = S_EDIT; msg.clear(); }   /* K-132: 예 = 저장하지 않고 닫힘 (물음 문구와 같은 뜻) */
+        else if (act == YN_KEYDISCARD) { kv_set("bootkeys", ent::join_steps(ks)); sel = 7; scr = S_EDIT; msg.clear(); }   /* K-060b #11 · K-135: 예 = 저장하고 닫힘 */
         else if (act == YN_TITLE) { a.t = A_SETTITLE; a.game = entg; a.entry.clear(); scr = S_ENT; msg = phr_("DB 제목으로 되돌렸습니다."); }
         else if (act == YN_DELETE || act == YN_RESET) {
             std::vector<int> v = vents(entg); if (yn_arg >= 0 && yn_arg < (int)v.size()) { const UiEnt & e = games[entg].ents[v[yn_arg]]; if (env.del) env.del(entg, e.name, act == YN_RESET); if (env.reload) env.reload(entg); dirty = true; }
@@ -1124,7 +1128,7 @@ struct Ui {
         switch (scr) { case S_MAIN: return 5 + main_nrc(); case S_START: return 4; case S_SWAP: return 2; case S_SWAPI: return (game() ? (int)game()->fds.size() : 1); case S_ABOUT: return 1; case S_PICK: return (int)vis.size() + 2; case S_ADD: return 8; case S_SCREEN: return bgfx_pg ? 15 : phos_pg ? 4 : (int)rowids(S_SCREEN).size(); case S_CONF: return (int)rowids(S_CONF).size(); case S_SAVE: return 8; case S_SET: return (scope_lock && scope == 1) ? 4 : 6; case S_SHIM: return 5; case S_GKB: return 5; case S_EXTRA: return extra_sub ? 2 : 6; case S_DIAG: return 5; case S_LINES: return ln_name.empty() ? 1 : (int)ln_name.size(); case S_GAME: return 12 + (stage_next_label.empty() ? 0 : 1);   /* K-134: 0..10 + 게임 재시작(11) */ case S_KEYS: return 9; case S_HELP: return 1; case S_MPLAY: return mp_n + mp_nd + 16; default: return 1; }
     }
     int & curSel() { if (scr == S_MAIN) return mainsel; if (scr == S_PICK) return pick; if (scr == S_SAVE) return slotsel; if (scr == S_START) return startsel; if (scr == S_SWAP) return swapdrv; if (scr == S_SWAPI) return swapsel; return sel; }
-    void go(Scr s, int selv = 0) { scr = s; sel = selv; phos_pg = false; bgfx_pg = false; fnow_cur = -2; if (s == S_EXTRA) extra_sub = 0; }   /* build 5b-3: font-now cache reset / work menu back to its main list */
+    void go(Scr s, int selv = 0) { if (s == S_MAIN && cur >= 0 && cur < (int)games.size() && games[cur].istool) { const int lp = last_played(); if (lp >= 0 && lp < (int)games.size()) cur = lp; } scr = s; sel = selv; phos_pg = false; bgfx_pg = false; fnow_cur = -2; if (s == S_EXTRA) extra_sub = 0; }   /* build 5b-3: font-now cache reset / work menu back to its main list */
     void enter_conf_cfg() { cb_g = g; cb_cur = cur; cb_has_t = false; if (cur >= 0 && cur < MAXG) { cb_has_t = has_t[cur]; cb_t = t[cur]; } cb_scope = scope; cb_ovm = (cur >= 0 && cur < MAXG) ? ovm[cur] : 0u; cb_fkr = font_kr; cb_fjp = font_jp; cb_has = true; }
     static void conf_fields(Settings & d, const Settings & s) { d.bgm = s.bgm; d.se = s.se; d.vo = s.vo; d.vol_fm = s.vol_fm; d.vol_ssg = s.vol_ssg; d.vol_ssgv = s.vol_ssgv; d.vol_rhy = s.vol_rhy; d.vol_adp = s.vol_adp; d.vol_p86 = s.vol_p86; d.vol_cd = s.vol_cd; d.vol_midi = s.vol_midi; d.midi_synth = s.midi_synth; d.midi_reverb = s.midi_reverb; d.midi_chorus = s.midi_chorus;   /* K-009 · K-066 · K-109 */ d.fmresp = s.fmresp;   /* M15c (ch_seen 제외: 새로 걸리면 유지) */ d.device = s.device; d.bmult = s.bmult; d.bmode = s.bmode; d.bsound = s.bsound; d.dsnd = s.dsnd; d.dvol = s.dvol; d.pwrseq = s.pwrseq; d.hddhum = s.hddhum; d.hvol = s.hvol; d.cpuspd = s.cpuspd; d.boot = s.boot; d.bosd = s.bosd; d.ovbtn = s.ovbtn; }   /* 조작 설정(pad)은 하위 화면 [S_PAD] 몫이라 복원하지 않는다 */
     bool conf_restore() { if (!cb_has) return false; cb_has = false; conf_fields(g, cb_g); if (cb_cur >= 0 && cb_cur < MAXG) { if (cb_has_t) { has_t[cb_cur] = true; conf_fields(t[cb_cur], cb_t); } else has_t[cb_cur] = false; } if (cb_cur >= 0 && cb_cur < MAXG) { ov_set(cb_cur, cb_ovm); sync_t(cb_cur); } scope = cb_scope; font_kr = cb_fkr; font_jp = cb_fjp; return true; }

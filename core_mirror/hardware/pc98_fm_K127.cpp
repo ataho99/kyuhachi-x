@@ -177,6 +177,10 @@ void pic_resetirq(REG8 irq) {
 
 #if !defined(OSFREE)
 static void avsdrv_check_size(SINT32 size);
+static int g_avs_armed = 0;   /* K-138: AVSDRV 대행 작동 중 (INT D9h) */
+static uint8_t avsdrv_freq;
+static bool avsdrv_play;
+extern "C" void pcm86io_setfreq(unsigned char val);
 #endif
 
 // wrapper for fmtimer events
@@ -379,13 +383,22 @@ static void pc98_mix_CallBack(Bitu len) {
 #ifdef KH_ZZDIAG   /* M7 CHRMS */
     kh_chrms_begin(kh_snap, (const SINT32*)MixTemp, kh_n2);
 #endif
+    /* K-138: 대행 중에는 버퍼를 우리가 채우므로 FIFO 인터럽트를 걸지 않는다. 게스트 드라이버의 처리기는 이 깃발을 못 지워
+       (a0 만 씀) 일시정지 뒤 INT 14h 가 초당 1만 회 넘게 폭주하고 게임이 멈췄다. */
+    const UINT8 k138_irqen = g_avs_armed ? (UINT8)(pcm86.fifo & 0x20) : 0;
+    pcm86.fifo &= (UINT8)~k138_irqen;
+    /* K-143: 메뉴 복귀의 음량 재적용(pcm86gen_setvol -> pcm86gen_update)이 속도를 A468 하위 비트(44.1kHz)로 되돌린다.
+       대행이 재생 중이면 드라이버가 정한 속도를 다시 건다. (일시정지 뒤 높고 끊기는 소리) */
+    if (g_avs_armed && avsdrv_play) pcm86io_setfreq(avsdrv_freq);
     pcm86gen_getpcm(NULL, (SINT32*)MixTemp, s);
+    pcm86.fifo |= k138_irqen;
 #ifdef KH_ZZDIAG   /* M7 CHRMS */
     kh_chrms_end(4, kh_snap, (const SINT32*)MixTemp, kh_n2);
 #endif
     kh_ch_gain_apply(5, kh_snap, (SINT32*)MixTemp, kh_n2);   /* M15c: PCM86 입구 게인 */
 #if !defined(OSFREE)
 	avsdrv_check_size(start - pcm86.realbuf);
+	if (g_avs_armed) { pcm86.irqflag = 0; pcm86.reqirq = 0; }   /* K-138 */
 #endif
 
     kh_rendered += s;   /* M15c: SSG 음성 창 시계 */
@@ -732,10 +745,8 @@ static AVSDRV_PCB pcb_data[AVSDRV_PCB_SIZE];
 static uint16_t avsdrv_ems_pageframe = 0xE000;
 static uint16_t pcb_write, pcb_read;
 static uint8_t avsdrv_pcm;
-static uint8_t avsdrv_freq;
 static uint8_t avsdrv_mute;
 static uint8_t avsdrv_volume[AVSDRV_VOLUME_SIZE];
-static bool avsdrv_play;
 
 /* K-127: HLE A/B switches and call trace. All unset = original behaviour.
    KH_AVS_FMT=1 stereo when (format & 3)==3 (PC98PLAYER rule) instead of (format & 0x70)==0x20.
@@ -751,7 +762,7 @@ static bool k127_dup(void) {
 	return fmt ? ((avsdrv_pcm & 3) != 3) : ((avsdrv_pcm & 0x70) != 0x20);
 }
 /* K-129: per-game settings from the app (game.ini avshle=, avsvol=). -1 = not set, fall back to the environment. */
-static int g_avs_hle = -1, g_avs_vol = -1, g_avs_armed = 0;
+static int g_avs_hle = -1, g_avs_vol = -1;
 extern "C" void kh_avs_config(int hle, int vol) { g_avs_hle = hle; g_avs_vol = vol; g_avs_armed = 0; }
 /* PCM volume cap, default 8 of 15: Policenauts asks for 15, which clips (K-127). 15 = no cap. */
 static void k127_setvol(unsigned char v) {

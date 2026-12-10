@@ -7,7 +7,7 @@
 
 [![Downloads](https://img.shields.io/github/downloads/ataho99/kyuhachi-x/total?label=downloads)](https://github.com/ataho99/kyuhachi-x/releases)
 [![Latest](https://img.shields.io/github/downloads/ataho99/kyuhachi-x/latest/total?label=latest)](https://github.com/ataho99/kyuhachi-x/releases/latest)
-![version](https://img.shields.io/badge/version-v0.7.7-ff4d6d)
+![version](https://img.shields.io/badge/version-v0.7.8-ff4d6d)
 ![platform](https://img.shields.io/badge/platform-Windows%20%7C%20Android-0078d4)
 ![engine](https://img.shields.io/badge/engine-DOSBox--X%20core-6c5ce7)
 ![license](https://img.shields.io/badge/license-GPL--2.0-2ea44f)
@@ -16,7 +16,7 @@
 
 ![큐하치 X 작품 목록](docs/img/screenshot-list-ko.png)
 
-**[⬇ 최신 릴리스 받기 (`KyuhachiX-v0.7.7-windows.zip` · `KyuhachiX-v0.7.7-android.apk`)](https://github.com/ataho99/kyuhachi-x/releases/latest)**
+**[⬇ 최신 릴리스 받기 (`KyuhachiX-v0.7.8-windows.zip` · `KyuhachiX-v0.7.8-android.apk`)](https://github.com/ataho99/kyuhachi-x/releases/latest)**
 
 **[💖 후원](https://litt.ly/smash99)** · **[☕ Ko-fi](https://ko-fi.com/smash99)** — 도구 개발을 돕습니다. 게임 파일은 배포하지 않습니다.
 
@@ -42,6 +42,8 @@
 프런트엔드(ES-DE / Daijisho): [docs/frontends.ko.md](docs/frontends.ko.md) · 자세한 내용과 변경 이력: [CHANGELOG](CHANGELOG.md) · 소스 빌드: [docs/BUILD.md](docs/BUILD.md)
 
 ## 라이선스 · 고지
+
+MIDI 재생에는 FluidSynth 를 씁니다(LGPL-2.1, [`licenses/`](licenses/)). YM2608 리듬 음원은 들어 있지 않습니다. 가지고 있는 `2608_bd/sd/top/hh/tom/rim.wav` 를 `res/rhythm/` 에 넣거나, 작품을 추가하기 전에 게임 폴더에 함께 두세요.
 
 GNU GPL v2 ([`LICENSE`](LICENSE)) — [DOSBox-X](https://github.com/joncampbell123/dosbox-x) 일부를 포함합니다. 외부 구성요소와 라이선스(SDL, zlib, libpng, Neodgm(OFL), Shinonome, SDL_GameControllerDB, 셰이더)는 [`NOTICE.md`](NOTICE.md) 에 있습니다.
 

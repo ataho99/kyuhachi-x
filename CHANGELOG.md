@@ -1,5 +1,38 @@
 # Changelog
 
+## v0.7.8
+
+### New
+- **MIDI music**: GM (SoundFont), MT-32 and CM-32L, with per-game volume, reverb and chorus
+- **Built-in MIDI player** under Tools in the main menu, with 9 sample songs
+- **Restart game** from the pause menu
+- **Automatic font fitting** for some Korean-patched games
+- **Menu style and aspect ratio** options
+
+### Fixed
+- Stuttering voice in MS-DOS-booting games that use `AVSDRV.SYS` (e.g. Policenauts)
+- Some hard-disk and CD games not booting
+- Games disappearing from the list
+- High CPU use (and fan noise) while idling in the menu
+- (Android) A/B occasionally swapped on some pads
+- (Windows) Broken Korean file names
+
+### Changed
+- New key layouts on the bottom screen
+- The left analog stick is the d-pad by default (saved settings are kept)
+- Rhythm samples are no longer shipped
+
+### Known limitations
+- YM2608 rhythm samples (wav) are not included; without them the rhythm part is silent. Put your own `2608_bd/sd/top/hh/tom/rim.wav` in `res/rhythm/`, or next to a game before adding it.
+- SoundFonts and MT-32 / CM-32L ROMs are not included.
+- MIDI music has been checked with only some games.
+
+### Older Android builds removed
+
+Every earlier Android APK (v0.6.0 to v0.7.7) contained six Yamaha YM2608 rhythm sample files that should never have been distributed. Our notices said they were not included, which was wrong. We have taken those APKs down and removed the files from the source history. v0.7.8 and later do not include them. The Windows packages never did.
+
+Updating does not delete the copies an earlier install unpacked into `res/rhythm/` in the app folder. To use rhythm sounds, put files you own in that folder.
+
 ## v0.7.7
 
 Sound is reworked (per-channel volumes, silent games fixed), Korean-patched games get a font layout choice, and the bottom-screen and control layouts were polished throughout. This release includes both the Android APK and the Windows zip.

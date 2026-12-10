@@ -8,6 +8,7 @@ Kyuhachi X is distributed under GPL-2.0 (see `LICENSE`). It bundles or links the
 | SDL2 | zlib | linked |
 | zlib | zlib | linked |
 | libpng | libpng | linked |
+| FluidSynth (SoundFont synthesizer, © FluidSynth project contributors, https://www.fluidsynth.org) | LGPL-2.1 | statically linked; full text: `licenses/FluidSynth_LICENSE_LGPL-2.1.txt`, authors: `licenses/FluidSynth_AUTHORS.txt` |
 | munt libmt32emu 2.8.6 (Roland MT-32/CM-32L emulation library, © munt project contributors) | LGPL-2.1 | `../third_party/munt` (read only, statically linked; full text below in `LICENSE`. Control/PCM ROMs are the user's own and are never bundled) |
 | MidiConverters rcp2mid.c / mmd2mid.c / midi_funcs.h (© Valley Bell, https://github.com/ValleyBell/MidiConverters) — K-090 ported to memory-input/SMF-memory-output in `src/midi/kh_rcpm.h` (no file I/O, no exit, no globals, bounds-checked; original headers kept) | GPL-2.0 (same as this program; full text in `LICENSE`) | reference only in `재개\K-090\dl_midiconv\` (read/copied, never compiled or run there) |
 | Neodgm (NeoDunggeunmo), © 2017-2021 Eunbin Jeong (Dalgona.) | SIL OFL 1.1 | source: `legacy/work_t52i/OFL_neodgm.txt` |
@@ -21,7 +22,7 @@ Kyuhachi X is distributed under GPL-2.0 (see `LICENSE`). It bundles or links the
 
 The full license texts of the bundled fonts and the GPL are in the `LICENSE` file shipped with each package.
 
-Not distributed (and never committed): game images, NEC BIOS / font ROMs, FREECG98, original game fonts, YM2608 rhythm samples.
+Not distributed: game images, NEC BIOS / font ROMs, FREECG98, original game fonts, YM2608 rhythm samples.
 - stb_image v2.32 (https://github.com/nothings/stb, Sean Barrett) — public domain / MIT. PNG decoding for user touch-marker images (src/ui/stb_image.h, unmodified).
 - stb_truetype v1.28 (https://github.com/nothings/stb, Sean Barrett) - public domain / MIT. Bakes the user's own TTF/OTF into bitmap fonts at runtime; fonts are read from the user's device and not bundled (src/text/stb_truetype.h, unmodified).
 
