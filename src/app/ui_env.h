@@ -912,9 +912,20 @@ static void gh_reload_games(void) {   /* 목록을 다시 만들고 보던 작�
     for (size_t i = 0; i < gApp.ui_.games.size(); i++) if (gApp.ui_.games[i].id == keep) { gApp.cur_game = (int)i; gApp.ui_.cur = (int)i; gApp.ui_.pick = (int)i; }
     if (!gApp.headless) for (size_t i = 0; i < gApp.ui_.games.size(); i++) gh_refresh_game_slots((int)i);
 }
+/* K-154: 검색 중 화면 - 몇 번째 작품인지 보여 주고 이벤트를 돌려 「멈춘 것」처럼 보이지 않게 한다 */
+static void gh_search_progress(int done, int total, const std::string & name) {
+    static unsigned last = 0; const unsigned now = SDL_GetTicks(); SDL_PumpEvents();
+    if (gApp.headless || (done != 0 && now - last < 100u && done + 1 < total)) return;
+    last = now;
+    static uint32_t pb[640 * 400]; ov::Canvas pc = { pb, 640, 400 }; pc.rect(0, 0, 640, 400, ov::K);
+    const std::string fm_ = phr_("검색 중 %d/%d"); char h[160]; snprintf(h, sizeof h, fm_.c_str(), done + 1, total);
+    ov::osd_draw(pc, std::string(h), false, 170); ov::osd_draw(pc, name, false, 200);
+    gh_publish(pb, 640, 400);
+}
 static aw::Summary gh_add_works(const std::vector<aw::Work> & ws, const char * what, bool user = false) {
     const unsigned aw0_ = SDL_GetTicks();
-    aw::Ctx c = gh_aw_ctx(); c.user_add = user; aw::Summary S; aw::run_works(c, ws, S); gApp.shacache.save();
+    aw::Ctx c = gh_aw_ctx(); c.user_add = user; c.on_progress = gh_search_progress; aw::Summary S; aw::run_works(c, ws, S); gApp.shacache.save();
+    SDL_FlushEvents(SDL_CONTROLLERBUTTONDOWN, SDL_CONTROLLERBUTTONUP); SDL_FlushEvents(SDL_KEYDOWN, SDL_KEYUP);   /* K-154: 검색 중에 누른 버튼은 버린다 */
     if (c.unhid > 0) { gh_log("ADDWORK unhid %d (목록에서 뺐던 작품을 다시 추가)", c.unhid); gh_reload_games(); }   /* 사용자가 같은 원본을 다시 추가하면 숨김을 푼다 */
     char h[200]; snprintf(h, sizeof h, "%s: 추가%d 있음%d 건너뜀%d 불가%d", what, S.added, S.exists, S.skipped, S.blocked);
     gApp.ui_.add_log.clear(); gApp.ui_.add_log.push_back(what); { char sb[200]; snprintf(sb, sizeof sb, phr_("추가%d 있음%d 건너뜀%d 불가%d"), S.added, S.exists, S.skipped, S.blocked); gApp.ui_.add_log.push_back(sb); }   /* #B4: 낱말 앞 공백을 키로 쓰면 문구표 읽기에서 잘려 글자가 붙었다 → 공백이 안쪽에 있는 한 줄 틀 */ for (auto & l : S.lines) gApp.ui_.add_log.push_back(l);
@@ -938,8 +949,86 @@ static int gh_scan_gamefolder(const char * why) {
 static const char * fpt(int i);
 static void gh_android_savedir(void);
 #endif
+/* K-156: 음원 파일 가져오기 - 고른 폴더(3단까지)에서 사운드폰트·MT-32/CM-32L ROM·리듬 wav 를 찾아 앱 폴더의 제자리에 복사한다.
+ * 안드 15 에서 Android/data 를 직접 건드리기 어려워서. ROM 은 크기와 이름으로 알아본다. */
+static bool gh_copy_file_k156(const std::string & from, const std::string & to) {
+    FILE * in = fopen(from.c_str(), "rb"); if (!in) return false;
+    const std::string tmp = to + ".tmp"; FILE * o = fopen(tmp.c_str(), "wb"); if (!o) { fclose(in); return false; }
+    std::vector<uint8_t> b(1 << 20); size_t n; bool ok = true;
+    while ((n = fread(&b[0], 1, b.size(), in)) > 0) { if (fwrite(&b[0], 1, n, o) != n) { ok = false; break; } SDL_PumpEvents(); }
+    if (ferror(in)) ok = false; fclose(in); if (fclose(o) != 0) ok = false;
+    if (!ok) { std::remove(tmp.c_str()); return false; }
+    std::remove(to.c_str()); return std::rename(tmp.c_str(), to.c_str()) == 0;
+}
+#ifdef KH_USE_MT32
+extern "C" int kh_mt32_identify(const char *path, char *ctrl, char *pcm, int n);
+#endif
+/* K-160: ROM 네 자리(MT-32 컨트롤·PCM, CM-32L 컨트롤·PCM)마다 가장 좋은 것 하나. 반쪽 ROM(_a _b _l _h)은 쓰지 않는다. */
+struct K160Rom { std::string src; int rank; };
+static int gh_rom_slot_k160(const std::string & path, int & rank) {
+#ifdef KH_USE_MT32
+    uint64_t sz = 0, mt = 0; if (!aw::file_stat(path, sz, mt) || sz < 32768 || sz > 1048576) return -1;
+    char c[64], p[64]; if (!kh_mt32_identify(path.c_str(), c, p, 64)) return -1;
+    const bool is_ctrl = c[0] != 0; const std::string id = is_ctrl ? c : p; if (id.empty()) return -1;
+    if (id.size() > 2 && id[id.size() - 2] == '_' && std::string("ablh").find(id[id.size() - 1]) != std::string::npos) return -1;
+    const bool cm = id.find("cm32") != std::string::npos;
+    if (!is_ctrl) { rank = 1; return cm ? 3 : 1; }
+    static const char * const order[] = { "1_07", "1_06", "1_05", "1_04", "bluer", "2_07", "2_06", "2_04", "2_03" };
+    rank = 1;
+    if (cm) { if (id.find("1_02") != std::string::npos) rank = 3; else if (id.find("cm32ln") == std::string::npos) rank = 2; return 2; }
+    for (int k = 0; k < 9; k++) if (id.find(order[k]) != std::string::npos) { rank = 20 - k; break; }
+    return 0;
+#else
+    (void)path; (void)rank; return -1;
+#endif
+}
+static const char * const k160_dst[4] = { "\\midi_roms\\mt32\\MT32_CONTROL.ROM", "\\midi_roms\\mt32\\MT32_PCM.ROM", "\\midi_roms\\cm32l\\CM32L_CONTROL.ROM", "\\midi_roms\\cm32l\\CM32L_PCM.ROM" };
+static void gh_import_sounds(const std::string & root, int (&cnt)[5], const std::string & dir, int depth, K160Rom (&rom)[4]) {
+    std::vector<std::string> files, subs; gh_list_dir(dir, files, &subs);
+    for (auto & f : files) {
+        const std::string src = aw::join(dir, f), l = aw::lower(f); const std::string ext = l.size() > 4 ? l.substr(l.size() - 4) : std::string();
+        std::string dst; int kind = -1;
+        if (ext == ".sf2" || ext == ".sf3") { dst = root + "\\soundfonts\\" + f; kind = 0; }
+        else if (ext == ".wav" && l.compare(0, 5, "2608_") == 0) { dst = root + "\\res\\rhythm\\" + l; kind = 3; }
+        else if (ext == ".rom" || ext == ".bin") {
+            SDL_PumpEvents(); int rank = 0; const int slot = gh_rom_slot_k160(src, rank);
+            if (slot >= 0 && rank > rom[slot].rank) { rom[slot].src = src; rom[slot].rank = rank; }
+            continue;
+        } else continue;
+        if (aw::lower(aw::norm_path(src)) == aw::lower(aw::norm_path(dst))) continue;
+        gh_search_progress(0, 1, f);
+        const bool ok = gh_copy_file_k156(src, dst); gh_log("SNDIMPORT %s -> %s ok=%d", f.c_str(), dst.c_str(), ok ? 1 : 0); cnt[ok ? kind : 4]++;
+    }
+    if (depth > 0) for (auto & d : subs) if (!d.empty() && d[0] != '.') gh_import_sounds(root, cnt, aw::join(dir, d), depth - 1, rom);
+}
+static void gh_import_roms_k160(const std::string & root, int (&cnt)[5], K160Rom (&rom)[4]) {
+    for (int s = 0; s < 4; s++) {
+        if (rom[s].src.empty()) continue;
+        const std::string dst = root + k160_dst[s];
+        int have = 0; if (gh_rom_slot_k160(dst, have) == s && have > rom[s].rank) continue;   /* 이미 더 좋은 판이 있으면 둔다 */
+        if (aw::lower(aw::norm_path(rom[s].src)) == aw::lower(aw::norm_path(dst))) continue;
+        gh_search_progress(0, 1, aw::base_of(rom[s].src));
+        const bool ok = gh_copy_file_k156(rom[s].src, dst); gh_log("SNDIMPORT %s -> %s ok=%d", rom[s].src.c_str(), dst.c_str(), ok ? 1 : 0); cnt[ok ? (s < 2 ? 1 : 2) : 4]++;
+    }
+}
+static void gh_import_sounds_pick(void) {
+    std::string d; const char * td_ = getenv("KH_SNDIMPORT_DIR"); if (td_ && *td_) d = td_; /* 시험용: 폴더 고르기 건너뜀 */ else if (!gh_pick_folder(phr_("음원 파일이 든 폴더를 고르세요"), d)) return;
+    const std::string root = gApp.exedir;
+    for (const char * s : { "\\soundfonts", "\\midi_roms", "\\midi_roms\\mt32", "\\midi_roms\\cm32l", "\\res", "\\res\\rhythm" }) plat::mkdir(root + s);
+    int cnt[5] = { 0, 0, 0, 0, 0 }; K160Rom rom[4] = { { std::string(), 0 }, { std::string(), 0 }, { std::string(), 0 }, { std::string(), 0 } };
+    gh_import_sounds(root, cnt, d, 3, rom); gh_import_roms_k160(root, cnt, rom);
+    SDL_FlushEvents(SDL_CONTROLLERBUTTONDOWN, SDL_CONTROLLERBUTTONUP); SDL_FlushEvents(SDL_KEYDOWN, SDL_KEYUP);
+    ui::Ui & U = gApp.ui_; U.add_log.clear(); U.add_log.push_back(phr_("음원 파일 가져오기"));
+    char b[200]; const std::string f1 = phr_("SoundFont %d"), f2 = phr_("MT-32 ROM %d"), f3 = phr_("CM-32L ROM %d"), f4 = phr_("리듬 wav %d");
+    snprintf(b, sizeof b, f1.c_str(), cnt[0]); U.add_log.push_back(b); snprintf(b, sizeof b, f2.c_str(), cnt[1]); U.add_log.push_back(b);
+    snprintf(b, sizeof b, f3.c_str(), cnt[2]); U.add_log.push_back(b); snprintf(b, sizeof b, f4.c_str(), cnt[3]); U.add_log.push_back(b);
+    if (cnt[4]) { const std::string f5 = phr_("복사 실패 %d"); snprintf(b, sizeof b, f5.c_str(), cnt[4]); U.add_log.push_back(b); }
+    if (!cnt[0] && !cnt[1] && !cnt[2] && !cnt[3] && !cnt[4]) U.add_log.push_back((!rom[0].src.empty() || !rom[2].src.empty() || !rom[1].src.empty() || !rom[3].src.empty()) ? phr_("이미 같거나 더 좋은 ROM 이 있습니다.") : phr_("가져올 음원 파일이 없습니다."));
+    gh_log("SNDIMPORT done sf=%d mt32=%d cm32l=%d rhythm=%d fail=%d", cnt[0], cnt[1], cnt[2], cnt[3], cnt[4]);
+}
 static void gh_add_action(int arg) {
     ui::Ui & U = gApp.ui_;
+    if (arg == 8) { gh_import_sounds_pick(); return; }   /* K-156 */
     if (arg == 0) { std::vector<std::string> fs; if (!gh_pick_files(fs)) return; std::vector<aw::Work> ws; aw::from_files(fs, ws); aw::Summary S = gh_add_works(ws, phr_("파일 추가"), true); if (S.added) { gh_reload_games(); U.add_new = S.added_ids; U.add_new_why = S.added_why; U.open_lang(U.add_new, U.add_new_why, ui::S_ADD); } }
     else if (arg == 1) { std::string d; if (!gh_pick_folder(phr_("추가할 작품 폴더를 고르세요"), d)) return; kha_lib_add(d); std::vector<aw::Work> ws; aw::collect(d, 3, ws); aw::Summary S = gh_add_works(ws, phr_("폴더 추가"), true); if (S.added) { gh_reload_games(); U.add_new = S.added_ids; U.add_new_why = S.added_why; U.open_lang(U.add_new, U.add_new_why, ui::S_ADD); } }
     else if (arg == 2) { std::string d; if (!gh_pick_folder(phr_("「게임 폴더」를 고르세요 - 켤 때마다 새 작품을 찾아 등록합니다"), d)) return; U.gamefolder = aw::acp_to_u8(d); ui::settings_save(U, gApp.cfgpath); gh_scan_gamefolder(phr_("게임 폴더 지정"));

@@ -7,7 +7,7 @@
 
 [![Downloads](https://img.shields.io/github/downloads/ataho99/kyuhachi-x/total?label=downloads)](https://github.com/ataho99/kyuhachi-x/releases)
 [![Latest](https://img.shields.io/github/downloads/ataho99/kyuhachi-x/latest/total?label=latest)](https://github.com/ataho99/kyuhachi-x/releases/latest)
-![version](https://img.shields.io/badge/version-v0.7.8-ff4d6d)
+![version](https://img.shields.io/badge/version-v0.7.9-ff4d6d)
 ![platform](https://img.shields.io/badge/platform-Windows%20%7C%20Android-0078d4)
 ![engine](https://img.shields.io/badge/engine-DOSBox--X%20core-6c5ce7)
 ![license](https://img.shields.io/badge/license-GPL--2.0-2ea44f)
@@ -16,7 +16,7 @@
 
 ![Kyuhachi X ゲーム一覧](docs/img/screenshot-list-ja.png)
 
-**[⬇ 最新リリースをダウンロード (`KyuhachiX-v0.7.8-windows.zip` · `KyuhachiX-v0.7.8-android.apk`)](https://github.com/ataho99/kyuhachi-x/releases/latest)**
+**[⬇ 最新リリースをダウンロード (`KyuhachiX-v0.7.9-windows.zip` · `KyuhachiX-v0.7.9-android.apk`)](https://github.com/ataho99/kyuhachi-x/releases/latest)**
 
 **[☕ Ko-fi で支援](https://ko-fi.com/smash99)** — ツール開発の支援です。ゲームファイルは配布しません。
 

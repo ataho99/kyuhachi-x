@@ -61,9 +61,11 @@ struct ShaCache {
         fclose(fp);
     }
     void save() {
-        if (!dirty || path.empty()) return; FILE * fp = fopen(path.c_str(), "wb"); if (!fp) return;
+        if (!dirty || path.empty()) return; const std::string tmp = path + ".tmp"; FILE * fp = fopen(tmp.c_str(), "wb"); if (!fp) return;   /* K-154: 임시 파일에 쓰고 바꿔치기 - 중간에 꺼도 안 깨짐 */
         for (auto & kv : m) fprintf(fp, "%s\t%s\n", kv.second.c_str(), kv.first.c_str());
-        fclose(fp); dirty = false;
+        fclose(fp);
+        if (std::rename(tmp.c_str(), path.c_str()) != 0) { std::remove(path.c_str()); if (std::rename(tmp.c_str(), path.c_str()) != 0) return; }
+        dirty = false;
     }
     std::string sha1(const std::string & p) {
         uint64_t sz = 0, mt = 0; if (!file_stat(p, sz, mt)) return std::string();
@@ -277,6 +279,7 @@ struct Ctx {
     struct Pend { std::string dbid, label, sig; std::vector<std::string> sha; std::string company, year, msrc; };
     std::vector<Pend> pend;                      /* r019: 주 작품이 아직 없는 보조 이미지(주 작품이 등록되면 붙인다) */
     void (*on_dir)(const std::string &) = NULL;  /* r020: 작품 추가 때 작품 폴더를 알려 준다(공용 자원 가져오기) */
+    void (*on_progress)(int done, int total, const std::string & name) = NULL;   /* K-154: 검색 진행 표시 */
     bool user_add = false;                       /* 사용자가 직접 고른 추가(파일·폴더) - 게임 폴더 자동 훑기는 false. true 이면 「목록에서 뺀」 작품을 같은 원본으로 다시 추가할 때 숨김을 푼다 */
     int unhid = 0;                               /* 숨김을 푼 작품 수 */
 };
@@ -763,8 +766,11 @@ inline Result register_work_in(Ctx & c, const Work & w, bool dry) {
 
 struct Summary { int added = 0, exists = 0, skipped = 0, blocked = 0; std::vector<std::string> lines; std::vector<std::string> added_ids, added_why; };   /* t44a (#494): 이번에 추가된 작품 id · 자동 판정 근거 한 줄 */
 inline void run_works(Ctx & c, const std::vector<Work> & ws, Summary & S, bool dry = false) {
+    int k154_n = 0;
     for (auto & w : ws) {
+        if (c.on_progress) c.on_progress(k154_n++, (int)ws.size(), pretty(w.name));
         Result r = register_work(c, w, dry);
+        if (!dry && c.cache) c.cache->save();   /* K-154: 작품마다 저장 - 중간에 꺼도 다음에 이어서 */
         if (r.st == Result::ADDED) { S.added++; if (!r.block.empty()) S.blocked++; S.added_ids.push_back(r.id); S.added_why.push_back(r.note); } else if (r.st == Result::EXISTS) S.exists++; else S.skipped++;
         if ((r.st != Result::EXISTS || r.note.find("→") != std::string::npos) && S.lines.size() < 400) S.lines.push_back(std::string(r.st == Result::ADDED ? "+ " : "- ") + pretty(w.name) + "  " + (r.grade.empty() ? std::string() : r.grade + " ") + r.note);
     }

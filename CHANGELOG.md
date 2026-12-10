@@ -1,5 +1,16 @@
 # Changelog
 
+## v0.7.9
+
+### New
+- **Import sound files**: under "Add work", pick one folder and the app copies the SoundFonts, MT-32 / CM-32L ROMs and rhythm wavs it finds into its own folders. No need to open `Android/data`. ROMs are recognised by size and name even if the file names differ slightly. (#3)
+
+### Fixed
+- Game search looking frozen on slow storage such as SD cards. A progress counter is shown while searching from "Add work", and an interrupted search resumes where it stopped. (#2)
+- Slow library loading when many games share one folder (#2)
+- Disks or settings of another game getting mixed in when many games share one folder
+- (Android) Several app icons appearing after updating (#1)
+
 ## v0.7.8
 
 ### New

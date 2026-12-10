@@ -304,11 +304,17 @@ static bool gh_profile(const std::string & id, GProfile & p, bool quick = false)
     std::string imgdir = dir;
     if (have_ini && gi["game"].count("imgdir")) { std::string r = aw::sys_from_ini(gi["game"]["imgdir"]); imgdir =(r.size() > 1 && (r[1] == ':' || r[0] == '/')) ? r : gApp.exedir + "\\" + r; files.clear(); gh_list_dir(imgdir, files, NULL); }
     if (!have_ini && files.empty()) { gh_log("profile '%s': 폴더 없음/비어 있음 (%s)", id.c_str(), dir.c_str()); return false; }
+    if (have_ini && gi["game"].count("auto") && gi["game"]["auto"] == "1" && gi["game"].count("files")) {   /* K-154: 자동 등록 작품은 files= 의 파일만 본다 (한 폴더에 작품이 많을 때 작품마다 전부 읽던 것) */
+        const std::string fl = gi["game"]["files"]; std::vector<std::string> want; size_t b = 0; bool ok = true;
+        for (;;) { const size_t e = fl.find_first_of("|,", b); const std::string t = aw::sys_from_ini(fl.substr(b, e == std::string::npos ? std::string::npos : e - b)); if (!t.empty()) { bool have = false; for (auto & f : files) if (f == t) { have = true; break; } if (!have) { ok = false; break; } want.push_back(t); } if (e == std::string::npos) break; b = e + 1; }
+        for (auto & f : files) if (f.size() > 4 && aw::lower(f.substr(f.size() - 4)) == ".cmd") ok = false;
+        if (ok && !want.empty()) files.swap(want);
+    }
     std::vector<prof::ImgInfo> imgs;
     for (auto & f : files) {
         std::string lf = f; for (auto & c : lf) c = (char)tolower((unsigned char)c);
         if (lf == "game.ini" || (lf.size() > 4 && (lf.substr(lf.size() - 4) == ".bmp" || lf.substr(lf.size() - 4) == ".txt" || lf.substr(lf.size() - 4) == ".png"))) continue;
-        prof::ImgInfo i = prof::probe(imgdir + "\\" + f);
+        prof::ImgInfo i = prof::probe(aw::join(imgdir, f));   /* K-154: 등록 때와 같은 경로 표기 - 안드에서 같은 이미지를 두 번 해시하던 것 */
         if (i.fmt == prof::F_UNKNOWN || i.fmt == prof::F_NOTIMG) continue;
         if (!quick && i.size < (96ull << 20)) i.sha1 = gApp.shacache.sha1(i.path);
         prof::probe_boot(i); imgs.push_back(i);

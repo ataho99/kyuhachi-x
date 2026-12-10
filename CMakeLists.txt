@@ -25,7 +25,7 @@ set(ANA "Y:/dbx_ws/ana/src/vs")
 set(R4  "Y:/dbx_ws/r004b/src/src")
 
 # K-004: Android versionCode 단일 원천 (gradle이 읽음)
-set(KH_VERSION_CODE 171)   # K-121: versionCode 154
+set(KH_VERSION_CODE 172)   # K-121: versionCode 154
 # ---- 빌드 이름에서 만드는 헤더 (옛 빌드: kh_version.h · gensei_build_id.h)
 math(EXPR KH_VER_BUILD_N "${KH_VER_BUILD}")
 file(WRITE ${GEN}/kh_version.h.tmp "/* kh_version.h -- single source of the version (ASCII only: also read by rc.exe).
@@ -35,11 +35,11 @@ file(WRITE ${GEN}/kh_version.h.tmp "/* kh_version.h -- single source of the vers
 #define KH_VERSION_H
 #define KH_VER_MAJOR 0
 #define KH_VER_MINOR 7
-#define KH_VER_PATCH 8
+#define KH_VER_PATCH 9
 #define KH_VER_BUILD ${KH_VER_BUILD_N}
 #define KH_BUILD \"${KH_BUILD}\"
-#define KH_VER_BASE \"0.7.8\"   /* E1R: display base, no tag */
-#define KH_VERSION \"0.7.8-${KH_BUILD}\"   /* E1R: internal, tag kept */
+#define KH_VER_BASE \"0.7.9\"   /* E1R: display base, no tag */
+#define KH_VERSION \"0.7.9-${KH_BUILD}\"   /* E1R: internal, tag kept */
 #endif
 ")
 file(WRITE ${GEN}/gensei_build_id.h.tmp "#define GENSEI_BUILD_ID \"r024${KH_BUILD}\"\n")

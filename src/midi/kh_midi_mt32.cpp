@@ -543,4 +543,13 @@ const char *kh_mt32_part_patch_name(int part) {
     return nb[part];
 }
 
+/* K-160: 음원 가져오기용 - ROM 내용으로 종류를 알아낸다 (이름·폴더로 추측하지 않는다) */
+extern "C" int kh_mt32_identify(const char *path, char *ctrl, char *pcm, int n) {
+    mt32emu_rom_info info; memset(&info, 0, sizeof info);
+    if (mt32emu_identify_rom_file(&info, path, NULL) != MT32EMU_RC_OK) return 0;
+    snprintf(ctrl, (size_t)n, "%s", info.control_rom_id ? info.control_rom_id : "");
+    snprintf(pcm, (size_t)n, "%s", info.pcm_rom_id ? info.pcm_rom_id : "");
+    return 1;
+}
+
 #endif /* KH_USE_MT32 */
