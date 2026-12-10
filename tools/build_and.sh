@@ -346,6 +346,31 @@ open(p, "w", encoding="utf-8", newline="").write(s)
 print("shim K109 music ok")
 PYEOFK109
   [ "$?" = "0" ] || fail "K109 music 심 실패" 2
+echo "-- K146 런처 아이콘 심 (별칭이 있으면 KhActivity 의 LAUNCHER 제거)"
+python3 -I - "$PIPE" <<'PYEOFK146'
+import sys
+p = sys.argv[1]
+s = open(p, encoding="utf-8").read()
+anchor = "# K-033: Nori fallback (VIEW 타입"
+assert s.count(anchor) == 1, "icon anchor x1 아님"
+step = ("""python3 -I - "$B/build/andstage/app/src/main/AndroidManifest.xml" <<'PYEOFICO'
+import re, sys
+p = sys.argv[1]
+s = open(p, encoding="utf-8").read()
+a = s.index('<activity android:name="KhActivity"'); b = s.index('</activity>', a)
+blk, n = re.subn(r'[ \\t]*<category android:name="android\\.intent\\.category\\.LAUNCHER"\\s*/>\\r?\\n', '', s[a:b])
+s = s[:a] + blk + s[b:]
+assert 'android:name=".IconB"' in s and s.count('android.intent.category.LAUNCHER') == 2, "launcher entries != 2 (IconA, IconB)"
+open(p, "w", encoding="utf-8", newline="").write(s)
+print("manifest KhActivity launcher removed", n)
+PYEOFICO
+[ "$?" = "0" ] || { echo "거부: 런처 아이콘 정리 실패"; exit 3; }
+""")
+s = s.replace(anchor, step + anchor)
+open(p, "w", encoding="utf-8", newline="").write(s)
+print("shim K146 icon ok")
+PYEOFK146
+[ "$?" = "0" ] || fail "K146 icon 심 실패" 2
   echo "-- K087 andstage 템플릿 확보 (build 제외 복사 시 템플릿 없음 → K-078 all 실패 재발 방지)"
   if [ ! -f "$W/build/andstage/gradlew" ]; then
     REF87="$W/../작업본/build/andstage"
