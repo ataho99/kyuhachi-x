@@ -4,7 +4,7 @@
 
 ### New
 - (Android) **Choose your data folder**: saves and games can live outside the app folder. Existing saves are copied over and the originals stay.
-- **Refresh list**: the library is rescanned when you ask for it (whole list, or one game), not on every start (#2, #7)
+- **Refresh list**: the library is rescanned when you ask for it (whole list, or one game), not on every start (#2, #7). If you add a game to a subfolder inside the game folder, use "Refresh list".
 - **Import sound files**: under "Add work", pick one folder and the app copies the SoundFonts, MT-32 / CM-32L ROMs and rhythm wavs it finds into its own folders. ROMs are recognised by size and name. (#3)
 - (Windows) **Hardware MIDI output** to an external MIDI module, not yet tested with a real module (#6)
 - Launching a single game from a front-end, including while another game is running (#9)
