@@ -3,12 +3,27 @@
 ## v0.7.9
 
 ### New
-- **Import sound files**: under "Add work", pick one folder and the app copies the SoundFonts, MT-32 / CM-32L ROMs and rhythm wavs it finds into its own folders. No need to open `Android/data`. ROMs are recognised by size and name even if the file names differ slightly. (#3)
+- (Android) **Choose your data folder**: saves and games can live outside the app folder. Existing saves are copied over and the originals stay.
+- **Refresh list**: the library is rescanned when you ask for it (whole list, or one game), not on every start (#2, #7)
+- **Import sound files**: under "Add work", pick one folder and the app copies the SoundFonts, MT-32 / CM-32L ROMs and rhythm wavs it finds into its own folders. ROMs are recognised by size and name. (#3)
+- (Windows) **Hardware MIDI output** to an external MIDI module, not yet tested with a real module (#6)
+- Launching a single game from a front-end, including while another game is running (#9)
+- (Android) Touch the screen to click in mouse games. Turn on "absolute position" in settings. (#13)
+- Games kept together in one folder are recognised, without one folder per game (#15)
+
+### Changed
+- Much faster start with a large library (#7)
+- Lower-screen keyboard layout and key shapes
 
 ### Fixed
-- Game search looking frozen on slow storage such as SD cards. A progress counter is shown while searching from "Add work", and an interrupted search resumes where it stopped. (#2)
-- Slow library loading when many games share one folder (#2)
+- Game search looking frozen on slow storage such as SD cards. A progress counter is shown, and an interrupted search resumes where it stopped. (#2)
 - Disks or settings of another game getting mixed in when many games share one folder
+- (Android) Disk sound and boot sound options missing from settings (#4)
+- (Android) Background missing on the lower screen during a game (#5)
+- Only the MIDI player starting when there is no game to start (#10)
+- Black screen when a game's `.cmd` points to a missing file. This does not cover every black-screen report. (#11)
+- Games that need upper memory dropping to DOS (e.g. Brandmarker): EMM386 `/UMB` now works (#12)
+- Deleted games staying in the list (#14)
 - (Android) Several app icons appearing after updating (#1)
 
 ## v0.7.8
