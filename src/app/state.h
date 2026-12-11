@@ -197,8 +197,8 @@ struct AppState {
     bool noboot = false;
     bool noB = false;
     bool demo = false;
-    int inwin_req = 0;   /* 0 없음 · 1 다음 단계 · 2 메인 메뉴로 */
-    std::string inwin_target;   /* 1 일 때 다음 단계 항목 이름 */
+    int inwin_req = 0;   /* 0 없음 · 1 다음 단계 · 2 메인 메뉴로 · 3 프론트엔드 전환(K-184 #9) */
+    std::string inwin_target;   /* 1 일 때 다음 단계 항목 이름 · 3 일 때 항목(entry) 이름 */
     bool inwin_enabled = true;
     bool inwin_timeout = false;
     bool inwin_wait = false;
@@ -211,7 +211,9 @@ struct AppState {
     int inw_kind = 0;
     std::string inwin_testfail;   /* 시험용 --inwintest attach|noboot|throw (제품 동작 무관) */
     std::string pid;   /* 지금 작품 id(프로필 다시 읽기용) */
-    std::string inw_sel_id;   /* 메뉴에서 고른 작품 id(폴백 재실행용) */
+    std::string inw_sel_id;   /* 메뉴에서 고른 작품 id(폴백 재실행용) · 3 일 때 전환 목표 id(비면 fe_direct 직접 경로) */
+    std::string fe_direct;   /* K-184 #9: 창 안 전환(kind 3)용 미등록 직접 경로(비면 inw_sel_id 사용) */
+    std::string fetest_raw;   /* K-184 #9 PC 시험: --fetest <raw> (인텐트 인자 판정만 하고 끝낸다) */
     bool menu_open = false;
     bool menu_req = false;
     int menu_goto = 0;   /* v076k: 아래 조작판 치트(1)·디스크(2) → 메뉴를 그 화면으로 열기 */

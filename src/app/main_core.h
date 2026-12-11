@@ -1,6 +1,7 @@
 extern "C" void kh_avs_config(int hle, int vol);   /* K-129: pc98_fm_K127.cpp */
 /* app/main_core.h -- S9c: main() steps J-L: config, device init, run loop. Bodies moved unchanged from gensei_host.cpp main (as of t54u). Included in place before main; single translation unit. */
 #include "settings/kh_mimpi.h"   /* K-049: tool C:/D: mounts */
+#include "app/kh_datadir.h"  /* K-171b: rhythm/user 폴더 선택 (1단계 경로 층) */
 #include "app/kh_g01_overlay_c.h"   /* K-029c: G01/G05 폰트 오버레이 (원본 읽기만, 캐시 사본을 font=에) */
 #include "app/kh_g02_overlay_c.h"   /* K-041R-s4: G02 12게임 별도 묶음 (K030i 2068칸). G01 DB에 섞지 않음 */
 #include "app/kh_font_src_c.h"   /* K-068: 글꼴 출처 판정 한 벌 (시작 토스트 + 「이 작품」 공용) */
@@ -198,12 +199,39 @@ static void gh_main_conf() {
             if (!c.empty()) { gh_log("profile conf:\n%s", c.c_str()); control->ParseConfigString("gensei:profile", c.c_str()); }
         }
         gh_log("config parsed");
-        {   /* r020 (#247정정): 리듬 WAV(2608_*.wav) 는 run\res\rhythm\ 한 곳에서만 읽는다(DOSBox-X 가 현재 폴더 기준으로 읽으므로 그 폴더를 현재 폴더로). sound.rom·bios.rom 은 쓰지 않는다 */
+        {   /* r020 (#247정정): 리듬 WAV(2608_*.wav) 는 res\rhythm\ 한 곳에서만 읽는다(DOSBox-X 가 현재 폴더 기준으로 읽으므로 그 폴더를 현재 폴더로). sound.rom·bios.rom 은 쓰지 않는다 */
+            /* K-171b: 사용자 root\rhythm 에 파일이 있으면 그것을 현재 폴더로, 비어 있으면 앱 폴더(오늘과 동일). K-171b-fix: 파일 단위(부족분은 앱에서 씨앗). */
             std::string snd = gApp.prof_.kv.count("sound") ? gApp.prof_.kv["sound"] : std::string();
             if (snd.find("rhythm") != std::string::npos || snd.find("2608") != std::string::npos || snd.find("86") != std::string::npos) {
-                std::string rd = gApp.exedir + "\\res\\rhythm"; int n = 0; static const char * const rn[6] = { "bd", "sd", "top", "hh", "tom", "rim" };
-                for (int i = 0; i < 6; i++) if (plat::exists((rd + "\\2608_" + rn[i] + ".wav").c_str())) n++;
-                if (n > 0) { plat::set_cwd(rd); gh_log("리듬 WAV %d/6 개: %s (현재 폴더로 지정)%s", n, rd.c_str(), n < 6 ? " - 일부 없음" : ""); }
+                std::string ard = khd::app_sub(gApp.exedir, "rhythm");   /* = exedir\res\rhythm (오늘과 같은 바이트) */
+                std::string urd = khd::user_sub(gApp.exedir, "rhythm");
+                std::string rd = ard; int n = 0; static const char * const rn[6] = { "bd", "sd", "top", "hh", "tom", "rim" };
+                /* K-171b-fix: 파일 단위 폴백. 사용자 층에 쓸 수 있으면 6개 중 앱 쪽에만 있는 것을
+                 * 사용자 쪽으로 한 번 복사해 둔다(덮어쓰지 않음). 이후 사용자 쪽 6개가 다 보인다. */
+                int useed = 0, uhave = 0;
+                if (khd::user_writable() && !urd.empty()) {
+                    plat::mkdir(urd.c_str());
+                    for (int i = 0; i < 6; i++) {
+                        std::string nm = std::string("2608_") + rn[i] + ".wav";
+                        if (plat::exists(khd::ujoin(urd, nm).c_str())) { uhave++; continue; }
+                        std::string asrc = khd::ujoin(ard, nm);
+                        if (!plat::exists(asrc.c_str())) continue;
+                        FILE * fi = fopen(asrc.c_str(), "rb"); if (!fi) continue;
+                        FILE * fo = fopen(khd::ujoin(urd, nm).c_str(), "wb"); if (!fo) { fclose(fi); continue; }
+                        char bb[16384]; size_t nn;
+                        while ((nn = fread(bb, 1, sizeof bb, fi)) > 0) fwrite(bb, 1, nn, fo);
+                        fclose(fi); fclose(fo);
+                        useed++; uhave++;
+                    }
+                    if (useed > 0) gh_log("K171B rhythm seed %d from app", useed);
+                }
+                int nu = 0;
+                if (khd::user_writable() && !urd.empty()) nu = uhave;
+                else if (!urd.empty()) for (int i = 0; i < 6; i++) if (plat::exists(khd::ujoin(urd, std::string("2608_") + rn[i] + ".wav").c_str())) nu++;
+                const bool use_user = (nu > 0);   /* K-171b-fix: 사용자 쪽에 1개라도 있으면 그쪽(부족분은 위에서 씨앗으로 채움) */
+                if (use_user) rd = urd;
+                for (int i = 0; i < 6; i++) if (plat::exists(khd::ujoin(rd, std::string("2608_") + rn[i] + ".wav").c_str())) n++;
+                if (n > 0) { plat::set_cwd(rd); gh_log("리듬 WAV %d/6 개: %s (현재 폴더로 지정)%s%s", n, rd.c_str(), n < 6 ? " - 일부 없음" : "", use_user ? " [사용자]" : ""); }
                 else { gh_log("리듬음 파일 없음 - 넣는 곳: %s (sound=%s)", rd.c_str(), snd.c_str()); if (gApp.osd.empty()) { gApp.osd = phr_("리듬음 파일 없음 - 넣는 곳: res\\rhythm\\"); gApp.osd_until = SDL_GetTicks() + 10000; } }
             }
         }

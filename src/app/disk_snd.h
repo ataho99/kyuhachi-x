@@ -20,6 +20,7 @@
 #include <stdio.h>
 #include <string.h>
 #include <math.h>
+#include "app/kh_datadir.h"  /* K-171b: disk-noises 파일 단위 폴백 (user → app) */
 namespace dsn {
 static const int RATE = 22050;
 enum Kind { K_SEEK = 0, K_READ = 1, K_INS = 2, K_EJE = 3, K_N = 4, K_SPIN = 4 };
@@ -299,15 +300,26 @@ static void reset_voices() {
     S.h_on = false; S.hpend = 0; S.hpend_n = 0; S.hsup_on = false; S.hact = false;
     S.hspin_g = 0.0f; S.hspin_run = false; S.hfirst = true;
 }
-static void load_all(const std::string & resdir) {
+/* K-171b: 파일 단위 폴백 — 사용자 폴더에 그 이름이 있으면 그것, 없으면 내장(앱).
+ * 윈도 제품(userdir 빈칸)에서는 appdir + "\\" + nm 으로 오늘과 같은 바이트. */
+static std::string dsn_pick(const std::string & userdir, const std::string & appdir, const char * nm) {
+    if (!userdir.empty()) {
+        std::string up = khd::ujoin(userdir, nm);
+        FILE * f = fopen(up.c_str(), "rb");
+        if (f) { fclose(f); gh_log("K171B disknoise user %s", up.c_str()); return up; }   /* K-171b: 파일 단위 폴백 확인용 */
+    }
+    if (appdir.empty()) return std::string();
+    return appdir + "\\" + nm;
+}
+static void load_all(const std::string & userdir, const std::string & appdir) {
     static const char * const sk[3] = { "fdd_seek1.wav", "fdd_seek2.wav", "fdd_seek3.wav" };
-    for (int i = 1; i < 5; i++) S.have[i] = !resdir.empty() && load_wav(resdir + "\\" + FNAME[i], S.wav[i]);
-    for (int k = 0; k < 3; k++) S.hseek[k] = !resdir.empty() && load_wav(resdir + "\\" + sk[k], S.seekv[k]);
+    for (int i = 1; i < 5; i++) { std::string p = dsn_pick(userdir, appdir, FNAME[i]); S.have[i] = !p.empty() && load_wav(p, S.wav[i]); }
+    for (int k = 0; k < 3; k++) { std::string p = dsn_pick(userdir, appdir, sk[k]); S.hseek[k] = !p.empty() && load_wav(p, S.seekv[k]); }
     S.have[K_SEEK] = S.hseek[0] || S.hseek[1] || S.hseek[2];
     static const char * const hfn[4] = { "hdd_seek1.wav", "hdd_seek2.wav", "hdd_spin.wav", "hdd_spinup.wav" };
-    for (int k = 0; k < 2; k++) S.hhseek[k] = !resdir.empty() && load_wav(resdir + "\\" + hfn[k], S.hseekv[k]);
-    S.hhave_spin = !resdir.empty() && load_wav(resdir + "\\" + hfn[2], S.hspin);
-    S.hhave_spinup = !resdir.empty() && load_wav(resdir + "\\" + hfn[3], S.hspinup);
+    for (int k = 0; k < 2; k++) { std::string p = dsn_pick(userdir, appdir, hfn[k]); S.hhseek[k] = !p.empty() && load_wav(p, S.hseekv[k]); }
+    { std::string p = dsn_pick(userdir, appdir, hfn[2]); S.hhave_spin = !p.empty() && load_wav(p, S.hspin); }
+    { std::string p = dsn_pick(userdir, appdir, hfn[3]); S.hhave_spinup = !p.empty() && load_wav(p, S.hspinup); }
     /* The recordings are quiet (clicks -6 .. -9 dBFS, spin -14): normalise so that vol 4 is clearly audible next to the game's
        FM/SSG mix. One-shots peak at 0.7 full scale, the continuous spin loop at 0.25. */
     for (int i = 1; i < 5; i++) if (S.have[i]) S.lpk[i] = norm(S.wav[i], i == K_SPIN ? 0.25f : 0.7f);
@@ -353,22 +365,25 @@ static void handler(Bitu len) {
         ((MixerChannel *)S.ch)->AddSamples_m16((Bitu)n, buf); len -= (Bitu)n;
     }
 }
-static void init(const std::string & resdir, const std::string & logpath, const std::string & wavpath, int test) {
+static void init(const std::string & userdir, const std::string & appdir, const std::string & logpath, const std::string & wavpath, int test) {
     if (S.inited) return;
-    S.inited = true; S.test = test; load_all(resdir);
+    S.inited = true; S.test = test; load_all(userdir, appdir);
     if (!logpath.empty()) S.lg = fopen(logpath.c_str(), "w");
     if (!wavpath.empty()) { S.wavpath = wavpath; S.dumping = true; }
     S.ch = MIXER_AddChannel(handler, RATE, "DISKNOISE");
 }
-/* mode 0 off / 1 seek only / 2 on ; vol 0..8 (0 = off). Called from gh_apply_settings. */
-static void apply(int mode, int vol, int override_mode, const std::string & resdir, const std::string & logpath,
+/* mode 0 off / 1 seek only / 2 on ; vol 0..8 (0 = off). Called from gh_apply_settings.
+ * K-171b: exedir 을 받아 user/app 양쪽을 폴백으로 읽는다(윈도 제품은 오늘과 동일). */
+static void apply(int mode, int vol, int override_mode, const std::string & exedir, const std::string & logpath,
                   const std::string & wavpath, int test) {
     if (override_mode >= 0) mode = override_mode;
     if (mode < 0) mode = 0; if (mode > 2) mode = 2; if (vol <= 0) mode = 0;
     if (mode == S.mode && vol == S.vol) return;
     const bool was = S.mode != 0; S.mode = mode; S.vol = vol;
     if (mode > 0) {
-        init(resdir, logpath, wavpath, test);
+        std::string ud = khd::user_sub(exedir, "disk-noises"), ad = khd::app_sub(exedir, "disk-noises");   /* K-171b */
+        if (khd::user_active()) gh_log("K171B disknoise dirs user=%s app=%s", ud.empty() ? "-" : ud.c_str(), ad.c_str());
+        init(ud, ad, logpath, wavpath, test);
         if (!was && S.ch) { reset_voices(); ((MixerChannel *)S.ch)->Enable(true); }
     } else {
         reset_voices();

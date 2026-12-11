@@ -133,6 +133,9 @@ static void gh_finish(int rc) {
     gh_log("exit rc=%d frames=%llu", rc, gApp.frames);
     unsigned fz0_ = SDL_GetTicks();   /* K-038d: 끝내기 잔류 위치 특정용 단계 시각 */
 #ifdef KH_USE_FLUIDSYNTH
+#if defined(_WIN32)   /* K-173: 게임 종료 — 열린 외부 장치 음 걸림 없게 */
+    { extern void kh_midi_all_notes_off(void); kh_midi_all_notes_off(); }
+#endif
     { extern void kh_midi_log_count(void); kh_midi_log_count(); } /* K-018c: 종료 시 입구 계수 1줄 */
 #endif
     /* K-037: 정상 종료(rc=0, 사용자가 끝내기 확인) 때는 재기동하지 않는다 — spawn 은 메뉴·다음 단계 요청 때만(plat::spawn→안드 kha_relaunch_c), 여기서는 호출 없음 */
@@ -198,6 +201,24 @@ static void gh_spawn_game(const std::string & id, const std::string & entry, int
     if (plat::spawn(exe, cmd, gApp.exedir, &perr)) { gh_log("spawn game OK: %s", cmd.c_str()); }
     else gh_log("spawn game FAIL err=%lu", (unsigned long)perr);
 }
+/* K-184 #9: 창 안 전환이 안 되는 FE 목표(미등록 직접 경로·HDD·CD·설정 다름)는 정상 종료 뒤 새 프로세스로.
+ * 세이브·디스크 작업 사본이 깨지지 않게 gh_play_commit+fflush를 먼저 한다(cycle 본문과 같은 순서). */
+static void gh_fe_fallback(void) {
+    gh_play_commit(); if (!gApp.headless) ui::settings_save(gApp.ui_, gApp.cfgpath);
+    kbov::release_all(); fflush(NULL);
+    std::string exe = plat::exe_path(), entry = prof::g_entry_req, cmd;
+    if (!gApp.inw_sel_id.empty()) {
+        cmd = "\"" + exe + "\" \"" + gApp.inw_sel_id + "\"";
+        if (!entry.empty()) cmd += " --entry \"" + aw::u8_to_acp(entry) + "\"";
+    } else {
+        cmd = "\"" + exe + "\" --gamefile \"" + aw::u8_to_acp(gApp.fe_direct) + "\"";
+        if (!entry.empty()) cmd += " --entry \"" + aw::u8_to_acp(entry) + "\"";
+    }
+    if (gApp.headless) cmd += " --headless";   /* K-184: 시험 자동화(헤드리스 부모)가 창을 띄우는 자식을 낳지 않게 */
+    unsigned long perr = 0;
+    if (plat::spawn(exe, cmd, gApp.exedir, &perr)) gh_log("FE fallback spawn OK: %s", cmd.c_str());
+    else gh_log("FE fallback spawn FAIL err=%lu cmd=%s", (unsigned long)perr, cmd.c_str());
+}
 static std::string gh_conf_sig(const GProfile & p) {   /* 시작 때 한 번만 코어 설정에 들어가는 프로필 값(cycles · 글꼴 · extra · sound). 다르면 같은 창 재부팅으로 못 바꾸므로 폴백 */
     auto kv = [&](const char * k) { auto it = p.kv.find(k); return it == p.kv.end() ? std::string() : it->second; };
     return p.cycles + "|" + p.font + "|" + kv("font_kind") + "|" + p.extra + "|" + kv("sound");
@@ -236,6 +257,7 @@ static bool gh_inwin_cycle(void) {
     auto fail = [&](const std::string & w) -> bool {
         gh_log("STAGE 창 안 전환 실패(%s) → 재실행 (종류=%d)", w.c_str(), gApp.inw_kind);
         if (gApp.inw_kind == 2) { if (gApp.inw_menu_pick) gh_spawn_game(gApp.inw_sel_id, prof::g_entry_req, gApp.resume_slot); else gh_spawn_menu(); }
+        else if (gApp.inw_kind == 3) { gh_fe_fallback(); }   /* K-184 #9: FE 목표를 새 프로세스로 */
         else { gApp.stage_next = gApp.inwin_target; gApp.stage_go = true; }
         return false; };
     if (tmo) return fail("부팅 신호가 8초 안에 없음");
@@ -254,8 +276,18 @@ static bool gh_inwin_cycle(void) {
             sel_id = chosen; gApp.inw_sel_id = chosen; gApp.inw_menu_pick = true;
             gh_log("INWIN 메인 메뉴에서 고름: '%s' 항목='%s' resume=%d", chosen.c_str(), prof::g_entry_req.c_str(), gApp.resume_slot);
             gh_input_flush_entry("inwin-menu-pick");   /* K-041R-s1: 메뉴→게임 진입 입력 큐 비우기 */
+        } else if (kind == 3) {   /* K-184 #9: 프론트엔드 전환 — 실행 중 게임을 정상 종료 경로로 내리고 목표를 켠다 */
+            if (!gApp.inw_sel_id.empty()) sel_id = gApp.inw_sel_id;
+            else if (gApp.fe_direct.empty()) return fail("FE empty target");
+            prof::g_entry_req = gApp.inwin_target;
+            gh_log("FE switch kind=3 target='%s' entry='%s'", sel_id.c_str(), prof::g_entry_req.c_str());
         } else prof::g_entry_req = gApp.inwin_target;
-        GProfile np; if (!gh_profile(sel_id, np)) return fail("프로필 읽기");
+        GProfile np; if (!gh_profile(gApp.fe_direct.empty() || kind != 3 ? sel_id : gApp.fe_direct, np)) return fail("프로필 읽기");
+        if (kind == 3 && !gApp.fe_direct.empty()) {   /* K-184: 미등록 직접 경로 — 임시 항목을 달아 슬롯·제목·교체 목록이 따라오게 */
+            std::string did = gh_direct_entry(gApp.fe_direct);
+            for (size_t i = 0; i < gApp.ui_.games.size(); i++) if (gApp.ui_.games[i].id == did) gApp.cur_game = (int)i;
+            sel_id = did;
+        }
         if (gApp.dosmode || gApp.dosfd) return fail("지금 내장 DOS/CD 부팅(범위 밖)");
         if (gApp.demo) return fail("--demo 시작(범위 밖)");
         if (gh_prof_isdos(np)) return fail("다음이 내장 DOS/CD 부팅(범위 밖)");
@@ -288,6 +320,9 @@ static bool gh_inwin_cycle(void) {
             if (gApp.win) SDL_SetWindowTitle(gApp.win, gh_window_title(gApp.ui_.games[gApp.cur_game], gApp.titlelegacy).c_str());
         }
         gh_stage_init();
+#if defined(_WIN32) && defined(KH_USE_FLUIDSYNTH)   /* K-173: 같은 창 재시작 — 이전 곡 음 걸림 없게 */
+        kh_midi_all_notes_off();
+#endif
         kh_midi_clear_mem(); /* K-085: 새 게임 시작 시 SysEx·채널 기억 비우기 */
         if (kind == 1) gh_input_flush_entry("inwin-next-stage");   /* K-041R-s1: 인게임 리셋 진입 입력 큐 비우기 · K-041b: 「게임 재시작」 확인 뒤 같은 항목 재부팅도 이 경로(kind==1) */
         if (gApp.inwin_testfail == "throw") throw std::runtime_error("시험 주입: 예외");
@@ -304,6 +339,7 @@ static bool gh_inwin_cycle(void) {
         gensei_out_sumsq = 0.0; gensei_out_n = 0ull;
         gApp.quit = false; gApp.boot_n++; gApp.inwin_n++;
         DispatchVMEvent(VM_EVENT_RESET_END);
+        kh_vm_est_reset();   /* K-184 #13: 전환 뒤 커서 추정 리셋 */
         pwr::on_game_start();   /* C1R3: same-window start fades */
         gApp.inwin_wait = true; gApp.inwin_t0 = SDL_GetTicks();
         gh_log("STAGE 창 안 전환: 같은 창에서 리셋 n=%d 작품='%s' 항목='%s' A=%s B=%s C=%s D=%s", gApp.inwin_n, sel_id.c_str(), prof::g_entry_req.c_str(), gApp.prof_.disk[0] ? gApp.prof_.disk[0] : "-", gApp.prof_.disk[1] ? gApp.prof_.disk[1] : "-", gApp.prof_.disk[2] ? gApp.prof_.disk[2] : "-", gApp.prof_.disk[3] ? gApp.prof_.disk[3] : "-");   /* K-041c: HDD 재시작 근거(C/D 표시) */

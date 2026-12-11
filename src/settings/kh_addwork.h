@@ -213,12 +213,20 @@ inline bool img_ext(const std::string & name) {
     for (int i = 0; E[i]; i++) if (e == E[i]) return true; return false;
 }
 /* 이름에서 디스크 번호·괄호 묶음을 뺀 줄기 — 같은 작품의 여러 장을 묶는 키 */
+/* K-184 #15: 끝에 붙은 구분자+한 글자(Disk A/B·-1·_2 등)도 뺀다. 구분자 없는 "game1"식은
+ * 다른 작품일 수 있어(1942 등) 건드리지 않는다. 같은 폴더에 줄기가 여럿이면 나눠 등록한다. */
 inline std::string stem_of(const std::string & name) {
     std::string s = nk::strip_name(name); std::string l = lower(s);
     static const char * const M[] = { " disk ", " disc ", " fd ", " side ", "_disk", "-disk", " disk", "_fd", "(disk", NULL };
     size_t cut = std::string::npos; for (int i = 0; M[i]; i++) { size_t p = l.rfind(M[i]); if (p != std::string::npos && p > 2 && p < cut) cut = p; }
     if (cut != std::string::npos) s = s.substr(0, cut);
     while (!s.empty() && (s.back() == ' ' || s.back() == '_' || s.back() == '-' || s.back() == '.')) s.pop_back();
+    if (s.size() > 2) {   /* K-184: "name_A"·"name-1"·"name 2" → "name" (한 글자 A-D·1-9만) */
+        char c = s.back(), q = s[s.size() - 2];
+        bool tail = (c >= 'A' && c <= 'D') || (c >= 'a' && c <= 'd') || (c >= '1' && c <= '9');
+        bool sep = (q == '_' || q == '-' || q == ' ');
+        if (tail && sep) { s.resize(s.size() - 2); while (!s.empty() && (s.back() == ' ' || s.back() == '_' || s.back() == '-' || s.back() == '.')) s.pop_back(); }
+    }
     size_t a = 0; while (a < s.size() && s[a] == ' ') a++; return s.substr(a);
 }
 
@@ -237,7 +245,10 @@ inline bool path_has_saves(const std::string & p) {
     }
     return false;
 }
-inline void collect(const std::string & dir, int depth, std::vector<Work> & out, bool zips = true) {
+/* K-184 #15: 게임 폴더 바로 아래(재귀 첫 칸, root_split=true)에서는 이미지 6장 이하여도
+ * 줄기가 다르면 나눈다. 하위 폴더(재귀)는 예전 규칙(6장 초과일 때만 나눔)을 유지해
+ * 이미 폴더로 정리한 사용자의 등록·세이브 연결(sig·id)이 바뀌지 않게 한다. */
+inline void collect(const std::string & dir, int depth, std::vector<Work> & out, bool zips = true, bool root_split = false) {
     if (path_has_saves(dir)) return;   /* K-038f: saves 하위 전체를 게임 후보에서 뺀다 */
     std::vector<std::string> files, subs; list_dir(dir, files, &subs); std::sort(files.begin(), files.end()); std::sort(subs.begin(), subs.end());
     if (zips) for (auto & f : files) if (is_zip(f)) { Work w; w.dir = dir; w.zip = join(dir, f); w.name = stem_of(f); if (w.name.empty()) w.name = f; out.push_back(w); }
@@ -245,10 +256,10 @@ inline void collect(const std::string & dir, int depth, std::vector<Work> & out,
     if (!imgs.empty()) {
         std::map<std::string, std::vector<std::string> > grp; std::vector<std::string> order;
         for (auto & f : imgs) { std::string k = nk::normkey(stem_of(f)); if (k.empty()) k = "_"; if (!grp.count(k)) order.push_back(k); grp[k].push_back(f); }
-        if (grp.size() <= 1 || imgs.size() <= 6) { Work w; w.dir = dir; w.files = imgs; w.name = base_of(dir); out.push_back(w); }
+        if (grp.size() <= 1 || (!root_split && imgs.size() <= 6)) { Work w; w.dir = dir; w.files = imgs; w.name = base_of(dir); out.push_back(w); }
         else for (auto & k : order) { Work w; w.dir = dir; w.files = grp[k]; w.name = stem_of(grp[k][0]); if (w.name.empty()) w.name = grp[k][0]; out.push_back(w); }
     }
-    if (depth > 0) for (auto & s : subs) { if (!s.empty() && s[0] == '_') continue; if (lower(s) == "saves") continue; collect(join(dir, s), depth - 1, out, zips); }   /* K-038f: saves 폴더는 내려가지 않는다 */
+    if (depth > 0) for (auto & s : subs) { if (!s.empty() && s[0] == '_') continue; if (lower(s) == "saves") continue; collect(join(dir, s), depth - 1, out, zips, false); }   /* K-038f: saves 폴더는 내려가지 않는다 */
 }
 /* 직접 고른 파일들(같은 폴더끼리 한 작품) */
 inline void from_files(const std::vector<std::string> & paths, std::vector<Work> & out) {

@@ -28,6 +28,7 @@ s4_app_save() {
   local safe key
   safe=$(echo "$obj" | tr '.' '_')
   key=$(k015s4_appkey "$W" "$B" "$src") || { echo "거부: s4 app 저장 키 실패 $src"; exit 3; }
+  if [ -f "$B/.k_${safe}" ] && [ "$(cat "$B/.k_${safe}")" != "$key" ]; then echo "CACHE SKIP-SAVE $obj: 빌드 중 소스가 바뀜($(cat "$B/.k_${safe}") -> $key)" | tee -a "$B/k015s4_reuse.log"; return 0; fi   # K-200
   s4_save_one "app_${safe}_and/$key.o" "$obj"
 }
 s4_app_save "src/gensei_host.cpp" "gensei_host.cpp.o" "$W/src/gensei_host.cpp"

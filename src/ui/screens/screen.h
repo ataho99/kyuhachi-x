@@ -1,5 +1,8 @@
 #pragma once
 #include "ui/screens/center.h"
+#ifndef __ANDROID__   /* K-173: 외부 장치 목록 (윈도만) */
+#include "midi/kh_midi.h"
+#endif
 /* screens/screen.h -- S8b: S_SCREEN screen. Code moved unchanged from kh_ui.h / screen_table.h (members of struct Ui, defined out of line). */
 inline void Ui::d_screen(Canvas & c) {   /* t48c (#624·#625): 필터 1줄 + 효과 4줄 + 곡면. #587: 범위 둘(전역/이 작품) · 이 작품에서는 전역 전용 줄을 숨기고 맨 아래 「개별 설정 초기화」 · 개별 값 줄 앞 ● */
     if (pb_on(c, in_game) && !g_pbcap) { d_cap_panel(c, false); return; }   /* v076zg */
@@ -157,7 +160,7 @@ inline Act Ui::k_screen_conf(UKey k, Act & a) {
     if (scr == S_SCREEN && bgfx_pg) return k_bgfx(k, a);   /* t662 (#635) */
     const Scr scr0 = scr; const std::vector<int> ri = rowids(scr0); const int sidx = sel; const int sid = (sidx >= 0 && sidx < (int)ri.size()) ? ri[sidx] : 0;
     if (k == UK_TRI && scope == 1 && cur >= 0 && cur < MAXG) {   /* build 9: triangle on a marked line = that line back to the global value */
-        const unsigned long long ib = (sid < (scr0 == S_SCREEN ? 15 : 38) || (scr0 == S_SCREEN && (sid >= 16 && sid <= 19)) || (scr0 == S_CONF && ((sid >= 48 && sid <= 50) || (sid >= 62 && sid <= 66) || (scr0 == S_CONF && sid >= 70 && sid <= 76) || sid == 78 || sid == 79 || sid == 80 || sid == 83 || sid == 84))) ? indiv_bit(scr0, sid) : 0ull;   /* M15c (K-007: 79 SF 파일) (K-009: 80 MIDI) (K-109: 83 리버브 · 84 코러스) */
+        const unsigned long long ib = (sid < (scr0 == S_SCREEN ? 15 : 38) || (scr0 == S_SCREEN && (sid >= 16 && sid <= 19)) || (scr0 == S_CONF && ((sid >= 48 && sid <= 50) || (sid >= 62 && sid <= 66) || (scr0 == S_CONF && sid >= 70 && sid <= 76) || sid == 78 || sid == 79 || sid == 80 || sid == 83 || sid == 84 || sid == 85))) ? indiv_bit(scr0, sid) : 0ull;   /* M15c (K-007: 79 SF 파일) (K-009: 80 MIDI) (K-109: 83 리버브 · 84 코러스) (K-173: 85 외부 장치) */
         if (ib && (ovm[cur] & ib)) { ov_set(cur, ovm[cur] & ~ib); sync_t(cur); dirty = true; a.t = A_APPLY; return a; }
     }
     struct Gd { Ui & u; Scr s0; int sidx, sid, gi; bool have; Settings pre;   /* #587: 줄 위치 ↔ 실제 줄 번호 · 이 작품 범위에서 바뀐 줄만 개별 값으로 */
@@ -169,6 +172,7 @@ inline Act Ui::k_screen_conf(UKey k, Act & a) {
         if (k == UK_CANCEL && (((scr == S_SCREEN) && sel >= 11 && sel <= 15) || ((scr == S_CONF) && (sel == 14 || sel == 61 || (sel >= 38 && sel <= 47))))) { if (!(scr == S_SCREEN)) { cb_has = false; a.t = A_APPLY; dirty = true; }   /* t52i: × = 뒤로. 값은 바뀐 순간부터 저장 대상 */ if ((scr == S_SCREEN) && backup_has) { eff() = backup; if (bk_cur >= 0 && bk_cur < MAXG) { ov_set(bk_cur, bk_ovm); sync_t(bk_cur); } backup_has = false; a.t = A_APPLY; if (wmult != bk_wmult || winw != bk_winw || winh != bk_winh) { wmult = bk_wmult; winw = bk_winw; winh = bk_winh; a.t = A_WINMULT; a.arg = wmult; } } leave_cfg(); break; }   /* t853 (#1646): 뒤로(×)를 삼키던 줄들 - 개별 초기화 · 폴더 줄 · 화면 설정 11~15 - 186줄과 같은 동작 */
         if ((scr == S_SCREEN && sel == 11) || (scr == S_CONF && sel == 14)) { if (k == UK_OK) { sel = sidx; yn_open(scr0, YN_INDIVRESET, phr_("indiv_q1"), phr_("indiv_q2")); } break; }   /* 개별 설정 초기화 */
         if (scr == S_CONF && sel == 13 && (k == UK_OK || k == UK_LEFT || k == UK_RIGHT)) { lang_step(k == UK_LEFT ? -1 : 1); break; }   /* K-037: 언어 한 칸(lang_step: 디바운스 250ms) — 문구만 갈아끼움, 목록 재로딩 없음 */
+        if (scr == S_CONF && sel == 15 && (k == UK_OK || k == UK_LEFT || k == UK_RIGHT)) { if (k != UK_LEFT) kha_datadir_pick(); break; }   /* K-171b 2단계: 데이터 폴더 다시 지정(○·→) */
         if (scr == S_CONF && sel == 51 && k == UK_OK) { open_font(3, S_CONF); break; }
         if (scr == S_CONF && sel >= 11 && sel <= 12 && (k == UK_OK || k == UK_LEFT || k == UK_RIGHT || k == UK_TRI)) { if (k == UK_OK) open_font(sel - 11, S_CONF); break; }   /* t52f: 글꼴 행이 11·12 로 한 칸씩 내려감 */
         if (scr == S_CONF && sel == 37 && (k == UK_OK || k == UK_RIGHT)) { go(S_LINES, 0); break; }   /* t844: 줄 음량 */
@@ -217,7 +221,26 @@ inline Act Ui::k_screen_conf(UKey k, Act & a) {
         if (scr_s && sel == 17 && k == UK_OK) { Settings & sv_ = edit(); sv_.vofs = 0; dirty = true; a.t = A_APPLY; save_note_pend = 1; save_note_until = ts_ms + 2500; return a; }   /* v076c 3841: ○ = 0 으로 되돌리기 */
         if (scr == S_CONF && sel == 78 && k == UK_OK) { Settings & s78_ = edit(); s78_.fmresp = (s78_.fmresp + 1) % 3; dirty = true; a.t = A_APPLY; save_note_pend = 1; save_note_until = ts_ms + 2500; return a; }   /* zz15 */
         if (scr == S_CONF && sel == 79 && k == UK_OK) { Settings & s79_ = edit(); std::vector<std::string> so_; midi_sf_opts(so_); s79_.midi_sf = midi_sf_step_name(so_, s79_.midi_sf, 1); dirty = true; a.t = A_APPLY; save_note_pend = 1; save_note_until = ts_ms + 2500; return a; }   /* K-007: SF 다음 후보 */
-        if (scr == S_CONF && sel == 82 && k == UK_OK) { Settings & s82_ = edit(); s82_.midi_synth = (s82_.midi_synth + 1) % 3; dirty = true; a.t = A_APPLY; save_note_pend = 1; save_note_until = ts_ms + 2500; return a; }   /* K-071: MIDI 음원 GM/MT-32/CM-32L 다음 후보 (82행). K-083: 3종 */
+        if (scr == S_CONF && sel == 82 && k == UK_OK) { Settings & s82_ = edit();
+#if defined(__ANDROID__)
+            s82_.midi_synth = (s82_.midi_synth + 1) % 3;
+#else   /* K-173: 외부까지 4종 */
+            s82_.midi_synth = (s82_.midi_synth + 1) % 4;
+#endif
+            dirty = true; a.t = A_APPLY; save_note_pend = 1; save_note_until = ts_ms + 2500; return a; }   /* K-071: MIDI 음원 GM/MT-32/CM-32L 다음 후보 (82행). K-083: 3종 */
+#if !defined(__ANDROID__)   /* K-173: 외부 장치 줄 (85행, 윈도만). 목록 순환 */
+        if (scr == S_CONF && sel == 85 && (k == UK_OK || k == UK_LEFT || k == UK_RIGHT)) {
+            Settings & s85_ = edit();
+            std::vector<std::string> ec_, er_;
+            kh_midi_ext_lists(ec_, er_);
+            const int d85_ = k == UK_LEFT ? -1 : 1;
+            const int n85_ = (int)ec_.size() <= 0 ? 1 : (int)ec_.size();
+            int p85_ = 0;
+            for (size_t qi = 0; qi < ec_.size(); qi++) if (ec_[qi] == s85_.midi_extdev) p85_ = (int)qi;
+            p85_ = (p85_ + d85_ + n85_) % n85_;
+            s85_.midi_extdev = p85_ >= 0 && p85_ < (int)ec_.size() ? ec_[(size_t)p85_] : std::string();
+            dirty = true; a.t = A_APPLY; save_note_pend = 1; save_note_until = ts_ms + 2500; return a; }
+#endif
         if (scr == S_CONF && sel == 83 && k == UK_OK) { Settings & s83_ = edit(); s83_.midi_reverb = (s83_.midi_reverb + 1) % 4; dirty = true; a.t = A_APPLY; save_note_pend = 1; save_note_until = ts_ms + 2500; return a; }   /* K-109: MIDI 리버브 다음 후보 (83행) */
         if (scr == S_CONF && sel == 84 && k == UK_OK) { Settings & s84_ = edit(); s84_.midi_chorus = (s84_.midi_chorus + 1) % 4; dirty = true; a.t = A_APPLY; save_note_pend = 1; save_note_until = ts_ms + 2500; return a; }   /* K-109: MIDI 코러스 다음 후보 (84행) */
         Settings & s = (sel == 0) ? eff() : edit();
@@ -248,7 +271,12 @@ inline Act Ui::k_screen_conf(UKey k, Act & a) {
                 if (sel == 2) s.se = clampi(s.se + d, 0, 8);
                 if (sel == 78) s.fmresp = (s.fmresp + d + 3) % 3;   /* zz15 */
                 if (sel == 79) { std::vector<std::string> so2_; midi_sf_opts(so2_); s.midi_sf = midi_sf_step_name(so2_, s.midi_sf, d); }   /* K-007 */
+#if defined(__ANDROID__)
                 if (sel == 82) s.midi_synth = (s.midi_synth + d + 3) % 3;   /* K-071: MIDI 음원 GM/MT-32/CM-32L (82행). K-083: 3종 */
+#else   /* K-173: 외부까지 4종 */
+                if (sel == 82) s.midi_synth = (s.midi_synth + d + 4) % 4;
+                if (sel == 85) { std::vector<std::string> ec2_, er2_; kh_midi_ext_lists(ec2_, er2_); const int n2_ = (int)ec2_.size() <= 0 ? 1 : (int)ec2_.size(); int p2_ = 0; for (size_t qi = 0; qi < ec2_.size(); qi++) if (ec2_[qi] == s.midi_extdev) p2_ = (int)qi; p2_ = (p2_ + d % n2_ + n2_) % n2_; s.midi_extdev = p2_ >= 0 && p2_ < (int)ec2_.size() ? ec2_[(size_t)p2_] : std::string(); }   /* K-173: 외부 장치 다음·이전 후보 (85행) */
+#endif
                 if (sel == 83) s.midi_reverb = (s.midi_reverb + d + 4) % 4;   /* K-109: MIDI 리버브 0..3 (83행) */
                 if (sel == 84) s.midi_chorus = (s.midi_chorus + d + 4) % 4;   /* K-109: MIDI 코러스 0..3 (84행) */
                 if (sel == 36) s.vo = clampi(s.vo + d, 0, 8);   /* t831: 음성·PCM */

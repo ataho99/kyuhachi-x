@@ -12,6 +12,7 @@
 #ifdef KH_USE_MT32
 
 #include "midi/kh_midi_mt32.h"
+#include "app/kh_datadir.h"  /* K-171b: root\midi_roms 우선 (1단계 경로 층) */
 
 #include <cstddef>
 #include <cstdint>
@@ -118,12 +119,34 @@ std::string joinp(const std::string &d, const std::string &n) {
     return o;
 }
 
+/* K-171b: 선택된 ROM 폴더 한 줄 (logcat·stderr, root 우선 확인용). */
+static void kh_log_rom(const std::string & d) {
+#ifdef __ANDROID__
+    __android_log_print(ANDROID_LOG_INFO, "kh", "K171B midi_roms dir %s", d.c_str());
+#else
+    fprintf(stderr, "K171B midi_roms dir %s\n", d.c_str());
+    fflush(stderr);
+#endif
+}
+
 /* Default midi_roms search (mirrors the fluid exe-side soundfonts logic):
- * 1) arg rom_dir when given, 2) exe-side midi_roms (win) / external storage
- * (android), 3) ./midi_roms. Returns the first dir holding a control ROM. */
+ * K-171b: root\midi_roms 맨 앞 (안드·PC 시험 KH_DATADIR).
+ * 1) arg rom_dir when given, 2) root midi_roms (android/test),
+ * 3) exe-side midi_roms (win) / external storage (android), 4) ./midi_roms.
+ * Returns the first dir holding a control ROM. */
 std::string default_rom_dir(const char *want) {
     std::vector<std::string> cands;
     if (want && *want) cands.push_back(want);
+#ifdef _WIN32
+    { std::string tu = khd::test_root();   /* K-171b PC 시험 */
+      if (!tu.empty()) cands.push_back(khd::ujoin(tu, "midi_roms")); }
+#elif defined(__ANDROID__)
+    { std::string appd;   /* K-171b: root\midi_roms 맨 앞 */
+      const char *ip = SDL_AndroidGetInternalStoragePath();
+      if (ip && *ip) appd = ip;
+      std::string r = khd::root_for(appd);
+      if (!r.empty()) cands.push_back(khd::ujoin(r, "midi_roms")); }
+#endif
 #ifdef _WIN32
     {
         wchar_t w[MAX_PATH];
@@ -148,8 +171,8 @@ std::string default_rom_dir(const char *want) {
     cands.push_back("midi_roms");
     for (size_t i = 0; i < cands.size(); i++) {
         const std::string &d = cands[i];
-        if (file_ok(joinp(d, "mt32/MT32_CONTROL.ROM"))) return d;
-        if (file_ok(joinp(d, "cm32l/CM32L_CONTROL.ROM"))) return d;
+        if (file_ok(joinp(d, "mt32/MT32_CONTROL.ROM"))) { kh_log_rom(d); return d; }   /* K-171b: 선택 로그 */
+        if (file_ok(joinp(d, "cm32l/CM32L_CONTROL.ROM"))) { kh_log_rom(d); return d; }
     }
     return cands.empty() ? std::string() : cands[0];
 }

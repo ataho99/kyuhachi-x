@@ -100,9 +100,22 @@ static void kh_plogf(const char* fmt, ...) {
 #define GPLOG(...) kh_plogf(__VA_ARGS__)
 
 /* ---- virtual mouse layer (device -> vmouse -> PC-98 mouse). Nova's own method plugs in here later. ---- */
+/* K-184 #13: 게스트 커서 위치 추정(호스트가 보낸 상대 이동량의 누적, 640x400 게스트 좌표로 어림).
+ * PC-98 버스마우스는 상대 카운터라 게스트 커서 절대 위치를 호스트가 읽을 수 없다.
+ * 탭-이동(tmouse=1)은 이 추정에서 목표까지의 차이를 보낸다. 추정을 믿을 수 없을 때(uncertain:
+ * 부팅·메뉴·게임 전환 직후)는 왼쪽 위 모서리로 먼저 몰아 0,0 에 맞춘 뒤 목표를 보낸다(게임이
+ * 화면 끝에서 커서를 멈추는 보통 경우에 맞는다. 끝에서 안 멈추는 게임이면 어긋날 수 있음). */
+static float kh_vm_est_x = 320.0f, kh_vm_est_y = 200.0f; static bool kh_vm_uncertain = true;
+static void kh_vm_est_add(float dx, float dy) {
+    if (kh_vm_uncertain) return;
+    kh_vm_est_x += dx; kh_vm_est_y += dy;
+    if (kh_vm_est_x < 0) kh_vm_est_x = 0; if (kh_vm_est_x > 639) kh_vm_est_x = 639;
+    if (kh_vm_est_y < 0) kh_vm_est_y = 0; if (kh_vm_est_y > 399) kh_vm_est_y = 399;
+}
+static void kh_vm_est_reset(void) { kh_vm_est_x = 320.0f; kh_vm_est_y = 200.0f; kh_vm_uncertain = true; }
 /* t34 (#268): 코어 버스마우스 이동량 레지스터는 int8 — 한 틱에 127 넘게 몰아 주면 부호가 뒤집힌다(실측: y -150 한 번에 → 이동 안 됨). 대기열에 모아 20ms 마다 ±100 이하로 나눠 넣는다. */
 static float kh_vm_px = 0, kh_vm_py = 0; static Uint32 kh_vm_last = 0;
-static void kh_vmouse_move_rel(float dx, float dy) { kh_vm_px += dx; kh_vm_py += dy; }
+static void kh_vmouse_move_rel(float dx, float dy) { kh_vm_px += dx; kh_vm_py += dy; kh_vm_est_add(dx, dy); }
 static void gh_log(const char * fmt, ...);   /* t744: 정의는 app/opts_log.h(뒤에 포함됨) - 같은 번역단위라 전방 선언으로 충분 */
 /* t744 (CP 309): PM2 는 래치 없이 카운터(int8)를 연속으로 읽어 차로 이동량을 얻는 것으로 보인다. 카운터를 비우거나(t743) 끝에 붙이면(t742 이하: 포화) 차가 틀어진다.
    * → 카운터를 비우지 않고 int8 로 감기게 둔다: 틱당 ±50 이하로 보내고, 카운터+이동량이 ±127 을 넘으면 Mouse_CursorMoved(포화) 대신 레지스터에 감긴 값을 직접 쓴다. 감김 발동 때 전/후 값 로그(최대 60회). */

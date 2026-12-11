@@ -44,6 +44,37 @@ static void gh_vibe_audio_tick(unsigned now) {
 #endif
 }
 void GFX_Events(void) {
+    {   /* K-184 #9: 실행 중 프론트엔드 전환 요청(fe_switch.txt: 1행 raw·2행 entry).
+         * 자바(뜬 앱에 온 인텐트)·외부 런처가 적는다. 정상 종료 경로(창 안 전환 kind 3 →
+         * gh_play_commit+리셋, 불가하면 재실행 폴백)를 탄다. 메뉴 열림·미부팅 때는 다음 틱에. */
+        static unsigned fe_last_ = 0;
+        unsigned fe_now_ = SDL_GetTicks();
+        if (gApp.boot_tick && !gApp.menu_open && !gApp.quit && !gApp.inwin_req && fe_now_ - fe_last_ >= 500u) {
+            fe_last_ = fe_now_;
+            std::string pp_ = gh_fe_pending_path();
+            if (!pp_.empty()) {
+                FILE * ff_ = fopen(pp_.c_str(), "rb");
+                if (ff_) {
+                    std::string all_; { char b_[2048]; size_t n_ = fread(b_, 1, sizeof b_ - 1, ff_); if (n_ > 0) { b_[n_] = 0; all_ = b_; } }
+                    fclose(ff_); remove(pp_.c_str());
+                    while (!all_.empty() && (all_.back() == '\n' || all_.back() == '\r')) all_.pop_back();
+                    if (!all_.empty()) {
+                        std::string raw_ = all_, entry_;
+                        size_t nl_ = all_.find('\n'); if (nl_ != std::string::npos) { raw_ = all_.substr(0, nl_); entry_ = all_.substr(nl_ + 1); while (!entry_.empty() && (entry_.back() == '\r' || entry_.back() == '\n')) entry_.pop_back(); }
+                        std::string out_; int k_ = raw_.empty() ? 0 : gh_fe_resolve(raw_, out_);
+                        gh_log("FE poll raw='%s' entry='%s' -> kind=%d out='%s'", raw_.c_str(), entry_.c_str(), k_, out_.c_str());
+                        if (k_ == 1 && out_ == gApp.pid) gh_log("FE poll same game, ignore");
+                        else if (k_ > 0) {
+                            gApp.inw_sel_id.clear(); gApp.fe_direct.clear();
+                            if (k_ == 1) gApp.inw_sel_id = out_; else gApp.fe_direct = out_;
+                            gApp.inwin_target = entry_; prof::g_entry_req = entry_;
+                            gApp.inwin_req = 3; GH_QUITSET();
+                        }
+                    }
+                }
+            }
+        }
+    }
     static unsigned int last_ev = 0;
     unsigned int now = SDL_GetTicks();
     pdg::HkT pd_ge(0); static unsigned pd_ec = 0; const bool pd_run = pdg::run_hooks(pd_ec);   /* #P4: 구간 재기 + evdiv(기본 1 = 매번 = 지금 동작 그대로) */
@@ -86,7 +117,7 @@ void GFX_Events(void) {
         { extern bool user_cursor_locked; bool lk = gApp.mouse_game && gApp.boot_tick && !gApp.menu_open; if (lk != user_cursor_locked) { user_cursor_locked = lk; gh_log("mouse: 코어 user_cursor_locked=%d (PC-98 버스마우스는 이 값이 참이어야 이동량을 받는다)", (int)lk); } }   /* r021: 코어 Mouse_CursorMoved 는 user_cursor_locked 일 때만 pc98_mouse_movement_apply 를 부른다 (r020 에서 커서가 안 움직인 원인) */
         if (!gApp.headless && gApp.win) { bool want = gApp.mouse_game && gApp.boot_tick && !gApp.menu_open && !gApp.mouse_free && !kbov::g_vis; if (want != gApp.relmouse) { gApp.relmouse = want; SDL_SetRelativeMouseMode(want ? SDL_TRUE : SDL_FALSE); gh_log("mouse: SDL 상대 마우스 모드 %s", want ? "켬" : "끔"); } }
         khd_pump();   /* v076b: 아래 화면 터치 대기열 */
-        if (gApp.menu_req) { gApp.menu_req = false; gh_menu_run(); }
+        if (gApp.menu_req) { gApp.menu_req = false; kh_vm_est_reset(); gh_menu_run(); }   /* K-184: 메뉴를 열면 커서 추정 리셋 */
         if (gApp.boot_tick) {
             unsigned int since = now - gApp.boot_tick;
             if (!gApp.bk_started) { gApp.bk_started = true; gApp.bk_last = now; gApp.bk_t = since; }   /* t47a: 자동 입력 시계 - 일시정지·메뉴 시간은 빼고 흐른다 */
@@ -317,7 +348,7 @@ void GFX_Events(void) {
                 static unsigned k78_t = 0;
                 int cur = kh_midi_current();
                 int want78 = kh_midi_want(); /* K-083: 열린 엔진은 MT32, 요청값으로 MT32/CM32L 구분 */
-                const char *be78 = (cur != KH_SYNTH_MT32) ? "GM" : (want78 == KH_SYNTH_CM32L ? "CM32L" : "MT32");
+                const char *be78 = (cur == KH_SYNTH_EXT) ? "EXT" : (cur != KH_SYNTH_MT32) ? "GM" : (want78 == KH_SYNTH_CM32L ? "CM32L" : "MT32");   /* K-173: EXT 표시 추가 */
                 unsigned long b = 0, n = 0;
                 kh_midi_count_sel(&b, &n);
                 if (cur == KH_SYNTH_MT32 && n > 0 && !k78_first) {
@@ -331,7 +362,7 @@ void GFX_Events(void) {
 #endif
             }
             if (gApp.run_ms && since + 100 >= gApp.run_ms) { static bool dsn_fl = false; if (!dsn_fl) { dsn_fl = true; dsn::flush(); } }   /* 641: write the audio log / dump just before quit */
-            if (gApp.run_ms && since >= gApp.run_ms) { gh_log("run time reached"); kh_wavdump_close(); GH_QUITSET(); }
+            if (gApp.run_ms && since >= gApp.run_ms) { khm_headless_tick(); gh_log("run time reached"); kh_wavdump_close(); GH_QUITSET(); }
         }
         if (gApp.inwin_wait) {   /* t51a: 창 안 전환 뒤 부팅 도달 신호(g_boot_tick) 대기 - 8초 안에 없으면 실패로 보고 나간다(폴백은 gh_inwin_cycle) */
             if (gApp.boot_tick) { gApp.inwin_wait = false; }

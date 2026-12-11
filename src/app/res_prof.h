@@ -1,4 +1,5 @@
 /* app/res_prof.h -- S9b: shared state, resources, fonts, key names, hdd scan, profile load. Moved unchanged from gensei_host.cpp lines 362-633 (as of t54t). Included in place; single translation unit. */
+#include "app/kh_datadir.h"  /* K-171b: 게임 폴더 가져오기 대상 root 하위 (1단계 경로 층) */
 #include "settings/kh_mimpi.h"   /* K-049: tools\ kind=tool (gh_profile registry) */
 /* r011: 믹서 계수(mixer.cpp 사본 패치에서 정의) */
 extern unsigned gensei_mix_cb, gensei_mix_under, gensei_mix_drop;
@@ -107,22 +108,25 @@ static std::string gh_font_name_for(const std::string & sha) {
     return std::string();
 }
 /* 작품 추가 때 한 번: 게임 폴더(또는 그 안 zip)에 font.bmp·anex86.bmp·2608_*.wav 가 보이면 해시를 확인해 res\ 로 복사. 같은 해시가 이미 있으면 건너뜀. 원본은 건드리지 않는다 */
+/* K-171b: 안드·시험에서는 root\rhythm·root\fonts 에 쓴다(윈도 제품은 오늘과 동일). K-171b-fix: 권한 없으면 앱 쪽으로. */
 static void gh_res_put(const std::string & from, const std::string & bn, const std::vector<uint8_t> & buf) {
-    std::string lb = aw::lower(bn), root = gApp.exedir + "\\res";
+    std::string lb = aw::lower(bn);
+    const bool ku = khd::user_writable();
+    std::string root = ku ? khd::root_for(gApp.exedir) : gApp.exedir + "\\res";
     if (lb.size() > 4 && lb.compare(lb.size() - 4, 4, ".wav") == 0) {
         if (lb.compare(0, 5, "2608_") != 0) return;
-        aw::make_dir(root); std::string rd = root + "\\rhythm"; aw::make_dir(rd); std::string dst = rd + "\\" + lb; std::vector<uint8_t> old;
+        aw::make_dir(root); std::string rd = ku ? khd::ujoin(root, "rhythm") : root + "\\rhythm"; aw::make_dir(rd); std::string dst = khd::ujoin(rd, lb); std::vector<uint8_t> old;
         if (gh_read_all(dst, old) && gh_sha1_buf(old) == gh_sha1_buf(buf)) { gh_log("자원 가져오기: 리듬 %s - 같은 해시가 이미 있음, 건너뜀", lb.c_str()); return; }
         if (gh_exists(dst)) { gh_log("자원 가져오기: 리듬 %s - 다른 파일이 이미 있어 덮어쓰지 않음 (%s)", lb.c_str(), from.c_str()); return; }
         if (gh_write_all(dst, buf)) gh_log("자원 가져오기: 리듬 %s → res\\rhythm\\%s (출처 %s)", lb.c_str(), lb.c_str(), from.c_str());
         return;
     }
     if (lb == "font.bmp" || lb == "anex86.bmp") {
-        std::string sha = gh_sha1_buf(buf); aw::make_dir(root); std::string fd = root + "\\fonts"; aw::make_dir(fd);
+        std::string sha = gh_sha1_buf(buf); aw::make_dir(root); std::string fd = ku ? khd::ujoin(root, "fonts") : root + "\\fonts"; aw::make_dir(fd);
         std::vector<std::string> fl; aw::list_dir(fd, fl, NULL);
-        for (auto & f : fl) { std::string l = aw::lower(f); if (l.size() < 5 || l.compare(l.size() - 4, 4, ".bmp") != 0) continue; std::vector<uint8_t> o; if (gh_read_all(fd + "\\" + f, o) && o.size() == buf.size() && gh_sha1_buf(o) == sha) { gh_log("자원 가져오기: 글꼴 %s - 같은 해시가 이미 있음(%s), 건너뜀", lb.c_str(), f.c_str()); return; } }
+        for (auto & f : fl) { std::string l = aw::lower(f); if (l.size() < 5 || l.compare(l.size() - 4, 4, ".bmp") != 0) continue; std::vector<uint8_t> o; if (gh_read_all(khd::ujoin(fd, f), o) && o.size() == buf.size() && gh_sha1_buf(o) == sha) { gh_log("자원 가져오기: 글꼴 %s - 같은 해시가 이미 있음(%s), 건너뜀", lb.c_str(), f.c_str()); return; } }
         std::string nm = gh_font_name_for(sha); if (nm.empty()) nm = "imp_" + sha.substr(0, 8);
-        std::string dst = fd + "\\" + nm + ".bmp"; if (gh_exists(dst)) { gh_log("자원 가져오기: 글꼴 %s - 이름 %s 이(가) 이미 다른 파일로 있어 건너뜀", lb.c_str(), nm.c_str()); return; }
+        std::string dst = khd::ujoin(fd, nm + ".bmp"); if (gh_exists(dst)) { gh_log("자원 가져오기: 글꼴 %s - 이름 %s 이(가) 이미 다른 파일로 있어 건너뜀", lb.c_str(), nm.c_str()); return; }
         if (gh_write_all(dst, buf)) gh_log("자원 가져오기: 글꼴 %s → res\\fonts\\%s.bmp (sha1 %s, 출처 %s)", lb.c_str(), nm.c_str(), sha.c_str(), from.c_str());
     }
 }
@@ -269,6 +273,8 @@ static bool gh_apply_cmd(prof::Profile & q, const std::vector<std::string> & dir
         std::vector<std::string> fl, cm; gh_list_dir(d, fl, NULL);
         for (auto & f : fl) if (prof::ext_of(f) == ".cmd") cm.push_back(f);
         std::sort(cm.begin(), cm.end(), [](const std::string & a, const std::string & b) { return prof::lower_s(a) < prof::lower_s(b); });
+        struct CC { std::string name; prof::CmdSlots cs; };
+        std::vector<CC> all;
         for (auto & c : cm) {
             std::string txt; FILE * f = fopen((d + "\\" + c).c_str(), "rb"); if (!f) continue;
             char b[4096]; size_t n; while ((n = fread(b, 1, sizeof b, f)) > 0 && txt.size() < 65536) txt.append(b, n);
@@ -277,6 +283,16 @@ static bool gh_apply_cmd(prof::Profile & q, const std::vector<std::string> & dir
             prof::CmdSlots cs = prof::cmd_parse(txt, fl);
             for (auto & dr : cs.dropped) gh_log(T(".cmd 토큰 무시: %s  [%s]"), dr.c_str(), c.c_str());   /* t831 */
             if (cs.fd.empty() && cs.hd.empty() && cs.cd.empty()) { gh_log(T(".cmd 무시(쓸 파일 없음): %s\\%s"), d.c_str(), c.c_str()); continue; }
+            all.push_back({ c, cs });
+        }
+        /* K-181 5a: 가리키는 파일이 다 있는 .cmd 를 우선(이름순 중 첫 것). 그런 게 없으면 기존 대로(이름순 첫 것). */
+        const CC * best = NULL;
+        for (auto & cc : all) if (cc.cs.missing == 0) { best = &cc; break; }
+        if (!best && !all.empty()) best = &all[0];
+        if (all.size() > 1 && best) gh_log(T(".cmd 후보 %d개 중 '%s' 선택 (빠진 파일 %d개)"), (int)all.size(), best->name.c_str(), (int)best->cs.missing);
+        if (!best) continue;
+        {
+            const std::string & c = best->name; const prof::CmdSlots & cs = best->cs;
             q.kv["cmdfile"] = c;   /* 메뉴가 「.cmd 있음」을 알 수 있게 - 쓰든 안 쓰든 기록 */
             if (q.kv.count("slot_rule") && q.kv["slot_rule"] == "ini") {   /* 사용자가 game.ini 규칙을 골랐다 */
                 q.kv["slot_rule_eff"] = "ini"; gh_log(T("슬롯 규칙: ini (.cmd %s 가 있으나 사용자가 ini 규칙을 골라 건너뜀)"), c.c_str()); return false; }
@@ -300,6 +316,11 @@ static bool gh_profile(const std::string & id, GProfile & p, bool quick = false)
     bool path = id.find('\\') != std::string::npos || id.find('/') != std::string::npos || id.find(':') != std::string::npos;
     std::string dir = path ? id : (mim::is_tool_id(id) ? gApp.exedir + "\\tools\\" + id : gApp.exedir + "\\games\\" + id);   /* K-049: tools\ kind=tool */
     std::vector<std::string> files, subs; gh_list_dir(dir, files, &subs);
+    /* K-184 #9: 위치 인자가 단일 이미지 파일이면 그 파일 한 장으로 (폴더 취급 → 실패 → 메뉴이던 것).
+     * imgdir = 부모 폴더, files = 그 파일. game.ini 해석·등록 매칭은 부모 폴더 기준으로 그대로. */
+    if (path && files.empty() && !aw::dir_exists(dir)) { size_t sl = dir.find_last_of("\\/"); std::string bn = sl == std::string::npos ? dir : dir.substr(sl + 1);
+        uint64_t fsz = 0, fmt_ = 0; (void)fmt_;
+        if (aw::file_stat(dir, fsz, fmt_) && aw::img_ext(bn)) { dir = (sl == std::string::npos) ? "." : dir.substr(0, sl); files.clear(); files.push_back(bn); subs.clear(); } }
     prof::Ini gi; bool have_ini = prof::ini_load(dir + "\\game.ini", gi) && gi.count("game");
     std::string imgdir = dir;
     if (have_ini && gi["game"].count("imgdir")) { std::string r = aw::sys_from_ini(gi["game"]["imgdir"]); imgdir =(r.size() > 1 && (r[1] == ':' || r[0] == '/')) ? r : gApp.exedir + "\\" + r; files.clear(); gh_list_dir(imgdir, files, NULL); }
@@ -340,6 +361,10 @@ static bool gh_profile(const std::string & id, GProfile & p, bool quick = false)
     /* K-131: a folder outside games\ (Android: public games folder) may carry its own game.ini; the auto entry in games\<id> has no cd= for HDD+CD sets */
     if (!q.kv.count("cd") && imgdir != dir) { prof::Ini ui; if (prof::ini_load(imgdir + "\\game.ini", ui) && ui.count("game") && ui["game"].count("cd") && ui["game"]["cd"] != "-") {
         q.kv["cd"] = ui["game"]["cd"]; gh_log("profile '%s': cd= from the image folder game.ini: %s", id.c_str(), q.kv["cd"].c_str()); } }
+    {   /* K-181 5b 증거: 이 게임에만 들어간 per-game cpu 설정 */
+        auto xi = q.kv.find("extra"); if (xi != q.kv.end()) { std::string xl = xi->second; for (auto & ch : xl) ch = (char)tolower((unsigned char)ch);
+            if (xl.find("segment") != std::string::npos) gh_log("profile '%s': per-game extra (this game only, global default unchanged): %s", id.c_str(), xi->second.c_str()); }
+    }
     if (q.kv.count("cd")) { p.cd = aw::sys_from_ini(q.kv["cd"]); if (!p.cd.empty() && !(p.cd.size() > 1 && p.cd[1] == ':') && p.cd[0] != '\\' && p.cd[0] != '/') p.cd = imgdir + "\\" + p.cd;
       if (q.kv.count("srcdir") && !plat::exists(p.cd)) { std::string alt = q.kv["srcdir"] + "\\" + p.cd.substr(p.cd.find_last_of("\\/") + 1); if (plat::exists(alt)) p.cd = alt; } }   /* hanacd: .cmd 가 다른 폴더에 있을 때 */
     if (q.kv.count("autoexec")) p.autoexec = aw::sys_from_ini(q.kv["autoexec"]);

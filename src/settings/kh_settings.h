@@ -1,5 +1,6 @@
 #pragma once
 /* kh_settings.h -- S5: ui::Settings 구조체·옛 형식 변환(fx_*)·settings.ini 한 구역 읽기/쓰기(ini_put·ini_set). kh_ui.h 에서 코드 그대로 옮김, 네임스페이스 ui:: 유지(이름 정리는 S7) */
+#include "app/kh_datadir.h"  /* K-171b: kh_user_has·kh_rom_pair (표시용 병합 판정) */
 #include <stdio.h>
 #include <stdlib.h>
 #include <string>
@@ -25,7 +26,8 @@ struct Settings {
     unsigned ch_seen = 0;   /* M15c: 걸린 통로 마스크 bit0..6 (0 FM 1 SSG 2 SSG음성 3 리듬 4 ADPCM 5 PCM86 6 CD) + K-009 bit7 MIDI */
     int device = 0;     /* 0 기본 장치 */
     int midi_path = 0;    /* K-006: MIDI 경로 0=미지정·전역 따름 1=기본 GM 2=사용자 SF 3=ROM 음원 */
-    int midi_synth = 0;   /* K-066: MIDI 음원 0=GM 1=MT-32 (게임별, fbit 52). 기본 GM. ROM 없으면 GM으로 폴백. K-083: 2=CM-32L 추가(1의 뜻 그대로) */
+    int midi_synth = 0;   /* K-066: MIDI 음원 0=GM 1=MT-32 (게임별, fbit 52). 기본 GM. ROM 없으면 GM으로 폴백. K-083: 2=CM-32L 추가(1의 뜻 그대로). K-173: 3=외부 MIDI 장치 (윈도만, 안드에서는 GM 취급) */
+    std::string midi_extdev;   /* K-173: 외부 MIDI 장치 선택 ("" = 기본 매퍼, "N" = N번 장치, 이름 부분일치도 됨, "delaysysex" 토큰 가능, 게임별 fbit 55). 윈도만 보이고 안드에서는 저장만 됨 */
     int midi_reverb = 2;   /* K-109: MIDI 리버브 0 끔 1 약 2 기본 3 강 (게임별, fbit 53). 기본 2 = 기존과 같은 소리 */
     int midi_chorus = 2;   /* K-109: MIDI 코러스 0 끔 1 약 2 기본 3 강 (게임별, fbit 54). 기본 2 = 기존과 같은 소리. munt에는 없음 */
     std::string midi_sf;   /* K-007: 게임별 선택 사운드폰트 파일명(빈칸 = 자동·목록 첫째). 저장 키 midi_sf, fbit 50 */
@@ -142,7 +144,8 @@ static void ini_put(FILE * f, const Settings & s) {
     fprintf(f, "touchmode=%d\n", s.touchmode); fprintf(f, "touchdir=%d\n", s.touchdir); fprintf(f, "touchdir2=%d\n", s.touchdir2); fprintf(f, "tstick=%d\n", s.tstick); fprintf(f, "tmmode=%d\n", s.tmmode); fprintf(f, "taccel=%d\n", s.taccel); fprintf(f, "tsens=%d\n", s.tsens); fprintf(f, "trclick=%d\n", s.trclick);   /* t862a/b */
     fprintf(f, "fpsdisp=%d\n", s.fpsd ? 1 : 0);   /* 0 도 쓴다: 작품 구역은 전역 값을 먼저 복사하므로 줄이 없으면 전역 켬이 새어 든다 */
     fprintf(f, "midi_path=%d\n", s.midi_path);   /* K-006: MIDI 경로 0 따름 1 기본GM 2 사용자SF 3 ROM음원 */
-    fprintf(f, "midi_synth=%d\n", s.midi_synth);   /* K-066: MIDI 음원 0 GM 1 MT-32 (기본 GM). K-083: 2 CM-32L */
+    fprintf(f, "midi_synth=%d\n", s.midi_synth);   /* K-066: MIDI 음원 0 GM 1 MT-32 (기본 GM). K-083: 2 CM-32L. K-173: 3 외부(윈도만) */
+    if (!s.midi_extdev.empty()) fprintf(f, "midi_extdev=%s\n", s.midi_extdev.c_str());   /* K-173: 빈칸이면 줄 없음(기본 매퍼) */
     fprintf(f, "midi_reverb=%d\n", s.midi_reverb);   /* K-109: MIDI 리버브 0..3 (기본 2) */
     fprintf(f, "midi_chorus=%d\n", s.midi_chorus);   /* K-109: MIDI 코러스 0..3 (기본 2) */
     if (!s.midi_sf.empty()) fprintf(f, "midi_sf=%s\n", s.midi_sf.c_str());   /* K-007: 빈칸이면 줄 없음(자동) */
@@ -190,18 +193,45 @@ static void ini_put_masked(FILE * f, const Settings & s, unsigned long long m) {
     if (m & (1u << 30)) fprintf(f, "vofs=%d\n", s.vofs); if (m & (1ull << 32)) fprintf(f, "ovpos_mode=%d\n", s.ovpos_mode ? 1 : 0); if (m & (1ull << 33)) fprintf(f, "ovpos_edge=%d\n", s.ovpos_edge); if (m & (1ull << 34)) fprintf(f, "ovpos_align=%d\n", s.ovpos_align); if (m & (1ull << 35)) fprintf(f, "ovpos_free=%d\n", s.ovpos_free); if (m & (1ull << 36)) fprintf(f, "ovsize=%d\n", s.ovsize); if (m & (1ull << 37)) fprintf(f, "ovalpha=%d\n", s.ovalpha); if (m & (1ull << 38)) fprintf(f, "ovauto=%d\n", s.ovauto ? 1 : 0); if (m & (1ull << 39)) fprintf(f, "vpos=%d\n", s.vpos);   /* v076z: 0 도 쓴다 */   /* v076c #3841: 0 도 쓴다(전역이 0 이 아닐 때 이 작품만 0) */
     if (m & (1ull << 49)) fprintf(f, "midi_path=%d\n", s.midi_path);   /* K-006: 작품별 MIDI 경로 (fbit 49) */
     if (m & (1ull << 52)) fprintf(f, "midi_synth=%d\n", s.midi_synth);   /* K-066: 작품별 MIDI 음원 (fbit 52) */
+    if (m & (1ull << 55)) { if (!s.midi_extdev.empty()) fprintf(f, "midi_extdev=%s\n", s.midi_extdev.c_str()); else fprintf(f, "midi_extdev=\n"); }   /* K-173: 작품별 외부 장치 (fbit 55, 빈칸 = 기본 매퍼) */
     if (m & (1ull << 53)) fprintf(f, "midi_reverb=%d\n", s.midi_reverb);   /* K-109: 작품별 MIDI 리버브 (fbit 53) */
     if (m & (1ull << 54)) fprintf(f, "midi_chorus=%d\n", s.midi_chorus);   /* K-109: 작품별 MIDI 코러스 (fbit 54) */
     if (m & (1ull << 50)) { if (!s.midi_sf.empty()) fprintf(f, "midi_sf=%s\n", s.midi_sf.c_str()); else fprintf(f, "midi_sf=\n"); }   /* K-007: 작품별 선택 파일명 (fbit 50, 빈칸 = 자동) */
 }
-static inline int midi_synth_parse(const std::string & v) {   /* K-066b: gamedb [override] 칸 값. "mt32"|"mt-32"|"gm" + 0/1 숫자. 기본 GM(0). K-083: "cm32l"|"cm-32l"|2 추가(0..2). */
+static inline int midi_synth_parse(const std::string & v) {   /* K-066b: gamedb [override] 칸 값. "mt32"|"mt-32"|"gm" + 0/1 숫자. 기본 GM(0). K-083: "cm32l"|"cm-32l"|2 추가(0..2). K-173: "ext"|"external"|3 추가(0..3, 안드에서는 Begin 때 GM 취급). */
     std::string t; for (char c : v) { if (c == ' ' || c == '\t') continue; t += (char)tolower((unsigned char)c); }
     if (t == "mt32" || t == "mt-32") return 1;
     if (t == "cm32l" || t == "cm-32l") return 2;
     if (t == "gm") return 0;
-    int n = atoi(t.c_str()); return n < 0 ? 0 : n > 2 ? 2 : n;
+    if (t == "ext" || t == "external") return 3;
+    int n = atoi(t.c_str());
+#ifdef _WIN32   /* K-173: 외부 선택은 윈도만 저장, 안드에서는 2로 깎음 */
+    return n < 0 ? 0 : n > 3 ? 3 : n;
+#else
+    return n < 0 ? 0 : n > 2 ? 2 : n;
+#endif
 }
-static bool ini_set(Settings & s, const std::string & k, int v) {   if (k == "fmresp") { s.fmresp = v < 0 ? 0 : v > 2 ? 2 : v; return true; }   if (k == "midi_path") { s.midi_path = v < 0 ? 0 : v > 3 ? 3 : v; return true; }   /* K-006 */   if (k == "midi_synth") { s.midi_synth = v < 0 ? 0 : v > 2 ? 2 : v; return true; }   /* K-066: 0 GM 1 MT-32. K-083: 2 CM-32L 추가, 기존 0/1 그대로. */   if (k == "midi_reverb") { s.midi_reverb = v < 0 ? 0 : v > 3 ? 3 : v; return true; }   /* K-109 */   if (k == "midi_chorus") { s.midi_chorus = v < 0 ? 0 : v > 3 ? 3 : v; return true; }   /* K-109 */   if (k == "cpucore_game" || k == "cpucore") { s.cpucore = v ? 1 : 0; return true; }   /* K-001: cpucore = 옛 이름 호환 읽기 */
+/* K-173: midi_extdev 문자열 정리 (앞뒤 공백·제어문자 제거, 96자). */
+static inline std::string midi_extdev_norm(const std::string & v) {
+    size_t b = 0; while (b < v.size() && (unsigned char)v[b] <= 0x20) b++;
+    size_t e = v.size(); while (e > b && (unsigned char)v[e - 1] <= 0x20) e--;
+    std::string t = v.substr(b, e - b);
+    std::string o;
+    for (size_t i = 0; i < t.size() && o.size() < 96; i++) {
+        unsigned char c = t[i];
+        if (c < 0x20 || c == 0x7F) continue;
+        o += (char)c;
+    }
+    return o;
+}
+static bool ini_set(Settings & s, const std::string & k, int v) {   if (k == "fmresp") { s.fmresp = v < 0 ? 0 : v > 2 ? 2 : v; return true; }   if (k == "midi_path") { s.midi_path = v < 0 ? 0 : v > 3 ? 3 : v; return true; }   /* K-006 */   if (k == "midi_synth") {
+#ifdef _WIN32   /* K-173: 0 GM 1 MT-32 2 CM-32L 3 외부. 안드는 2까지 */
+        s.midi_synth = v < 0 ? 0 : v > 3 ? 3 : v; return true;
+#else
+        s.midi_synth = v < 0 ? 0 : v > 2 ? 2 : v; return true;
+#endif
+    }   /* K-066: 0 GM 1 MT-32. K-083: 2 CM-32L 추가, 기존 0/1 그대로. */
+    if (k == "midi_reverb") { s.midi_reverb = v < 0 ? 0 : v > 3 ? 3 : v; return true; }   /* K-109 */   if (k == "midi_chorus") { s.midi_chorus = v < 0 ? 0 : v > 3 ? 3 : v; return true; }   /* K-109 */   if (k == "cpucore_game" || k == "cpucore") { s.cpucore = v ? 1 : 0; return true; }   /* K-001: cpucore = 옛 이름 호환 읽기 */
     if (k == "bgfx") { s.bgfx = v < 0 ? 0 : v > 12 ? 12 : v; return true; }
     if (k == "bgspd") { s.bgspd = v < 0 ? 0 : v > 2 ? 2 : v; return true; }
     if (k == "bgbri") { s.bgbri = v < 0 ? 0 : v > 2 ? 2 : v; return true; }
@@ -348,7 +378,8 @@ inline std::string midi_sf_step_name(const std::vector<std::string> & opts, cons
     return idx == 0 ? std::string() : opts[(size_t)idx - 1];
 }
 static bool ini_set_str(Settings & s, const std::string & k, const std::string & v) {   /* K-007: 문자열 키 */
-    if (k == "midi_synth") { s.midi_synth = midi_synth_parse(v); return true; }   /* K-066b: settings.ini 에도 mt32|cm32l|gm 허용(저장은 숫자). K-083: 0..2 */
+    if (k == "midi_synth") { s.midi_synth = midi_synth_parse(v); return true; }   /* K-066b: settings.ini 에도 mt32|cm32l|gm 허용(저장은 숫자). K-083: 0..2. K-173: ext 허용 */
+    if (k == "midi_extdev") { s.midi_extdev = midi_extdev_norm(v); return true; }   /* K-173 */
     if (k != "midi_sf") return false;
     std::string b = midi_sf_base(v);
     if (!b.empty() && !midi_is_sf_name(b)) return false;
@@ -359,5 +390,33 @@ static bool ini_set_str(Settings & s, const std::string & k, const std::string &
  * 실제 MPU-401 구현(S3 이후)이 게임의 MIDI 통로 사용을 확인하면 이 함수 1개를
  * 호출해 ch_seen bit7을 세운다. 호출자 없음(지금은 자리만). */
 inline void ch_seen_midi_mark(Settings & s) { s.ch_seen |= (1u << 7); }
+
+/* ---- K-171b 1단계: 사용자층 병합 목록 판정 (안드·PC 시험에서만 true 가능).
+ * 표시용(ROM/SF 있음 안내). 엔진의 실제 선택은 midi 번역 단위에서 한다.
+ * E_ 는 Ui::Env (list_dir 만 쓴다). 윈도 제품(user_active 꺼짐)에서는 항상 false. */
+template <class E_> inline bool kh_user_has(const E_ & env, const char * dir, const char * a, const char * b) {
+    if (!khd::user_active() || !env.list_dir) return false;
+    std::vector<std::string> names;
+    { auto fs = env.list_dir(dir);
+      for (size_t i = 0; i < fs.size(); i++) if (!fs[i].dir) names.push_back(fs[i].name); }
+    bool ha = false, hb = (b == NULL || b[0] == '\0');
+    for (size_t i = 0; i < names.size(); i++) {
+        if (names[i] == a) ha = true;
+        if (b && b[0] && names[i] == b) hb = true;
+    }
+    return ha && hb;
+}
+/* ROM 쌍(둘 다 있어야 함). legacy(오늘과 같은 상대경로 fopen)가 있으면 true. */
+template <class E_> inline bool kh_rom_pair(const E_ & env, bool legacy, const char * sub, const char * a, const char * b) {
+    if (legacy) return true;
+    return kh_user_has(env, (std::string("midi_roms/") + sub).c_str(), a, b);
+}
+/* SF 하나라도(목록에 .sf2/.sf3). legacy는 호출부가 OR 한다. */
+template <class E_> inline bool kh_user_has_sf(const E_ & env) {
+    if (!khd::user_active() || !env.list_dir) return false;
+    auto fs = env.list_dir("soundfonts");
+    for (size_t i = 0; i < fs.size(); i++) if (!fs[i].dir && midi_is_sf_name(fs[i].name)) return true;
+    return false;
+}
 
 } /* namespace ui */

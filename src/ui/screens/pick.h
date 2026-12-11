@@ -4,19 +4,19 @@
 inline void Ui::d_pick(Canvas & c) {
     struct Fx_ { Fx_() { g_help_fix2 = true; } ~Fx_() { g_help_fix2 = false; } } fx_;   /* t855 틀 고정: 키 도움말 두 줄 자리 고정 */
     if (center_on(c)) {   /* K-092b 플랫(가운데): 탭·목록 한 열 화면 중앙 */
-        titlebar(c, phr_("작품 선택"));
+        titlebar(c, tab == TAB_TOOL ? phr_("tab_s_tool") : phr_("작품 선택"));
         { int x0 = 26; std::string nms[4];
           const int LIM = 222;
           auto setn = [&](int mode) { for (int t = 0; t < 4; t++) { std::string b = tab_name(t); if (mode >= 1) { static const char * sk[4] = { "tab_s_all", "tab_s_fav", "tab_s_rec", "tab_s_pat" }; const char * sn = phr_(sk[t]); if (strcmp(sn, sk[t]) != 0) b = sn; } nms[t] = b; } };
           int pd_ = 8; auto tot = [&]() { int s = 0; for (int t = 0; t < 4; t++) s += tw(nms[t]) + pd_ + 2; return s - 2; };
           for (int mode = 0; mode <= 3; mode++) { pd_ = mode >= 3 ? 4 : 8; setn(mode); if (tot() <= 560) break; }
           int totw = tot(); int x = 320 - totw / 2;
-          for (int t = 0; t < 4; t++) { const std::string & nm = nms[t]; int w = tw(nm) + pd_;
+          for (int t = 0; t < 4 && tab != TAB_TOOL; t++) { const std::string & nm = nms[t]; int w = tw(nm) + pd_;
               if (t == tab) text(c, x + 2, 45, nm, YL, NOBG);
               else text(c, x + 2, 45, nm, CY, NOBG);
               { Hit th_ = { x - 2, 42, w, 21, -100 - t, pick }; hits.push_back(th_); }
               x += w + 2; } (void)x0; }
-        int nv = (int)vis.size(), n = nv + 2;
+        int nv = (int)vis.size(), n = nv + (tab == TAB_TOOL ? 0 : 2);
         if (pick != pick_seen) { pick_seen = pick; pick_since = ts_ms; }
         const int VIS = 9, PT = 24, LX = 213, LWD = 214, AVAIL = 194, Y0 = 70; int top = pick - 4; if (top > n - VIS) top = n - VIS; if (top < 0) top = 0;
         for (int k = 0; k < VIS && top + k < n; k++) {
@@ -45,8 +45,8 @@ inline void Ui::d_pick(Canvas & c) {
         center092b::chelp(c, T("↑↓:선택  ○:결정  ×:취소"));
         return;
     }
-    titlebar(c, phr_("작품 선택"));
-    std::string bt = std::string(sortfav ? "★" : "") + sort_name(sortm) + (reorder ? phr_("  [순서 이동]") : "");   /* t851: 「작품 선택」 머리말은 위 제목줄에 이미 있어 뺀다 */
+    titlebar(c, tab == TAB_TOOL ? phr_("tab_s_tool") : phr_("작품 선택"));
+    std::string bt = tab == TAB_TOOL ? std::string(phr_("tab_s_tool")) : std::string(sortfav ? "★" : "") + sort_name(sortm) + (reorder ? phr_("  [순서 이동]") : "");   /* t851: 「작품 선택」 머리말은 위 제목줄에 이미 있어 뺀다 */
     rbox(c, 16, 24, 232, 272, WH, bt.c_str());
     { int x = 26; std::string nms[4];
       const int LIM = 222;   /* 목록 상자 192 폭 안쪽 (x 26 ~ 198). t851: 탭 폭 = 글자폭+8, 간격 2 를 정확히 더해 넘치면 단계별로 줄인다. K-098: 4개 */
@@ -56,10 +56,10 @@ inline void Ui::d_pick(Canvas & c) {
       auto tot = [&]() { int s = 0; for (int t = 0; t < 4; t++) s += tw(nms[t]) + pd_ + 2; return s - 2; };
       for (int mode = 0; mode <= 3; mode++) { pd_ = mode >= 3 ? 4 : 8; setn(mode); if (tot() <= LIM) break; }
       if (g_ovf_on) ovf_box(16, 42, 232, 24);
-      for (int t = 0; t < 4; t++) { const std::string & nm = nms[t]; int w = tw(nm) + pd_; if (t == tab && flat_on(c)) text(c, x + 2, 45, nm, YL, NOBG);   /* K-092 플랫 */
+      for (int t = 0; t < 4 && tab != TAB_TOOL; t++) { const std::string & nm = nms[t]; int w = tw(nm) + pd_; if (t == tab && flat_on(c)) text(c, x + 2, 45, nm, YL, NOBG);   /* K-092 플랫 */
             else if (t == tab) { c.rect(x - 2, 42, w, 21, WH); text(c, x + 2, 45, nm, K, WH); } else text(c, x + 2, 45, nm, CY, K); { Hit th_ = { x - 2, 42, w, 21, -100 - t, pick }; hits.push_back(th_); }   /* v076zv #4795: 탭 터치 — i = -100-탭번호 */
  x += w + 2; } ovf_nobox(); }
-    int nv = (int)vis.size(), n = nv + 2;   /* #1478: nv = 작품 추가 · nv+1 = 이 작품 ▶ */
+    int nv = (int)vis.size(), n = nv + (tab == TAB_TOOL ? 0 : 2);   /* #1478: nv = 작품 추가 · nv+1 = 이 작품 ▶ */
     if (pick != pick_seen) { pick_seen = pick; pick_since = ts_ms; }
     const int VIS = 9, PT = 24, LX = 32, LWD = 214, AVAIL = 194, Y0 = 70; int top = pick - 4; if (top > n - VIS) top = n - VIS; if (top < 0) top = 0;
     for (int k = 0; k < VIS && top + k < n; k++) {
@@ -107,7 +107,7 @@ inline void Ui::k_pick(UKey k, Act & a) {
             int nv = (int)vis.size();
             if (reorder) { if (k == UK_OK || k == UK_CANCEL) { reorder = false; dirty = true; a.t = A_APPLY; } break; }
             if (k == UK_L || k == UK_R) { int keep = cur; if (tab == TAB_TOOL) { tab = (k == UK_R ? TAB_ALL : TAB_PAT); } else tab = (tab + (k == UK_R ? 1 : 3)) % 4; rebuild_vis(keep); dirty = true; break; }   /* K-098: 탭 4개 순환. 도구 화면에서 L/R이면 전체/패치로 */
-            if (k == UK_LEFT || k == UK_RIGHT) { int p2 = pick + (k == UK_RIGHT ? 9 : -9); if (p2 > nv + 1) p2 = nv + 1; if (p2 < 0) p2 = 0; if (p2 != pick) { pick = p2; if (pick < nv) sync_cur(); } break; }   /* v0.6.8: ←→ = 한 화면(10줄)씩 페이지 넘김, 끝에서는 처음/마지막 항목에서 멈춤 */
+            if (k == UK_LEFT || k == UK_RIGHT) { int p2 = pick + (k == UK_RIGHT ? 9 : -9); const int pmax = tab == TAB_TOOL ? nv - 1 : nv + 1; if (p2 > pmax) p2 = pmax; if (p2 < 0) p2 = 0; if (p2 != pick) { pick = p2; if (pick < nv) sync_cur(); } break; }   /* v0.6.8: ←→ = 한 화면(10줄)씩 페이지 넘김, 끝에서는 처음/마지막 항목에서 멈춤 */
             if (pick >= nv) { if (k == UK_OK) { if (pick == nv) go(S_ADD, 0); else if (game() && !game()->id.empty()) { go(S_EXTRA, 0); back = S_PICK; } } else if (k == UK_CANCEL) go(S_MAIN, 0); break; }
             int gi = vis[pick];
             if (k == UK_PROF) { entg = gi; ent_from_extra = false; msg.clear(); std::vector<int> v = vents(gi); int ei = row_ent(gi), idx = 0; for (size_t q = 0; q < v.size(); q++) if (v[q] == ei) idx = (int)q; scr = S_ENT; sel = idx; break; }   /* M3-4: R3 = SQ 와 같은 실행 방법 화면 */

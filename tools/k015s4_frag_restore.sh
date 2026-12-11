@@ -39,6 +39,7 @@ s4_app_one() {
   local safe key
   safe=$(echo "$obj" | tr '.' '_')
   key=$(k015s4_appkey "$W" "$B" "$src") || { echo "거부: s4 app 키 실패 $src"; exit 3; }
+  printf '%s' "$key" > "$B/.k_${safe}"   # K-200: 컴파일 전 키를 남겨 저장 때 대조
   if [ -f "$W/cache/app_${safe}_and/$key.o" ]; then
     cp "$W/cache/app_${safe}_and/$key.o" "$B/obj/$obj"
     : > "$B/.app_${safe}_hit"

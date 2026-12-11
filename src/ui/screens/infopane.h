@@ -15,18 +15,19 @@ inline const char * midi_path_name(int v) {
     if (v == 3) return phr_("ROM 음원");
     return phr_("자동");
 }
-inline std::string midi_disp_value(int setting) {
-    const bool hr = midi_has_rom("midi_roms");
-    const bool hs = midi_has_sf("soundfonts");
+template <class E_> inline std::string midi_disp_value(const E_ & env, int setting) {
+    /* K-171b: 사용자층 병합 목록도 본다(안드·시험). E_ 는 Ui::Env. */
+    const bool hr = midi_has_rom("midi_roms") || kh_user_has(env, "midi_roms/mt32", "MT32_CONTROL.ROM", NULL) || kh_user_has(env, "midi_roms/cm32l", "CM32L_CONTROL.ROM", NULL) || kh_user_has(env, "midi_roms/sc55mk2", "rom1.bin", NULL);
+    const bool hs = midi_has_sf("soundfonts") || kh_user_has_sf(env);
     const int r = midi_resolve(setting, hr, hs);
     if (setting < 1 || setting > 3) return std::string(phr_("자동")) + " \xE2\x86\x92 " + midi_path_name(r);
     if (r == setting) return midi_path_name(r);
     return std::string(midi_path_name(setting)) + " \xE2\x86\x92 " + midi_path_name(r);
 }
-inline void Ui::info_title(Canvas & c, const UiGame & gb, bool blk, int X, int W, bool big) {
+inline void Ui::info_title(Canvas & c, const UiGame & gb, bool blk, int X, int W, bool big, int tyo) {
     const uint32_t tc = blk ? WH : YL;
     const std::string ti = kh_disp(gb.title);   /* K-057 B안: 그리기 직전 변환(파일 접근 쪽 gb.title 원본은 그대로) */
-    const int w1 = tw(ti), sw = big ? w1 * 3 / 2 : w1, ty = big ? (flat_on(c) ? 62 : 36) : (flat_on(c) ? 60 : 34);   /* K-095: 플랫은 머리글(12~28)과 한 줄 띄움. 기본은 픽셀 불변. K-105: 작은 제목 합성 굵기(2x1) 제거 - 내장 8x16/16x16 글꼴의 1px 틈(M·W·레·를·뷁)을 메워 네모로 보이던 것. 노랑+가운데는 유지, 보통 글자와 같은 점으로 그린다 */
+    const int w1 = tw(ti), sw = big ? w1 * 3 / 2 : w1, ty = tyo >= 0 ? tyo : big ? (flat_on(c) ? 62 : 36) : (flat_on(c) ? 60 : 34);   /* K-095: 플랫은 머리글(12~28)과 한 줄 띄움. 기본은 픽셀 불변. K-105: 작은 제목 합성 굵기(2x1) 제거 - 내장 8x16/16x16 글꼴의 1px 틈(M·W·레·를·뷁)을 메워 네모로 보이던 것. 노랑+가운데는 유지, 보통 글자와 같은 점으로 그린다 */
     const int jw = (big && (!gb.title_jp.empty() && gb.title_jp != gb.title)) ? tw(gb.title_jp) : 0;
     int tavail = W; bool jp_right = false;   /* tavail = 제목이 쓸 수 있는 폭 */
     if (jw > 0 && sw + 20 + jw > W && jw * 3 <= W) { tavail = W - jw - 16; jp_right = true; }
@@ -41,6 +42,7 @@ inline void Ui::info_title(Canvas & c, const UiGame & gb, bool blk, int X, int W
     }
     if (w1 > 0) {
         if (!big) {   /* K-105: 작은 제목은 보통 굵기로. 합성 2x1은 1px 카운터를 메움(M "##.#.##."→"########" 실측). 흐를 때는 칸 클립 안에서 같은 점으로 이동 */
+            if (tyo >= 0 && sw <= tavail) for (int oy_ = -1; oy_ <= 1; oy_++) for (int ox_ = -1; ox_ <= 1; ox_++) if (ox_ || oy_) text(c, Xc + ox_, ty + oy_, ti, K, NOBG);   /* 그림 위 제목: 검은 테두리 */
             if (sw > tavail) { c.clip(X, ty, tavail + 1, 16); text(c, Xc - off, ty, ti, tc, NOBG); c.unclip(); }
             else text(c, Xc, ty, ti, tc, NOBG);
         } else {
@@ -52,7 +54,7 @@ inline void Ui::info_title(Canvas & c, const UiGame & gb, bool blk, int X, int W
             c.rect(px, ty + j * 3 / 2, pw, ph, tc); }
         }
     }
-    if (!big) { if ((!gb.title_jp.empty() && gb.title_jp != gb.title)) { const std::string jj_ = fit(gb.title_jp, W); text(c, X + (W - tw(jj_)) / 2, ty + 18, jj_, CY, K); } return; }
+    if (!big) { if ((!gb.title_jp.empty() && gb.title_jp != gb.title)) { const std::string jj_ = fit(gb.title_jp, W); const int jx_ = X + (W - tw(jj_)) / 2; if (tyo >= 0) { for (int oy_ = -1; oy_ <= 1; oy_++) for (int ox_ = -1; ox_ <= 1; ox_++) if (ox_ || oy_) text(c, jx_ + ox_, ty + 18 + oy_, jj_, K, NOBG); } text(c, jx_, ty + 18, jj_, CY, tyo >= 0 ? NOBG : K); } return; }
     if (jw > 0) { if (jp_right) text(c, X + W - jw, 44, gb.title_jp, CY, K); else if (sw + 20 + jw <= W) text(c, X + sw + 20, 44, gb.title_jp, CY, K); }
 }
 
@@ -126,7 +128,7 @@ inline void Ui::d_main_info(Canvas & c) {
     if (!gm) { text(c, X, 178, phr_("작품 선택에서 작품을 고르면"), GY, K); text(c, X, 198, phr_("여기에 정보가 나옵니다."), GY, K); return; }
     int L2 = 0; { const char * const lb[4] = { phr_("플레이"), phr_("저장"), phr_("실행"), phr_("음원") }; for (int q = 0; q < 4; q++) { int t = tw(lb[q]) + 8; if (t > L2) L2 = t; } }   /* K-037: 음원 라벨 포함 — EN Sound source 가 값과 겹치던 것 수정 */
     const int setv = (cur >= 0 && cur < MAXG) ? effective(cur).midi_path : this->g.midi_path;   /* K-006: 현재 음원 */
-    const std::string mv = midi_disp_value(setv);
+    const std::string mv = midi_disp_value(env, setv);
     const bool wrap_ = tw(mv) > W - L2;   /* K-037: 값이 칸을 넘으면 다음 줄에 줄 전체로 (잘림 0) */
     int y = wrap_ ? 160 : CAPY + CH + 10; const int pt_ = wrap_ ? 17 : 20;   /* wrap 때는 상자(24..248) 안에 들게 160 시작·17px */
     text(c, X, y, phr_("플레이"), CY, K); text(c, X + L2, y, fit(play_str(g.play_s), W - L2), WH, K); y += pt_;
@@ -152,9 +154,9 @@ inline void Ui::info_pane(Canvas & c, const UiGame * gm, int gi) {
     const bool fl_ = flat_on(c);   /* K-095: 플랫은 머리글(12~28)과 한 줄 띄움. 기본은 픽셀 불변 */
     if (!gm) { const int y0_ = fl_ ? 60 : 34; text(c, X, y0_, phr_("(고른 작품 없음)"), GY, K); text(c, X, fl_ ? 110 : 100, phr_("작품 선택에서 작품을 고르면"), GY, K); text(c, X, fl_ ? 130 : 120, phr_("여기에 정보가 나옵니다."), GY, K); return; }
     const bool blk = !blk_cur().empty(); const std::string bk = kh_jtr(blk_cur());
-    info_title(c, g, blk, X, W, false);
     const bool hasJp_ = gm && !gm->title_jp.empty() && gm->title_jp != gm->title;
-    const bool k103sq_ = (this->g.menu_ar == 1); const int CW = k103sq_ ? (fl_ ? 173 : 211) : (fl_ ? 144 : 176), CH = fl_ ? 90 : 110, CAPY = fl_ ? (hasJp_ ? 104 : 97) : (hasJp_ ? 80 : 70); info_cap(c, gm, 256 + (368 - CW) / 2, CAPY, CW, CH);   /* K-102: box smaller (16:10 kept, canvas ~1.92) + title gap. K-103: 4:3판 211x110·173x90(눌리면 화면 16:10), 16:10 정본 176x110·144x90(직행 화면 16:10). */
+    const bool k103sq_ = (this->g.menu_ar == 1); const int CW = k103sq_ ? (fl_ ? 173 : 211) : (fl_ ? 144 : 176), CH = fl_ ? 90 : 110, CAPY = fl_ ? (hasJp_ ? 104 : 97) : (hasJp_ ? 80 : 70); { const int TOPY = fl_ ? 46 : 32, NH = CAPY + CH - TOPY, NW = CW * NH / CH; info_cap(c, gm, 256 + (368 - NW) / 2, TOPY, NW, NH); if (gm) { const int bx_ = 256 + (368 - NW) / 2, by_ = CAPY + CH - (hasJp_ ? 38 : 20); c.darken(bx_, by_, bx_ + NW, CAPY + CH); c.darken(bx_, by_, bx_ + NW, CAPY + CH); } }   /* 캡처: 제목 높이부터 (아래 끝 그대로) */
+    info_title(c, g, blk, X, W, false, CAPY + CH - (hasJp_ ? 36 : 18));   /* 제목은 캡처 아래쪽, 발매사 줄 바로 위에 */   /* K-102: box smaller (16:10 kept, canvas ~1.92) + title gap. K-103: 4:3판 211x110·173x90(눌리면 화면 16:10), 16:10 정본 176x110·144x90(직행 화면 16:10). */
     auto jw = [](const std::string & s) { size_t p = s.find(" ("), q = s.find(" · "), m = p < q ? p : q; return m == std::string::npos ? s : s.substr(0, m); };
     struct Cell { std::string lab, v; uint32_t col; };
     std::string ev; uint32_t evc = WH; bool multi = false;
@@ -179,7 +181,7 @@ inline void Ui::info_pane(Canvas & c, const UiGame * gm, int gi) {
     { const int setv = (gi >= 0 && gi < MAXG) ? effective(gi).midi_path : this->g.midi_path;   /* K-006: 현재 음원 1줄 · K-037: 값은 줄 가로 전체로 (잘림 0) */
       const int y = fl_ ? yBase_ + 4 * yStep_ : 200 + 4 * 18;
       const int L0 = std::max(L1, tw(phr_("음원")) + 8);   /* K-037: 음원 라벨(EN Sound source)이 L1 보다 길면 값 시작을 라벨 뒤로 (겹침 수정) */
-      text(c, X, y, phr_("음원"), CY, K); text(c, X + L0, y, fit(midi_disp_value(setv), W - L0), WH, K); }
+      text(c, X, y, phr_("음원"), CY, K); text(c, X + L0, y, fit(midi_disp_value(env, setv), W - L0), WH, K); }
 }
 
 /* 아래 상자(16,304 · 608x72) = 게임 설명(소개 줄들을 이어 흐름으로, 3줄까지 · 넘치면 …) · 설명이 없으면 fallback(도움말). keys = 맨 아랫줄 키 도움말(두 줄이면 상자가 줄어든다) */

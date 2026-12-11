@@ -94,6 +94,18 @@
                 <data android:scheme="file" />
                 <data android:scheme="content" />
             </intent-filter>
+            <!-- K-184 #9: 런처 개별 실행 (SEND + mimeType + extra). VIEW 타입 미지정은 K-033 staged 패치 그대로 -->
+            <intent-filter>
+                <action android:name="android.intent.action.SEND" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:scheme="file" />
+                <data android:scheme="content" />
+                <data android:mimeType="*/*" />
+            </intent-filter>
+            <intent-filter>
+                <action android:name="android.intent.action.SEND" />
+                <category android:name="android.intent.category.DEFAULT" />
+            </intent-filter>
         </activity>
             <activity android:name="KhPhoenix" android:process=":khphoenix" android:exported="false" android:taskAffinity="" android:excludeFromRecents="true" android:theme="@android:style/Theme.Translucent.NoTitleBar" />
     </application>

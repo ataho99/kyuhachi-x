@@ -22,6 +22,7 @@
 #include <stdint.h>
 #include <stdio.h>
 #include <stdarg.h>   /* C5: boot_logf needs FILE/va_list (gh_log unseen) */
+#include "app/kh_datadir.h"  /* K-171b: disk-noises 파일 단위 폴백 (user → app) */
 namespace pwr {
 static const unsigned BOOT_MS = 8000;   /* C8: 8s boot seq (was 4000) */
 static const unsigned GAME_MS = 300;   /* C10: 0.3s fade (was R2 1500) */
@@ -89,12 +90,12 @@ static inline float one_shot(const std::vector<int16_t> & b, bool have,
     if (!have || k < start || k - start >= (uint64_t)b.size()) return 0.0f;
     return (float)b[(size_t)(k - start)] * (1.0f / 32768.0f);
 }
-static void load_all(const std::string & resdir) {
-    if (!resdir.empty()) {
-        S.h_click = dsn::load_wav(resdir + "\\boot_click.wav", S.click);
-        S.h_spinup = dsn::load_wav(resdir + "\\boot_spinup.wav", S.spinup);
-        S.h_noise = dsn::load_wav(resdir + "\\boot_noise.wav", S.noise);
-        S.h_hum = dsn::load_wav(resdir + "\\hum_loop.wav", S.hum);
+static void load_all(const std::string & userdir, const std::string & appdir) {
+    if (!userdir.empty() || !appdir.empty()) {
+        S.h_click = dsn::load_wav(dsn::dsn_pick(userdir, appdir, "boot_click.wav"), S.click);
+        S.h_spinup = dsn::load_wav(dsn::dsn_pick(userdir, appdir, "boot_spinup.wav"), S.spinup);
+        S.h_noise = dsn::load_wav(dsn::dsn_pick(userdir, appdir, "boot_noise.wav"), S.noise);
+        S.h_hum = dsn::load_wav(dsn::dsn_pick(userdir, appdir, "hum_loop.wav"), S.hum);
     }
     if (S.h_click) dsn::norm(S.click, 0.7f);
     if (S.h_spinup) dsn::norm(S.spinup, 0.7f);
@@ -118,21 +119,22 @@ static void boot_mix_play(void) {   /* C4: click+spinup+noise, SDL direct */
     }
     boot_logf("play enter se_gain=%.3f", gApp.ui_.effective(gApp.cur_game).se_gain());
     boot_cut("mix-reopen");
-    const std::string rd = gApp.exedir + "\\res\\disk-noises";
+    const std::string ud = khd::user_sub(gApp.exedir, "disk-noises");   /* K-171b: 파일 단위 폴백 */
+    const std::string ad = khd::app_sub(gApp.exedir, "disk-noises");
     std::vector<int16_t> ck = S.click, sp = S.spinup, nz = S.noise;
     bool hk = S.h_click, hs = S.h_spinup, hn = S.h_noise;
-    if (!hk) { hk = dsn::load_wav(rd + "\\boot_click.wav", ck);   /* pre-mixer */
+    if (!hk) { hk = dsn::load_wav(dsn::dsn_pick(ud, ad, "boot_click.wav"), ck);   /* pre-mixer */
         if (hk) dsn::norm(ck, 0.7f); }   /* same peak as mixer path */
-    if (!hs) { hs = dsn::load_wav(rd + "\\boot_spinup.wav", sp);
+    if (!hs) { hs = dsn::load_wav(dsn::dsn_pick(ud, ad, "boot_spinup.wav"), sp);
         if (hs) dsn::norm(sp, 0.7f); }
-    if (!hn) { hn = dsn::load_wav(rd + "\\boot_noise.wav", nz);
+    if (!hn) { hn = dsn::load_wav(dsn::dsn_pick(ud, ad, "boot_noise.wav"), nz);
         if (hn) dsn::norm(nz, 0.7f); }
     std::vector<int16_t> sk1, sk2, hh1, hh2, fr;   /* C8: seeks+read */
-    bool h1 = dsn::load_wav(rd + "\\fdd_seek1.wav", sk1);   /* C8: miss=>skip */
-    bool h2 = dsn::load_wav(rd + "\\fdd_seek2.wav", sk2);   /* C8 */
-    bool h3 = dsn::load_wav(rd + "\\hdd_seek1.wav", hh1);   /* C8 */
-    bool h4 = dsn::load_wav(rd + "\\hdd_seek2.wav", hh2);   /* C8 */
-    bool h5 = dsn::load_wav(rd + "\\fdd_read.wav", fr);   /* C8: 3 hits */
+    bool h1 = dsn::load_wav(dsn::dsn_pick(ud, ad, "fdd_seek1.wav"), sk1);   /* C8: miss=>skip */
+    bool h2 = dsn::load_wav(dsn::dsn_pick(ud, ad, "fdd_seek2.wav"), sk2);   /* C8 */
+    bool h3 = dsn::load_wav(dsn::dsn_pick(ud, ad, "hdd_seek1.wav"), hh1);   /* C8 */
+    bool h4 = dsn::load_wav(dsn::dsn_pick(ud, ad, "hdd_seek2.wav"), hh2);   /* C8 */
+    bool h5 = dsn::load_wav(dsn::dsn_pick(ud, ad, "fdd_read.wav"), fr);   /* C8: 3 hits */
     if (h1) dsn::norm(sk1, 0.7f);   /* C8: same peak as mixer path */
     if (h2) dsn::norm(sk2, 0.7f);   /* C8 */
     if (h3) dsn::norm(hh1, 0.7f);   /* C8 */
@@ -267,13 +269,13 @@ static void handler(Bitu len) {
         ((MixerChannel *)S.ch)->AddSamples_m16((Bitu)n, buf); len -= (Bitu)n;
     }
 }
-static void apply(int pwrseq, int hddhum, int hvol, const std::string & rd) {
+static void apply(int pwrseq, int hddhum, int hvol, const std::string & exedir) {
     if (pwrseq < 0) pwrseq = 0; if (pwrseq > 2) pwrseq = 2;
     if (hddhum < 0) hddhum = 0; if (hddhum > 2) hddhum = 2;   /* C1R5: 3-state */
     if (hvol < 0) hvol = 0; if (hvol > 8) hvol = 8;
     S.pwrseq = pwrseq; S.hddhum = hddhum; S.hvol = hvol;
     if (!S.inited) {
-        S.inited = true; load_all(rd);
+        S.inited = true; load_all(khd::user_sub(exedir, "disk-noises"), khd::app_sub(exedir, "disk-noises"));   /* K-171b */
         S.ch = MIXER_AddChannel(handler, dsn::RATE, "PWRNOISE");
     }
     if (S.ch) ((MixerChannel *)S.ch)->Enable((S.pwrseq || S.hddhum) ? true : false);
@@ -320,7 +322,7 @@ static void boot_exit(void) {
 }
 static void on_game_start(void) {
     { const auto e_ = gApp.ui_.effective(gApp.cur_game);   /* p671: settings of this game at first start */
-      apply(e_.pwrseq, e_.hddhum, e_.hvol, gApp.exedir + "\\res\\disk-noises"); }
+      apply(e_.pwrseq, e_.hddhum, e_.hvol, gApp.exedir); }   /* K-171b: disk-noises user→app */
     ff_t = 0;   /* C10: wait 1st emu frame (LOADING end sets it) */
     if (S.pwrseq == 0 || gApp.noload) return;   /* C1R3: noboot NOT checked */
     if (!gApp.uitest_dir.empty() || !gApp.ft_dir.empty()) return;

@@ -1,10 +1,19 @@
 /* app/main_setup.h -- S9c: main() steps E-I: hooks+input, tests, window, game select, game prep. Bodies moved unchanged from gensei_host.cpp main (as of t54u). Included in place before main; single translation unit. */
+#include "app/kh_datadir.h"   /* K-171b-fix: savedir= 핀 읽기 */
 #if defined(__ANDROID__)
 /* t56a: Android save dir = <chosen game folder>\saves (same sub-layout as <exe>\saves on Windows) */
+/* K-171b-fix: savedir= 핀이 있으면(데이터 폴더를 바꿨는데 옛 세이브가 살아 있음) 그곳을 유지한다.
+ * 핀을 새로 거는 쪽은 kha_datadir_pick (3단계 이전 임시: 복사 없이 읽기 위치만 고정). */
 static void gh_android_savedir(void) {
     if (gApp.ui_.gamefolder.empty()) return;
+    std::string pin = khd::read_ini_value(gApp.exedir, "savedir");
+    if (!pin.empty() && plat::exists(pin)) { gApp.savedir = pin; gh_log("SAVEDIR pinned %s (datadir moved, saves stay)", pin.c_str()); return; }
     std::string sd = gApp.ui_.gamefolder + "/saves";
-    if (!plat::exists(sd) && gApp.ui_.gamefolder.compare(0, strlen(KHA_BASE), KHA_BASE) != 0) sd = std::string(KHA_BASE) + "/saves";   /* 1b-2: new saves for an external (SD) game folder go to the app folder, not beside the originals; existing saves stay */
+    if (!plat::exists(sd)) {   /* K-171b-fix2 (b): 고른 곳(root\saves) 우선, 그 다음 외부 게임 폴더 관례(KHA_BASE/saves) */
+        std::string rs = khd::ujoin(khd::root_for(gApp.exedir), "saves");
+        if (!rs.empty() && plat::exists(rs)) sd = rs;
+        else if (gApp.ui_.gamefolder.compare(0, strlen(KHA_BASE), KHA_BASE) != 0) sd = std::string(KHA_BASE) + "/saves";   /* 1b-2: new saves for an external (SD) game folder go to the app folder, not beside the originals; existing saves stay */
+    }
     plat::mkdir(sd);
     bool ok = plat::exists(sd);
     gh_log("SAVEDIR folder=%s -> %s (%s)", gApp.ui_.gamefolder.c_str(), sd.c_str(), ok ? "ok" : "mkdir failed, keep app dir");
@@ -20,6 +29,14 @@ static void gh_android_fontdiag(void) {
 }
 #endif
 static void gh_main_gamefile(std::string & id) {   /* p684: ES-DE/Daijisho --gamefile */
+    if (!id.empty() && gApp.gamefile_cli.empty()) {   /* K-184 #9: 위치 인자가 단일 이미지 파일이면 gamefile으로 받은 것과 같이 취급 */
+        uint64_t dsz = 0, dmt = 0;
+        if ((aw::file_stat(id, dsz, dmt) || aw::file_stat(aw::u8_to_acp(id), dsz, dmt))) {
+            size_t isl = id.find_last_of("/\\"); std::string ibn = isl == std::string::npos ? id : id.substr(isl + 1);
+            if (aw::img_ext(ibn)) { gApp.gamefile_cli = id; id.clear(); gh_log("GAMEFILE positional file -> gamefile '%s'", gApp.gamefile_cli.c_str()); }
+            else return;
+        } else return;   /* positional id wins */
+    }
     if (gApp.gamefile_cli.empty() || !id.empty()) return;   /* positional id wins */
     std::string p = gApp.gamefile_cli;
     for (size_t i = 0; i < p.size(); i++) if (p[i] == '\\') p[i] = '/';
@@ -39,29 +56,36 @@ static void gh_main_gamefile(std::string & id) {   /* p684: ES-DE/Daijisho --gam
     std::string hit; int mp = 0;
     /* v0.6.7: 3 passes in priority order (id > disk-file > folder name) so one game's weak match cannot beat another game's strong one.
        Generic folder names (disk, disks, game, games, hdd, fd, ...) are never a match key. */
-    auto lc = [](std::string t) { for (size_t i = 0; i < t.size(); i++) t[i] = (char)tolower((unsigned char)t[i]); return t; };
-    auto generic = [](const std::string & n) { static const char * const G[] = { "disk", "disks", "game", "games", "hdd", "hd", "fd", "fdd", "floppy", "roms", "rom", "pc98", "pc-98", "saves", "data", "image", "images" }; for (const char * x : G) if (n == x) return true; return false; };
-    for (size_t gi = 0; gi < gApp.ui_.games.size() && hit.empty(); gi++) {   /* pass 1: id (file stem, or parent folder name when not generic) */
-        const ui::UiGame & g = gApp.ui_.games[gi]; if (g.id.empty()) continue;
-        std::string t = lc(g.id);
-        if (t == stem || (!par.empty() && !generic(par) && t == par)) { hit = g.id; mp = 1; } }
-    for (size_t gi = 0; gi < gApp.ui_.games.size() && hit.empty(); gi++) {   /* pass 2: disk-file name or full path (swap list + the profile's A-D images) */
-        const ui::UiGame & g = gApp.ui_.games[gi]; if (g.id.empty()) continue;
-        std::vector<std::string> cand;
-        { auto ff = gApp.fdfiles.find(g.id); if (ff != gApp.fdfiles.end()) cand = ff->second; }
-        { decltype(gApp.prof_) pq; if (gh_profile(g.id, pq, true)) for (int di = 0; di < 4; di++) if (pq.disk[di] && pq.disk[di][0]) cand.push_back(std::string(pq.disk[di])); }
-        for (size_t fi = 0; fi < cand.size(); fi++) {
-            std::string f = cand[fi]; size_t fs = f.find_last_of("\\/");
-            std::string fb = (fs == std::string::npos) ? f : f.substr(fs + 1); size_t fd = fb.find_last_of('.');
-            std::string dn = lc((fd == std::string::npos) ? fb : fb.substr(0, fd));
-            std::string fl = lc(f); for (size_t i = 0; i < fl.size(); i++) if (fl[i] == '\\') fl[i] = '/';
-            if (dn == stem || fl == pl) { hit = g.id; mp = 2; break; } } }
-    for (size_t gi = 0; gi < gApp.ui_.games.size() && hit.empty(); gi++) {   /* pass 3: game folder name (generic names excluded) */
-        const ui::UiGame & g = gApp.ui_.games[gi]; if (g.id.empty()) continue;
-        size_t ds = g.dir.find_last_of("\\/"); std::string db = lc((ds == std::string::npos) ? g.dir : g.dir.substr(ds + 1));
-        if (!db.empty() && !generic(db) && (db == stem || (!par.empty() && db == par))) { hit = g.id; mp = 3; } }
+    /* K-184: 위 3순위 매칭을 gh_fe_matchreg 로 공용화 */
+    gh_fe_matchreg(pl, stem, par, hit, mp);
     if (!hit.empty() && gApp.log) gh_log("GAMEFILE match pass=%d stem='%s' par='%s' -> %s", mp, stem.c_str(), par.c_str(), hit.c_str());
     if (hit.empty()) {
+        /* K-184 #9: 매칭 실패 + 있는 이미지 파일이면 등록 없이 직접 부팅. entry(--entry·extra)는 그대로 둔다. */
+        uint64_t fsz = 0, fmt_ = 0;
+        bool isfile = (aw::file_stat(p, fsz, fmt_) || aw::file_stat(gApp.gamefile_cli, fsz, fmt_)) && aw::img_ext(bn);
+        if (isfile && gApp.log) {
+            std::string raw = aw::file_stat(p, fsz, fmt_) ? p : gApp.gamefile_cli;
+            if (gh_profile(raw, gApp.prof_)) {
+                std::string did = gh_direct_entry(raw);
+                for (size_t i = 0; i < gApp.ui_.games.size(); i++) if (gApp.ui_.games[i].id == did) gApp.cur_game = (int)i;
+                id = did; gApp.id_given = true;
+                { std::string md = gApp.exedir + "\\logs\\menu";
+                  if (gApp.outdir == md) { std::string d = gApp.exedir + "\\logs\\" + id; plat::mkdir(d.c_str());
+                    FILE * nlg = fopen((d + "\\kyuhachi_log.txt").c_str(), "w");
+                    if (nlg) { if (gApp.log) { fflush(gApp.log); fclose(gApp.log); }
+                      gApp.outdir = d; gApp.log = nlg; gApp.log_t0 = SDL_GetTicks(); } } }
+                gh_log("GAMEFILE direct file '%s' -> id '%s' (direct boot, entry='%s')", raw.c_str(), id.c_str(), prof::g_entry_req.c_str());
+                return;
+            } else gh_log("GAMEFILE direct file '%s' profile fail -> menu", gApp.gamefile_cli.c_str());
+        }
+        /* K-184 #9: 폴더 경로 그대로도 직접 부팅(gh_profile이 폴더를 받는다). 등록 게임과 같은 자리는 위 매칭이 먼저 잡는다. */
+        bool isdir = aw::dir_exists(p) || aw::dir_exists(gApp.gamefile_cli);
+        if (isdir && gApp.log) {
+            std::string raw = aw::dir_exists(p) ? p : gApp.gamefile_cli;
+            if (gh_profile(raw, gApp.prof_)) { id = raw; gApp.id_given = true;
+                gh_log("GAMEFILE folder '%s' -> id '%s' (direct boot, entry='%s')", raw.c_str(), id.c_str(), prof::g_entry_req.c_str()); return; }
+            gh_log("GAMEFILE folder '%s' profile fail -> menu", raw.c_str());
+        }
         if (gApp.log) {
             gh_log("GAMEFILE no match '%s' par='%s' games=%d -> menu", gApp.gamefile_cli.c_str(), par.c_str(), (int)gApp.ui_.games.size());
             for (size_t gi = 0; gi < gApp.ui_.games.size() && gi < 6; gi++)
@@ -107,20 +131,30 @@ static void gh_main_input_init(std::string & id) {
     }
     if (gApp.cli_lang >= 0 && gApp.cli_lang <= 2) gApp.ui_.lang = gApp.cli_lang;   /* t52g 시험: --lang N */
     khtr::fn() = phr_; phr_set_lang(gApp.ui_.lang); gh_log("T52G lang=%d (0 ko / 1 en / 2 ja) 문구 %d줄 · 게임 시작 -> [%s]", gApp.ui_.lang, phr_loaded_count, phr_("게임 시작"));
-    gh_retitle_all();   /* #4102-47: 목록은 언어를 적용하기 전에 만들어졌으므로 제목을 앱 언어로 다시 고른다 */
+    if (g_k187_boot_mode == 1 && phr_lang_cur == g_k187_list_lang_) gh_retitle_pick();   /* K-187: fast + 언어 동일 → 고르기만(NK 적재 안 함) */
+    else gh_retitle_all();   /* #4102-47: 목록은 언어를 적용하기 전에 만들어졌으므로 제목을 앱 언어로 다시 고른다 */
     {   /* v076zq #4102-31 ②안: 시작 정리는 첫 화면을 그린 뒤로 미룬다(시작 메뉴일 때). 게임을 바로 켜는 실행(id 있음)은 예전처럼 지금 한다 — 게임 중 처음 메뉴를 열 때 1초 멈추지 않게 */
         if (id.empty() && gApp.uitest_dir.empty() && !gApp.headless) { g_zn_pend = true; g_zn_calls = 0; gh_log("ZN 시작 정리 미룸: 첫 화면을 그린 뒤로(STEM %d건 대기)", (int)g_stemq.size()); }
         else gh_zn_clean("시작");
     }
     kh_western = gApp.ui_.g.pad == 1;   /* t48e: 시작 메뉴용(게임 시작 때 작품별 값으로 다시 정함) */
     if (gApp.uitest_dir.empty()) {   /* r017: 게임 폴더 · 작품 추가(시험용 CLI) */
-        gh_nk_load_once();
+        /* K-187: NK는 목록·스캔이 필요할 때 각자 적재한다(부팅 때 미리 읽지 않음). gh_aw_ctx·gh_retitle_gather_new 가 호출. */
         if (!gApp.gamefolder_cli.empty()) gApp.ui_.gamefolder = aw::acp_to_u8(gApp.gamefolder_cli);
         if (!gApp.addwork_cli.empty()) gh_cli_addwork();
-        if (!gApp.ui_.gamefolder.empty() && (!gApp.headless || gApp.scanonly)) gh_scan_gamefolder(phr_("시작"));
+        if (!gApp.ui_.gamefolder.empty() && (!gApp.headless || gApp.scanonly)) gh_scan_gamefolder(phr_("시작"), false);   /* K-187: 부팅 때는 변화 있을 때만 훑음 */
         if (gApp.scanonly || (!gApp.addwork_cli.empty() && gApp.headless && id.empty())) { gApp.shacache.save(); gh_finish(0); }
     }
     gh_main_gamefile(id);   /* p684 */
+    if (!gApp.fetest_raw.empty()) {   /* K-184 #9 PC 시험: 프론트엔드 인자 판정만 로그로 남기고 끝낸다(부팅 없음) */
+        std::string fo; int fk = gh_fe_resolve(gApp.fetest_raw, fo);
+        gh_log("FEJOIN raw='%s' entry='%s' -> kind=%d out='%s' games=%d", gApp.fetest_raw.c_str(), prof::g_entry_req.c_str(), fk, fo.c_str(), (int)gApp.ui_.games.size());
+        if (fk == 2) { GProfile dp; bool ok = gh_profile(fo, dp);
+            gh_log("FEJOIN direct profile %s title='%s' boot=%c A=%s B=%s entry='%s'", ok ? "ok" : "FAIL", ok ? dp.title.c_str() : "-", ok ? dp.bootletter : '?', ok && dp.disk[0] ? dp.disk[0] : "-", ok && dp.disk[1] ? dp.disk[1] : "-", prof::g_entry_req.c_str()); }
+        else if (fk == 3) { GProfile dp; bool ok = gh_profile(fo, dp);
+            gh_log("FEJOIN folder profile %s title='%s' A=%s B=%s", ok ? "ok" : "FAIL", ok ? dp.title.c_str() : "-", ok && dp.disk[0] ? dp.disk[0] : "-", ok && dp.disk[1] ? dp.disk[1] : "-"); }
+        gh_finish(fk > 0 ? 0 : 1);
+    }
 }
 
 static void gh_main_tests(const std::string & exedir) {
@@ -213,6 +247,15 @@ static void gh_main_window(const std::string & exedir) {
         if (gApp.win) { SDL_AddEventWatch(gh_ev_watch, NULL); gApp.wm_ew = gApp.winw; gApp.wm_eh = gApp.winh; gApp.wm_expect_until = SDL_GetTicks() + 2000u; gh_wm_refresh(); SDL_EventState(SDL_SYSWMEVENT, SDL_ENABLE); gh_titlebar_apply("create", true); }
         gh_log("window=%p gl=%d vsync=%d renderer=%p fullscreen=%d size=%dx%d fit=%d shader=%d curve=%.3f shaderdir=%s", (void *)gApp.win, (int)gApp.use_gl, (int)gApp.vsync, (void *)gApp.ren, gApp.windowed ? 0 : 1, gApp.winw, gApp.winh, (int)gApp.fit, (int)gApp.shader, (double)gApp.curve, gApp.shaderdir.c_str());
     }
+#if defined(__ANDROID__)
+    /* K-171b-fix3 ③: 시작 이전은 창이 뜬 뒤 실행(진행 화면이 보이게). headless는 창이 없으니 예전처럼 여기서. */
+    if (g_kha_migrate_pending) {
+        g_kha_migrate_pending = false;
+        if (!g_kha_datadir_missing && gh_all_files_ok())
+            kha_datadir_migrate_run(gApp.exedir, gApp.ui_.gamefolder, std::string(), KHA_BASE, true);
+        else gh_log("K171B3 deferred skip (missing or no permission)");
+    }
+#endif
 }
 
 static void gh_main_select(std::string & id, const bool & ui_mode, const bool & outdir_auto, const std::string & exedir) {
@@ -230,6 +273,11 @@ static void gh_main_select(std::string & id, const bool & ui_mode, const bool & 
             gh_input_flush_entry("menu-game-entry");   /* K-041R-s1: 메뉴→게임 진입 입력 큐 비우기 */
         }
     } else {
+        {   /* K-187: 직접·gamefile 실행도 직전 1작품 확인. 파일이 없으면 부팅하지 않는다 */
+            int pv_ = gh_k187_preexec(id);
+            if (pv_ == 1) { gh_log("K187 preexec %s missing -> no boot", id.c_str()); gh_msgbox(gApp.note.empty() ? phr_("파일이 바뀌었습니다") : gApp.note.c_str()); gh_finish(1); }
+            if (pv_ == 0) { GProfile np_; if (gh_profile(id, np_)) gApp.prof_ = np_; }
+        }
         for (size_t i = 0; i < gApp.ui_.games.size(); i++) if (gApp.ui_.games[i].id == id) gApp.cur_game = (int)i;
         if (gApp.cur_game >= 0 && gApp.cur_game < (int)gApp.ui_.games.size()) gh_rebuild_fds(gApp.prof_, gApp.ui_.games[gApp.cur_game]);
         if (!gApp.headless) { gh_refresh_game_slots(gApp.cur_game); }
@@ -248,6 +296,7 @@ static void gh_main_prep(std::string & id, const std::string & exedir) {
     if (gApp.uitest_dir.empty()) {
         if (!gApp.imgdir_given && !gApp.prof_.imgdir.empty()) gApp.imgdir = gApp.prof_.imgdir;
         { auto mk = gApp.prof_.kv.find("mouse"); gApp.mouse_game = (mk != gApp.prof_.kv.end() && !mk->second.empty() && mk->second != "none") || !gApp.amouse.empty() || (gApp.prof_.disk[0] == NULL && gApp.prof_.disk[1] == NULL && gApp.prof_.disk[2] == NULL && gApp.prof_.disk[3] == NULL && !gApp.prof_.cd.empty()); /* t38cd: 내장 DOS(CD 슬롯)는 마우스를 기본 연결 */ gh_log("mouse: 이 작품의 마우스 = %s (호스트 마우스 입력 %s)", mk == gApp.prof_.kv.end() ? "(미지정)" : mk->second.c_str(), gApp.mouse_game ? "연결" : "연결 안 함"); }
+        kh_vm_est_reset();   /* K-184 #13: 부팅 때 커서 추정 리셋(첫 탭은 모서리 맞춤) */
         gh_apply_profile_input(gApp.prof_);
         gh_apply_touch_input(false);   /* t859-K: 부팅 때 저장된 터치 배치 로드(기본값이면 t858과 동일) */
         /* t36cd: 디스크는 없고 CD 슬롯만 있으면 내장 DOS(셸)로 부팅해 D: 에 CD 를 올린다. 디스크도 CD 도 있으면 CD 는 이 시험 빌드에서 무시(게스트 IDE 연결은 범위 밖) */

@@ -430,10 +430,93 @@ static bool gh_tpad_finger(const SDL_Event & e) {   /* kx-touch+E: 게임 마우
         else if (mv < padconst::SLOP_PX && maxn == 1) { const int b = SDL_BUTTON_LEFT; gh_log("TPAD click fingers=%d button=%d dt=%u", maxn, b, now - t0); gh_tp_click(b); }   /* E(§0 슨상 결정): 두 손가락 이상 탭은 1차 우클릭 없음 - R 버튼으로 */
         else if (mv < padconst::SLOP_PX) { if (gApp.ui_.g.trclick && maxn == 2) { gh_log("TPAD two-finger tap -> right click"); gh_tp_click(SDL_BUTTON_RIGHT); } else gh_log("TPAD multitap fingers=%d ignored (R 버튼으로 우클릭)", maxn); } }
     return true; }
+/* K-184 #13: 위 화면 탭 = 그 자리로 커서를 옮겨 왼쪽 클릭, 두 손가락 탭 = 오른쪽 클릭 (tmouse=1 절대 위치).
+ * 기본 끔(tmouse=0 트랙패드 유지). 게스트 마우스는 상대 좌표(버스마우스 카운터)라 호스트 추정치(kh_vm_est_*)
+ * 에서 목표까지의 차이를 보낸다. 추정을 못 믿을 때(부팅·메뉴·전환 직후)는 왼쪽 위 모서리로 먼저 몰아
+ * 0,0 에 맞춘 뒤 목표를 보낸다. 모서리 맞춤·이동·클릭은 타이머로 순서대로(펌프가 20ms 마다 보내므로). */
+static bool gh_tap_win2game(int mx, int my, int & gx, int & gy) {   /* 창 px → 게스트 640x400 (게임 그림 사각형 기준) */
+    int ww, wh, dw, dh, rx, ry, rw, rh; if (!gh_kb_geom(ww, wh, dw, dh, rx, ry, rw, rh)) return false;
+    if (!gApp.win) return false; SDL_GetWindowSize(gApp.win, &ww, &wh);
+    double u = ((double)mx * dw / ww - rx) / rw, v = ((double)my * dh / wh - ry) / rh;
+    if (u < 0) u = 0; if (u > 1) u = 1; if (v < 0) v = 0; if (v > 1) v = 1;
+    gx = (int)(u * 640.0); gy = (int)(v * 400.0);
+    if (gx < 0) gx = 0; if (gx > 639) gx = 639; if (gy < 0) gy = 0; if (gy > 399) gy = 399;
+    return true;
+}
+static int g_tap_tx = 0, g_tap_ty = 0, g_tap_done = 0; static unsigned g_tap_busy_until = 0;
+static Uint32 SDLCALL gh_tap_fire4(Uint32, void *) { gh_tp_btn(SDL_BUTTON_LEFT, false); g_tap_done = 1; return 0; }
+static Uint32 SDLCALL gh_tap_fire3(Uint32, void *) { gh_tp_btn(SDL_BUTTON_LEFT, true); SDL_AddTimer(60, gh_tap_fire4, NULL); return 0; }
+static Uint32 SDLCALL gh_tap_fire2(Uint32, void * p) {
+    int step = (int)(intptr_t)p;
+    if (step == 1) {   /* 모서리 맞춤 끝 → 목표까지 이동 → 클릭 예약 */
+        kh_vmouse_move_rel((float)(g_tap_tx - (int)kh_vm_est_x), (float)(g_tap_ty - (int)kh_vm_est_y));
+        int d = g_tap_tx > (int)kh_vm_est_x ? g_tap_tx - (int)kh_vm_est_x : (int)kh_vm_est_x - g_tap_tx;
+        int e2 = g_tap_ty > (int)kh_vm_est_y ? g_tap_ty - (int)kh_vm_est_y : (int)kh_vm_est_y - g_tap_ty;
+        if (e2 > d) d = e2;
+        SDL_AddTimer((Uint32)(d / 50 * 20 + 120), gh_tap_fire3, NULL);
+    }
+    return 0;
+}
+static void gh_tap_apply_done(void) {   /* 이벤트 스레드에서: 클릭이 끝난 뒤 추정을 목표에 맞춤 */
+    if (!g_tap_done) return; g_tap_done = 0;
+    kh_vm_est_x = (float)g_tap_tx; kh_vm_est_y = (float)g_tap_ty; kh_vm_uncertain = false; g_tap_busy_until = 0;
+}
+static void gh_tap_schedule(int mx, int my) {   /* 위 화면 탭 한 번(짧은 한 손가락) */
+    unsigned now = SDL_GetTicks();
+    if (now < g_tap_busy_until) { gh_log("TAPMAP busy, ignore tap %d,%d", mx, my); return; }
+    int gx = 0, gy = 0; if (!gh_tap_win2game(mx, my, gx, gy)) { gh_log("TAPMAP win2game fail %d,%d", mx, my); return; }
+    float ex = kh_vm_est_x, ey = kh_vm_est_y; bool unc = kh_vm_uncertain;
+    g_tap_tx = gx; g_tap_ty = gy;
+    if (unc) {   /* K-184: 모서리로 몰아 0,0 확정(약 0.8초) → 목표 이동 → 클릭 */
+        kh_vmouse_move_rel(-2000.0f, -2000.0f); kh_vm_est_x = 0; kh_vm_est_y = 0;
+        g_tap_busy_until = now + 4000u;
+        gh_log("TAPMAP tap win=%d,%d guest=%d,%d est=(%.0f,%.0f,uncertain) -> corner-sync then move+click", mx, my, gx, gy, ex, ey);
+        SDL_AddTimer(900, gh_tap_fire2, (void *)(intptr_t)1);
+    } else {
+        float dx = (float)gx - ex, dy = (float)gy - ey;
+        kh_vmouse_move_rel(dx, dy);
+        int d = (int)(dx < 0 ? -dx : dx), e2 = (int)(dy < 0 ? -dy : dy); if (e2 > d) d = e2;
+        g_tap_busy_until = now + (unsigned)(d / 50 * 20 + 120) + 1500u;
+        gh_log("TAPMAP tap win=%d,%d guest=%d,%d est=(%.0f,%.0f) d=(%.0f,%.0f)", mx, my, gx, gy, ex, ey, (double)dx, (double)dy);
+        SDL_AddTimer((Uint32)(d / 50 * 20 + 120), gh_tap_fire3, NULL);
+    }
+}
+static bool gh_abs_finger(const SDL_Event & e) {   /* K-184 #13: tmouse=1 손가락 추적. 탭=왼쪽·두손가락 탭=오른쪽·끌기=상대 드래그 */
+    struct F { bool on; SDL_FingerID id; float x, y; };
+    static F fs[4]; static int maxn = 0; static unsigned t0 = 0; static float mv = 0; static bool drag = false;
+    int ww = 640, wh = 400; if (gApp.win) SDL_GetWindowSize(gApp.win, &ww, &wh); if (ww <= 0) ww = 640; if (wh <= 0) wh = 400;
+    int si = -1; for (int i = 0; i < 4; i++) if (fs[i].on && fs[i].id == e.tfinger.fingerId) si = i;
+    if (e.type == SDL_FINGERDOWN) {
+        if (si < 0) for (int i = 0; i < 4; i++) if (!fs[i].on) { si = i; break; }
+        if (si < 0) return true;
+        int n = 0; for (int i = 0; i < 4; i++) if (fs[i].on) n++;
+        if (n == 0) { t0 = SDL_GetTicks(); mv = 0; maxn = 0; drag = false; }
+        fs[si].on = true; fs[si].id = e.tfinger.fingerId; fs[si].x = e.tfinger.x; fs[si].y = e.tfinger.y; n++; if (n > maxn) maxn = n; return true; }
+    if (si < 0) return true;
+    if (e.type == SDL_FINGERMOTION) {
+        float px = (e.tfinger.x - fs[si].x) * (float)ww, py = (e.tfinger.y - fs[si].y) * (float)wh; fs[si].x = e.tfinger.x; fs[si].y = e.tfinger.y;
+        mv += (px < 0 ? -px : px) + (py < 0 ? -py : py);
+        if (!drag && maxn == 1 && mv >= (float)padconst::SLOP_PX) drag = true;
+        if (drag && maxn == 1) { const float sc = padconst::PAD_GAIN * 640.0f / (float)ww; kh_vmouse_move_rel(px * sc, py * sc); }
+        return true; }
+    fs[si].on = false;
+    int n = 0; for (int i = 0; i < 4; i++) if (fs[i].on) n++;
+    if (n == 0) {
+        bool wasdrag = drag; drag = false;
+        unsigned dt = SDL_GetTicks() - t0;
+        if (!wasdrag && mv < (float)padconst::SLOP_PX && dt < 600u) {
+            if (maxn == 1) gh_tap_schedule((int)(e.tfinger.x * (float)ww), (int)(e.tfinger.y * (float)wh));
+            else if (maxn == 2) { gh_log("TAPMAP two-finger tap -> right click"); gh_tp_click(SDL_BUTTON_RIGHT); }
+            else gh_log("TAPMAP multitap fingers=%d ignored", maxn);
+        }
+    }
+    return true;
+}
 static bool gh_game_event(const SDL_Event & e) {
     if (gApp.menu_open) return false;   /* E-6 메뉴 우선: 메뉴 열림時は 게임 입력이 손대지 않음(호출 쪽 GFX_Events 도 menu_open時は 안 부름) */
     if (e.type == SDL_FINGERDOWN) kbov::g_topctl_flash = SDL_GetTicks() + 3000u;   /* v076c #3851: 숨김 중 화면을 만지면 잠깐 다시 보임 */
-    if (gApp.ui_.g.tmouse == 0 && gApp.mouse_game && gApp.boot_tick && !gApp.menu_open) {   /* kx-touch: 트랙패드 - 손가락은 직접 처리하고 SDL 의 터치→마우스 흉내는 삼킨다 */
+    if ((gApp.ui_.g.tmouse == 0 || gApp.ui_.g.tmouse == 1) && gApp.mouse_game && gApp.boot_tick && !gApp.menu_open) {   /* kx-touch: 손가락은 직접 처리하고 SDL 의 터치→마우스 흉내는 삼킨다 */
+        if (gApp.ui_.g.tmouse == 1) gh_tap_apply_done();   /* K-184: 클릭이 끝난 타이머 결과를 추정에 반영 */
         if (e.type == SDL_FINGERDOWN || e.type == SDL_FINGERUP || e.type == SDL_FINGERMOTION) {
             if (gh_ctl_event(e)) return true;   /* E: 키 줄·L/R 버튼이 먼저(E-5), 밖은 터치패드(E-2) */
             if (TLAY_MODE() == 1 && gApp.ui_.g.touchbar != 0) {   /* t862b/c: 키보드+마우스 = 마우스 영역은 화면 오른쪽 절반만(왼쪽에서 시작한 손가락은 무시) */
@@ -441,6 +524,7 @@ static bool gh_game_event(const SDL_Event & e) {
                 if (e.type == SDL_FINGERDOWN && ri < 0 && e.tfinger.x < 0.5f) { for (int i = 0; i < 8; i++) if (!rok[i]) { rok[i] = true; rid[i] = e.tfinger.fingerId; break; } return true; }
                 if (ri >= 0) { if (e.type == SDL_FINGERUP) rok[ri] = false; return true; }
             }
+            if (gApp.ui_.g.tmouse == 1) return gh_abs_finger(e);   /* K-184 #13: 절대 위치 */
             return gh_tpad_finger(e);
         }
         if ((e.type == SDL_MOUSEMOTION && e.motion.which == SDL_TOUCH_MOUSEID) || ((e.type == SDL_MOUSEBUTTONDOWN || e.type == SDL_MOUSEBUTTONUP) && e.button.which == SDL_TOUCH_MOUSEID)) return true; }

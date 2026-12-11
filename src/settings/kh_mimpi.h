@@ -1,4 +1,5 @@
 #pragma once
+#include "app/kh_datadir.h"  /* K-171b: music/soundfonts 사용자 폴더 (1단계 경로 층) */
 /* kh_mimpi.h -- K-085: MIMPI bundle removed (K-084 cancelled).
  * Tool infrastructure (tools\ kind=tool scan, C:=tools\<id> D:=music\ boot)
  * stays for the next MIDI player (K-088). No bundle bytes are included here,
@@ -19,7 +20,16 @@ inline std::set<std::string> & tool_ids() { static std::set<std::string> s; retu
 inline bool is_tool_id(const std::string & id) { return tool_ids().count(id) != 0; }
 
 inline std::string tools_dir(const std::string & exedir) { return exedir + "\\tools"; }
-inline std::string music_dir(const std::string & exedir) { return exedir + "\\music"; }
+inline std::string music_dir(const std::string & exedir) {   /* K-171b: 안드·시험 = root\music, 윈도 = 오늘과 동일 */
+    std::string u = khd::user_sub(exedir, "music");
+    if (!u.empty()) return u;
+    return khd::app_sub(exedir, "music");
+}
+inline std::string soundfonts_dir(const std::string & exedir) {   /* K-171b: 위와 같은 규칙 */
+    std::string u = khd::user_sub(exedir, "soundfonts");
+    if (!u.empty()) return u;
+    return khd::app_sub(exedir, "soundfonts");
+}
 
 inline bool read_all(const std::string & p, std::vector<unsigned char> & o) {
     o.clear();
@@ -45,7 +55,7 @@ inline EnsureRes ensure(const std::string & exedir, bool is_restore) {
     (void)is_restore;
     plat::mkdir(tools_dir(exedir).c_str());
     plat::mkdir(music_dir(exedir).c_str());
-    plat::mkdir((exedir + "\\soundfonts").c_str());
+    plat::mkdir(soundfonts_dir(exedir).c_str());   /* K-171b: 안드·시험 = root 하위 */
     static const char * const k109m[] = {
         "bach_toccata_fugue.mid", "bach_bwv910.mid", "grieg_mountain_king.mid",
         "beethoven_egmont_overture_orch.mid", "beethoven_sym5_1_orch.mid",
@@ -56,15 +66,25 @@ inline EnsureRes ensure(const std::string & exedir, bool is_restore) {
     for (size_t i = 0; i < sizeof k109m / sizeof k109m[0]; i++) {
         std::string dst = music_dir(exedir) + "\\" + k109m[i];
         if (plat::exists(dst)) { r.kept++; continue; }   /* 같은 이름 있으면 덮어쓰지 않음 */
-        std::string src = exedir + "\\res\\music\\" + k109m[i];
-        if (!plat::exists(src)) continue;   /* 번들 없음(안드 등) = 스킵 */
-        std::vector<unsigned char> b;
-        if (!read_all(src, b)) continue;
-        FILE * f = fopen(dst.c_str(), "wb");
-        if (!f) continue;
-        fwrite(b.data(), 1, b.size(), f);
-        fclose(f);
-        r.made++;
+        /* K-171b-fix: 씨앗 원본 = <앱>\music 먼저(안드 APK 풀기), 다음 res\music(PC 번들).
+         * 안드엔 res\music 이 없어 app\music 에서 root\music 으로 복사한다. */
+        static const char * const srcs[2] = { NULL, "\\res\\music\\" };
+        std::string src0 = khd::app_sub(exedir, "music") + "\\";
+        bool seeded = false;
+        for (int si = 0; si < 2 && !seeded; si++) {
+            std::string src = (si == 0) ? (src0 + k109m[i]) : (exedir + srcs[si] + k109m[i]);
+            if (!plat::exists(src)) continue;
+            std::vector<unsigned char> b;
+            if (!read_all(src, b)) continue;
+            FILE * f = fopen(dst.c_str(), "wb");
+            if (!f) continue;
+            fwrite(b.data(), 1, b.size(), f);
+            fclose(f);
+            r.made++;
+            gh_log("MIMPI seed %s -> %s", src.c_str(), dst.c_str());
+            seeded = true;
+        }
+        (void)seeded;
     }
     r.complete = true;
     return r;

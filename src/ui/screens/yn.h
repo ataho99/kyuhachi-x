@@ -39,8 +39,8 @@ inline void Ui::k_yn(UKey k, Act & a) {
             if (pn_) { if (k == UK_LEFT || k == UK_DOWN) ynsel = 1; else ynsel = 0; }
             else { if (k == UK_LEFT || k == UK_UP) ynsel = 0; else ynsel = 1; }
         }
-        else if (k == UK_OK) { if (ynsel == 0) a = yn_do(); else scr = yn_ret; }
-        else if (k == UK_CANCEL) scr = yn_ret;
+        else if (k == UK_OK) { if (ynsel == 0) a = yn_do(); else if (yn_act == YN_DATADIR_FIRST) { kha_datadir_first_no(); scr = yn_ret; } else scr = yn_ret; }   /* K-171b-fix3 ④: 첫 묻기 아니오도 기록(다시 묻지 않음) */
+        else if (k == UK_CANCEL) { if (yn_act == YN_DATADIR_FIRST) kha_datadir_first_no(); scr = yn_ret; }   /* K-171b-fix3 ④: 첫 묻기 ×도 기록 */
         break;
     } while (0);
 }

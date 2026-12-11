@@ -46,7 +46,7 @@ static void gh_tidy_scan(void) {
     U.tidy_mark.assign(U.tidy_rows.size(), 0); U.tidy_ia = U.tidy_ib = -1;
 }
 static void gh_tidy_after_reload(void) {
-    ui::Ui & U = gApp.ui_; gh_reload_games();
+    ui::Ui & U = gApp.ui_; g_k187_force_full = true; gh_reload_games();   /* K-187: 정리 동작 뒤에는 전수 */
     if (gApp.cur_game < 0 || gApp.cur_game >= (int)U.games.size()) { gApp.cur_game = 0; U.cur = 0; U.pick = 0; }
     gh_tidy_scan();
 }
@@ -130,6 +130,17 @@ static void gh_tidy_do(int arg, int slot) {
         }
         if (ok) { aw::ini_patch(gi_path, up); gh_log("TIDY relocate %s -> %s", id.c_str(), d.c_str()); gh_tidy_after_reload(); U.tidy_msg = phr_("원본 폴더를 다시 지정했습니다."); }
         else U.tidy_msg = phr_("그 폴더에서 같은 이미지를 찾지 못했습니다.");
+        return;
+    }
+    if (arg == 6) {   /* K-187: 전체 목록 갱신 (목록 정리 화면에서) */
+        gh_k187_refresh_all(phr_("목록 갱신")); gh_tidy_scan(); U.tidy_msg = gApp.ui_.add_log.size() > 1 ? gApp.ui_.add_log.back() : phr_("목록 갱신");
+        gh_log("TIDY refresh-all done"); return;
+    }
+    if (arg == 7) {   /* K-187: 이 게임 갱신 — 표시한 1작품을 기록된 폴더에서 다시 등록 */
+        if (U.tidy_ids.size() != 1) { U.tidy_msg = phr_("다시 찾을 작품 한 개만 고르세요."); return; }
+        const std::string id = U.tidy_ids[0];
+        if (gh_k187_refresh_one(id)) { gh_tidy_after_reload(); U.tidy_msg = phr_("이 게임을 다시 등록했습니다."); }
+        else U.tidy_msg = phr_("다시 등록하지 못했습니다.");
         return;
     }
 }

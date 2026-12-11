@@ -134,7 +134,7 @@ public class KhActivity extends SDLActivity {
     protected void onNewIntent(android.content.Intent intent) {
         super.onNewIntent(intent);
         setIntent(intent);
-        khFeIntent_(intent);   // E4 (manual): running -> ignored + log
+        khFeIntent_(intent);   // K-184: 실행 중이면 fe_switch.txt 로 네이티브 전환 요청
     }
     // t147b: 홈 복귀 직후 시스템 바가 잠깐 보였다 사라질 때 표면이 어긋나는 문제 -- 복귀 뒤 0.15/0.6/1.5초에 다시 숨기고 레이아웃을 다시 요청
     private void kh_posthide_() {
@@ -145,27 +145,77 @@ public class KhActivity extends SDLActivity {
         } catch (Exception e) { Log.v(TAG, "posthide fail " + e); }
     }
 
-    // E4 (manual): ES-DE/Daijisho VIEW intent -> next_args.txt "--gamefile <path>".
+    // K-184 #9: 프론트엔드(노리·Daijisho 등) 개별 게임 실행.
+    // 받는 것: VIEW(data file/content) · SEND(EXTRA_STREAM·EXTRA_TEXT·extra 문자열) · MAIN+data(Nori 폴백) ·
+    //          extra 문자열 game_id/game/id(등록 id) · gamefile/path/file(파일) · folder/gamefolder(폴더) · entry/entry_name(실행 항목).
+    // 앱이 떠 있으면 fe_switch.txt(1행 raw·2행 entry)에 적어 네이티브가 정상 종료 경로(창 안 전환 kind 3)로 갈아탄다.
+    // 안 떠 있으면 next_args.txt 로 시작 인자를 넘긴다("kyuhachi" [--gamefile path | id] [--entry name]).
     private static boolean sFeTaken = false;   // native up once onCreate done
+    private String khFeStr_(android.os.Bundle ex, String a, String b) {
+        if (ex == null) return null;
+        if (ex.containsKey(a)) { try { Object o = ex.get(a); if (o != null) { String s = o.toString(); if (s != null && !s.isEmpty()) return s; } } catch (Exception ignored) { } }
+        if (b != null && ex.containsKey(b)) { try { Object o = ex.get(b); if (o != null) { String s = o.toString(); if (s != null && !s.isEmpty()) return s; } } catch (Exception ignored) { } }
+        return null;
+    }
+    private void khFeEmit_(String raw, String entry) {
+        if (raw == null || raw.isEmpty()) { android.util.Log.i(TAG, "FE intent no target"); return; }
+        if (entry == null) entry = "";
+        if (sFeTaken) {
+            try {
+                java.io.FileWriter w = new java.io.FileWriter(new java.io.File(getFilesDir(), "fe_switch.txt"), false);
+                w.write(raw + "\n" + entry + "\n"); w.close();
+                android.util.Log.i(TAG, "FE switch request raw=" + raw + " entry=" + entry);
+            } catch (Exception e) { android.util.Log.v(TAG, "FE switch write fail " + e); }
+            return;
+        }
+        try {
+            boolean isPath = raw.indexOf('/') >= 0 || raw.indexOf('\\') >= 0 || raw.indexOf(':') >= 0;
+            StringBuilder sb = new StringBuilder("\"kyuhachi\" ");
+            if (isPath) sb.append("\"--gamefile\" \"").append(raw.replace("\"", "")).append("\" ");
+            else sb.append("\"").append(raw.replace("\"", "")).append("\" ");
+            if (!entry.isEmpty()) sb.append("\"--entry\" \"").append(entry.replace("\"", "")).append("\" ");
+            sb.append("\n");
+            java.io.FileWriter w = new java.io.FileWriter(new java.io.File(getFilesDir(), "next_args.txt"), false);
+            w.write(sb.toString());   // p688: kha_take_nextargs skips token 0
+            w.close();
+            android.util.Log.i(TAG, "FE intent -> " + sb.toString().trim());
+        } catch (Exception e) { android.util.Log.v(TAG, "FE intent write fail " + e); }
+    }
     private void khFeIntent_(android.content.Intent it) {
         if (it == null) return;
-        if (!android.content.Intent.ACTION_VIEW.equals(it.getAction())) return;
-        if (sFeTaken) { android.util.Log.i(TAG, "FE intent ignored (already running)"); return; }
-        android.net.Uri d = it.getData();
-        if (d == null) { android.util.Log.i(TAG, "FE intent no data"); return; }
-        String path = null;
-        String sch = d.getScheme();
-        if (sch == null) { String s = d.toString(); if (s != null && s.startsWith("/")) path = s; }
-        else if (sch.equals("file")) path = d.getPath();
-        else if (sch.equals("content")) path = khFeCopy_(d);
-        if (path == null || path.isEmpty() || path.indexOf('"') >= 0) {
-            android.util.Log.i(TAG, "FE intent unusable: " + d); return; }
+        String act = it.getAction();
+        boolean khView = android.content.Intent.ACTION_VIEW.equals(act);
+        boolean khSend = android.content.Intent.ACTION_SEND.equals(act);
+        boolean khMainData = android.content.Intent.ACTION_MAIN.equals(act) && it.getData() != null;
+        if (!khView && !khSend && !khMainData) return;
+        String id = null, path = null, entry = null;
         try {
-            java.io.FileWriter w = new java.io.FileWriter(new java.io.File(getFilesDir(), "next_args.txt"), false);
-            w.write("\"kyuhachi\" \"--gamefile\" \"" + path + "\"\n");   // p688: kha_take_nextargs skips token 0
-            w.close();
-            android.util.Log.i(TAG, "FE intent -> --gamefile " + path);
-        } catch (Exception e) { android.util.Log.v(TAG, "FE intent write fail " + e); }
+            android.os.Bundle ex = it.getExtras();
+            id = khFeStr_(ex, "game_id", "game"); if (id == null) id = khFeStr_(ex, "id", null);
+            path = khFeStr_(ex, "gamefile", "path"); if (path == null) path = khFeStr_(ex, "file", "folder"); if (path == null) path = khFeStr_(ex, "gamefolder", null);
+            entry = khFeStr_(ex, "entry", "entry_name");
+        } catch (Exception ignored) { }
+        android.net.Uri stream = null;
+        if (khSend) { try { Object o = it.getParcelableExtra(android.content.Intent.EXTRA_STREAM); if (o instanceof android.net.Uri) stream = (android.net.Uri) o; } catch (Exception ignored) { } }
+        String text = null;
+        try { CharSequence cs = it.getCharSequenceExtra(android.content.Intent.EXTRA_TEXT); if (cs != null) text = cs.toString(); } catch (Exception ignored) { }
+        if (path == null && stream != null) {
+            String sch = stream.getScheme();
+            if ("file".equals(sch)) path = stream.getPath();
+            else if ("content".equals(sch)) path = khFeCopy_(stream);
+            else if (sch == null) { String s = stream.toString(); if (s != null && s.startsWith("/")) path = s; }
+        }
+        if (path == null && text != null) { String s = text.trim(); if (s.startsWith("/") || s.matches("(?s)^[A-Za-z]:\\\\.*") || s.matches("(?s)^[A-Za-z]:/.*")) path = s; }
+        android.net.Uri d = it.getData();
+        if (path == null && id == null && d != null) {
+            String sch = d.getScheme();
+            if (sch == null) { String s = d.toString(); if (s != null && s.startsWith("/")) path = s; }
+            else if (sch.equals("file")) path = d.getPath();
+            else if (sch.equals("content")) path = khFeCopy_(d);
+        }
+        String raw = (path != null && !path.isEmpty()) ? path : id;
+        if (raw == null || raw.isEmpty() || raw.indexOf('"') >= 0) { android.util.Log.i(TAG, "FE intent unusable: " + it); return; }
+        khFeEmit_(raw, entry == null ? "" : entry);
     }
     private String khFeCopy_(android.net.Uri d) {   // SAF -> getCacheDir()/fe_inbox, newest 3 kept
         try {

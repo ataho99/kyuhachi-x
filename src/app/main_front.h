@@ -101,6 +101,7 @@ static int gh_main_args(int argc, char * argv[], std::string & id) {
         else if (a == "--addwork" && i + 1 < argc) gApp.addwork_cli = argv[++i];
         else if (a == "--gamefolder" && i + 1 < argc) gApp.gamefolder_cli = argv[++i];
         else if (a == "--gamefile" && i + 1 < argc) gApp.gamefile_cli = argv[++i];   /* p684 */
+        else if (a == "--fetest" && i + 1 < argc) gApp.fetest_raw = argv[++i];   /* K-184 #9: 인텐트 인자 판정 시험(PC) */
         else if (a == "--scanonly") gApp.scanonly = true;
         else if (a == "--dry") gApp.aw_dry = true;
         else if (a == "--report" && i + 1 < argc) gApp.report_dir = argv[++i];
@@ -168,7 +169,7 @@ static int gh_main_audio_prof(std::string & id, const bool & ui_mode) {
 #endif
         }
     }
-    if (!ui_mode && gApp.uitest_dir.empty() && !(id.empty() && (gApp.scanonly || !gApp.addwork_cli.empty())) && !gh_profile(id, gApp.prof_)) {
+    if (!ui_mode && gApp.uitest_dir.empty() && !(id.empty() && (gApp.scanonly || !gApp.addwork_cli.empty() || !gApp.fetest_raw.empty() || !gApp.gamefile_cli.empty())) && !gh_profile(id, gApp.prof_)) {
 #ifdef __ANDROID__
         gh_log("usage: gensei_host <hukyou|kaitou|kitan|torimono> [--imgdir D] [--out D] [--headless] [--sec N] [--shot a,b]");  /* K-034 */
 #else

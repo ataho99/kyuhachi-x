@@ -1,4 +1,5 @@
 #pragma once
+#include "app/kh_datadir.h"  /* K-171b: root 하위 우선 (1단계 경로 층) */
 /* android_ext.h -- t137 (지시 #490, 공지 482~486): 안드로이드 전용.
  * 라이브러리 기본 폴더 = 내부 저장소/Kyuhachi (games\ fonts\), 등록 폴더 목록, 패드 라벨 방식, 소리 버퍼, 앱 생명주기·장치 로그, 상태 불러오기 진단.
  * 설정은 <앱 폴더>\android.ini (padlayout_android= auto|retro|xbox · sndbuf= 0..3 · cpucore_android= 0|1 · lib= 경로 여러 줄). settings.ini 키는 건드리지 않는다. (K-001) */
@@ -78,20 +79,92 @@ static void kha_cfg_load(void) {
     gh_log("KHA cfg: padlayout_android=%s sndbuf=%d libs=%d", ov::g_lblcfg == 1 ? "retro" : ov::g_lblcfg == 2 ? "xbox" : "auto", ov::g_sndbuf, (int)g_kha_libs.size());
 }
 static void kha_cfg_save(void) {
+    std::string keep_dd = khd::read_datadir_ini(gApp.exedir);   /* K-171b 2단계: datadir= 유지(덮어쓰기 때 지우지 않는다) */
+    std::string keep_sd = khd::read_ini_value(gApp.exedir, "savedir");   /* K-171b-fix: savedir= 핀 유지 */
+    std::string keep_mg = khd::read_ini_value(gApp.exedir, "migrated");   /* K-171b-3: 이전 완료 표시 유지 */
     FILE * f = fopen(kha_cfgpath().c_str(), "w"); if (!f) { gh_log("KHA cfg: save failed"); return; }
     fprintf(f, "padlayout_android=%s\nsndbuf=%d\n", ov::g_lblcfg == 1 ? "retro" : ov::g_lblcfg == 2 ? "xbox" : "auto", ov::g_sndbuf);
     fprintf(f, "cpucore_android=%d\n", ov::g_cpucore);   /* t733 (K-001) */
     for (auto & d : g_kha_libs) fprintf(f, "lib=%s\n", d.c_str());
     if (!ov::g_kha_fontdir.empty()) fprintf(f, "fontdir=%s\n", ov::g_kha_fontdir.c_str());   /* E3R */
+    if (!keep_dd.empty()) fprintf(f, "datadir=%s\n", keep_dd.c_str());   /* K-171b 2단계 */
+    if (!keep_sd.empty()) fprintf(f, "savedir=%s\n", keep_sd.c_str());   /* K-171b-fix */
+    if (!keep_mg.empty()) fprintf(f, "migrated=%s\n", keep_mg.c_str());   /* K-171b-3 */
     fclose(f);
 }
+static void kha_datadir_startup(ui::Ui & U) {   /* K-171b 2단계: 시작 묻기(창이 뜬 뒤, 메뉴 있을 때만) */
+    kha_datadir_startup_core(U, gApp.exedir, gh_all_files_ok(), kha_run_kind());
+}
+static bool kha_datadir_pick(void) {   /* K-171b 2단계: 설정 줄·묻기 공통(고르면 저장) */
+    std::string d;
+    if (!gh_folder_explorer(phr_("데이터 폴더"), d)) { gh_log("K171B2 pick cancel"); return false; }
+    while (d.size() > 1 && (d.back() == '/' || d.back() == '\\')) d.pop_back();
+    if (!plat::exists(d)) { gh_log("K171B2 pick missing %s", d.c_str()); return false; }
+    {   /* K-194: 게임 폴더(와 그 안)·기본 폴더의 games/saves 는 데이터 폴더로 받지 않는다(세이브 위치가 헷갈림 - 토르 실사용) */
+        std::string gf = gApp.ui_.gamefolder; while (gf.size() > 1 && (gf.back() == '/' || gf.back() == '\\')) gf.pop_back();
+        const std::string df = khd::default_root();
+        auto lc_ = [](std::string v) { for (char & c : v) if (c >= 'A' && c <= 'Z') c = (char)(c - 'A' + 'a'); return v; };   /* 대소문자만 다른 Games/Saves 도 같은 폴더(안드 공유 저장소) */
+        auto in_ = [&](const std::string & b0) { const std::string a = lc_(d), b = lc_(b0); return !b.empty() && (a == b || (a.size() > b.size() && a.compare(0, b.size(), b) == 0 && (a[b.size()] == '/' || a[b.size()] == '\\'))); };
+        if ((lc_(gf) != lc_(df) && in_(gf)) || in_(df + "/games") || in_(df + "/saves")) { gh_log("K194 pick refused (game or save folder) %s", d.c_str()); gh_msgbox(phr_("게임 폴더나 세이브 폴더는 데이터 폴더로 고를 수 없습니다. 그 바깥 폴더를 골라 주세요.")); return false; }
+    }
+    std::string old_root = khd::root_for(gApp.exedir);   /* K-171b-3: 이전 원본(바꾸기 전 root) */
+    if (khd::save_datadir_ini(gApp.exedir, d) != 0) { gh_log("K171B2 pick save fail"); return false; }
+    khd::set_session_root(std::string());
+    kha_datadir_refresh(gApp.exedir);
+    bool follow_ = khd::follow_gamefolder(gApp.ui_.gamefolder, d);
+    if (!follow_ && !old_root.empty() && gApp.ui_.gamefolder == khd::ujoin(old_root, "games")) { gApp.ui_.gamefolder = khd::ujoin(d, "games"); follow_ = true; }   /* K-197: 데이터 폴더를 따라갔던 게임 폴더는 되돌릴 때도 따라온다(토르: games/games 에 남던 것) */
+    if (follow_) { ui::settings_save(gApp.ui_, gApp.cfgpath); gh_log("K171B2 pick follow gamefolder -> %s", gApp.ui_.gamefolder.c_str()); }
+    if (g_kha_datadir_missing) {   /* K-171b-fix2 ②: 묻기 전 대체 파생 savedir 은 옛 위치가 아니라 핀 제외 */
+        gh_log("K171B2 pin skipped (previous datadir was missing)");
+        g_kha_datadir_missing = false;
+    } else kha_datadir_pin(gApp.exedir, gApp.savedir, gApp.ui_.gamefolder + "/saves");   /* K-171b-fix */
+    kha_datadir_migrate_run(gApp.exedir, gApp.ui_.gamefolder, old_root, KHA_BASE, gh_all_files_ok());   /* K-171b-3: 새 폴더에 없는 것만 복사 */
+    gApp.note = std::string(phr_("데이터 폴더")) + ": " + d; gApp.note_until = SDL_GetTicks() + 6000u;
+    gh_log("K171B2 pick ok root=%s", d.c_str());
+    return true;
+}
+static void kha_datadir_first_no(void) {   /* K-171b-fix3 ④: 첫 묻기 No/× = 기본 폴더 유지 + 기록(다시 묻지 않음) */
+    const std::string d = khd::default_root();
+    if (khd::save_datadir_ini(gApp.exedir, d) != 0) { gh_log("K171B2 first no save fail"); return; }
+    khd::set_session_root(std::string());
+    kha_datadir_refresh(gApp.exedir);
+    gApp.note = std::string(phr_("데이터 폴더")) + ": " + d; gApp.note_until = SDL_GetTicks() + 6000u;
+    gh_log("K171B2 first no -> default saved %s", d.c_str());
+}
 static void kha_lib_init(void) {
+    const std::string dd = khd::read_datadir_ini(gApp.exedir);
+    g_kha_datadir_missing = (!dd.empty() && !plat::exists(dd));   /* K-171b-fix2 ①: 지정 폴더가 없으면 만들지도 따라가지도 않는다 */
+    if (g_kha_datadir_missing) {
+        gh_log("K171B2 datadir missing %s (no mkdir/follow/migrate; ask at menu)", dd.c_str());
+    } else {
     if (gh_all_files_ok()) {
-        std::string b = KHA_BASE; plat::mkdir(b); plat::mkdir(b + "/games"); plat::mkdir(b + "/fonts");
-        std::string g = b + "/여기에_넣으세요.txt";
+        std::string b = khd::root_for(gApp.exedir);   /* K-171b: 지정 datadir=, 없으면 KHA_BASE */
+        if (b.empty()) b = KHA_BASE;
+        plat::mkdir(b); plat::mkdir(khd::ujoin(b, "games")); plat::mkdir(khd::ujoin(b, "fonts"));
+        std::string g = khd::ujoin(b, "여기에_넣으세요.txt");
         if (!plat::exists(g)) { FILE * f = fopen(g.c_str(), "w"); if (f) { fputs(phr_("games 폴더 안에 게임 폴더(.fdi .hdi .d88 등)를 넣고 앱에서 「다시 검색」을 누르세요.\nfonts 폴더에는 글꼴 BMP 를 넣으세요.\n"), f); fclose(f); } }
     }
-    if (gApp.ui_.gamefolder.empty()) { gApp.ui_.gamefolder = std::string(KHA_BASE) + "/games"; ui::settings_save(gApp.ui_, gApp.cfgpath); gh_log("KHA default game folder = %s", gApp.ui_.gamefolder.c_str()); }
+    std::string r0 = khd::root_for(gApp.exedir);   /* K-171b: gamefolder 가 기본값이면 root\games 를 따라간다 */
+    if (r0.empty()) r0 = KHA_BASE;
+    const std::string rgames = khd::ujoin(r0, "games");
+    if (gApp.ui_.gamefolder.empty()) { gApp.ui_.gamefolder = rgames; ui::settings_save(gApp.ui_, gApp.cfgpath); gh_log("KHA default game folder = %s", gApp.ui_.gamefolder.c_str()); }
+    else if (gApp.ui_.gamefolder == std::string(KHA_BASE) + "/games" && gApp.ui_.gamefolder != rgames) {   /* K-171b: 기본 위치 쓰던 사람은 새 root 를 따라감. 직접 지정은 유지 */
+        gApp.ui_.gamefolder = rgames;
+        gh_log("KHA game folder follows datadir = %s", gApp.ui_.gamefolder.c_str());
+    }
+    }   /* K-171b-fix2 ① 끝 */
+    {   /* K-171b-fix: 권한 거부면 파일 층 전체를 앱 폴더로(묻지도 저장도 않고). 메뉴 묻기보다 먼저(창 전) 확정한다 */
+        const bool pok = gh_all_files_ok();
+        khd::set_user_writable(pok);
+        if (!pok && khd::session_root() != gApp.exedir) {
+            khd::set_session_root(gApp.exedir);
+            gh_log("K171B2 perm denied -> app fallback (not saved) [lib]");
+        }
+    }
+    if (!g_kha_datadir_missing) {   /* K-171b-fix3 ③: 시작 이전은 창이 뜬 뒤 실행(진행 화면이 보이게). 여기서 세우고 gh_main_window 끝에서 돌린다 */
+        g_kha_migrate_pending = true;
+        gh_log("K171B3 deferred (runs after window)");
+    }
 }
 static int gh_scan_gamefolder(const char * why);
 static void gh_android_savedir(void);
@@ -112,7 +185,7 @@ static int kha_scan_extra(const char * why) {
     int tot = 0;
     for (auto & d : g_kha_libs) {
         std::string dir = aw::u8_to_acp(d); if (!aw::dir_exists(dir)) { gh_log("KHA registered folder missing: %s", dir.c_str()); continue; }
-        std::vector<aw::Work> ws; aw::collect(dir, 3, ws); aw::Summary S = gh_add_works(ws, why);
+        std::vector<aw::Work> ws; aw::collect(dir, 3, ws, true, true); aw::Summary S = gh_add_works(ws, why);
         gh_log("KHA registered folder %s: candidates %d, added %d", dir.c_str(), (int)ws.size(), S.added); tot += S.added;
     }
     return tot;
@@ -123,9 +196,12 @@ static void kha_lib_add(const std::string & d) {
 }
 static void kha_lib_clear(void) { g_kha_libs.clear(); kha_cfg_save(); }
 static void kha_font_dirs(std::vector<std::string> & out) {   /* E3R: ①fontdir ②내부 ③SD ④등록 (⑤앱은 호출 쪽) */
+    /* K-171b: ② = root\fonts (datadir= 지정값, 없으면 KHA_BASE). SD·등록 후보는 유지. */
     out.clear();
     if (!ov::g_kha_fontdir.empty()) out.push_back(ov::g_kha_fontdir);
-    out.push_back(std::string(KHA_BASE) + "/fonts");
+    { std::string r0 = khd::root_for(gApp.exedir);
+      if (r0.empty()) r0 = KHA_BASE;
+      out.push_back(khd::ujoin(r0, "fonts")); }
     if (gh_all_files_ok()) {   /* E3R: 권한 없으면 SD 후보 스킵 */
         DIR * d = opendir("/storage");
         if (d) {
@@ -266,7 +342,8 @@ static void kha_seed_assets(void) {
         { "kha/flags.ini", "res\\flags.ini" }, { "kha/gamecontrollerdb.txt", "res\\gamecontrollerdb.txt" },
         { "kha/strings_ko.txt", "strings_ko.txt" }, { "kha/strings_en.txt", "strings_en.txt" }, { "kha/strings_ja.txt", "strings_ja.txt" },
         { "kha/gamedb.ini", "gamedb.ini" }, { "kha/gamedb_nk.tsv", "gamedb_nk.tsv" }, { "kha/gamedb_nk_boot.tsv", "gamedb_nk_boot.tsv" }, { "kha/gamedb_nk_stem.tsv", "gamedb_nk_stem.tsv" }, { "kha/library_meta.tsv", "library_meta.tsv" } };   /* v076zu #4102-48: 작품 제목·소개 표(앱 안 기본표) */   /* #L5: 기동 상태표(빌드 때 assets/kha 에 복사) */
-    plat::mkdir(gApp.exedir + "\\res"); plat::mkdir(gApp.exedir + "\\res\\fonts"); plat::mkdir(gApp.exedir + "\\res\\rhythm"); plat::mkdir(gApp.exedir + "\\res\\shaders"); plat::mkdir(gApp.exedir + "\\res\\disk-noises"); plat::mkdir(gApp.exedir + "\\res\\fonts\\menu"); plat::mkdir(gApp.exedir + "\\music");   /* K-109: music 폴더도 미리 만든다 */
+    /* K-171b: 앱 내장 풀기 대상(아래 T 표)은 앱 폴더 그대로 — khd::app_sub 으로만 짓는다 */
+    plat::mkdir(gApp.exedir + "\\res"); plat::mkdir(khd::app_sub(gApp.exedir, "fonts")); plat::mkdir(khd::app_sub(gApp.exedir, "rhythm")); plat::mkdir(gApp.exedir + "\\res\\shaders"); plat::mkdir(khd::app_sub(gApp.exedir, "disk-noises")); plat::mkdir(gApp.exedir + "\\res\\fonts\\menu"); plat::mkdir(khd::app_sub(gApp.exedir, "music"));   /* K-109: music 폴더도 미리 만든다 */
     int made = 0, have = 0, miss = 0;
     for (auto & p : T) {
         std::string dst = gApp.exedir + "\\" + p[1]; if (plat::exists(dst) && strncmp(p[1], "strings_", 8) != 0 && strncmp(p[1], "gamedb_nk_boot", 14) != 0 && strncmp(p[1], "gamedb_nk_stem", 14) != 0 && strncmp(p[1], "library_meta", 12) != 0 && strncmp(p[1], "res\\shaders\\pc98_crt", 20) != 0 && strncmp(p[1], "res\\fonts\\menu\\", 15) != 0 && strncmp(p[1], "res\\fonts\\kr_mg15", 17) != 0) { have++; continue; }   /* 4: 문구 파일은 APK 것으로 매번 갱신(사용자 덮어쓰기는 strings.txt) */

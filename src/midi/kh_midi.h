@@ -13,18 +13,25 @@
 #ifdef KH_USE_FLUIDSYNTH
 
 #include <stdint.h>
+#include <string>   /* K-173: ext lists */
+#include <vector>   /* K-173: ext lists */
 
 #include "midi/kh_midi_fluid.h"
 #ifdef KH_USE_MT32
 #include "midi/kh_midi_mt32.h"
 #endif
+#if defined(_WIN32)
+#include "midi/kh_midi_win32.h"   /* K-173: 실기 MIDI 출력 백엔드 (윈도만) */
+#endif
 
 /* Backend ids. KH_SYNTH_GM keeps the exact fluid call sequence.
- * K-083: CM-32L 추가. g_cur(열린 엔진)는 GM/MT32계, g_want(요청값)는 0/1/2. */
+ * K-083: CM-32L 추가. g_cur(열린 엔진)는 GM/MT32계, g_want(요청값)는 0/1/2.
+ * K-173: 3 = 외부 MIDI 장치 (윈도 winmm만, 안드에서는 GM으로 폴백). */
 enum kh_midi_synth {
     KH_SYNTH_GM = 0,
     KH_SYNTH_MT32 = 1,
-    KH_SYNTH_CM32L = 2
+    KH_SYNTH_CM32L = 2,
+    KH_SYNTH_EXT = 3
 };
 
 /* Open the chosen backend (closes the other). GM reuses the fluid begin args
@@ -94,6 +101,27 @@ void kh_midi_log_count_sel(void);
 
 /* K-085: SysEx + 채널 상태 기억 비우기 (새 게임 시작 시). */
 void kh_midi_clear_mem(void);
+
+#if defined(_WIN32)
+/* K-173: 외부 장치 선택 문자열 (settings midi_extdev, "" = 기본 매퍼).
+ * 다음 Begin 때 읽는다. 바뀌면 apply_game이 다시 연다. */
+void kh_midi_ext_set_device(const char *devconf);
+
+/* K-173: 외부 장치 목록. confs[i] = 저장 문자열("" = 기본 매퍼, 그 밖은
+ * 장치 번호 문자열). raws[i] = 장치 원시 이름(0번은 ""). UI 표시용. */
+void kh_midi_ext_lists(std::vector<std::string> &confs, std::vector<std::string> &raws);
+
+/* K-173: 외부 열기 실패 뒤 폴백 안내 문구, 아니면 NULL (표시 전용). */
+const char *kh_midi_ext_note(void);
+
+/* K-173: 열린 백엔드 전부 all-notes-off (일시정지·배속·종료·전환, mute 없음). */
+void kh_midi_all_notes_off(void);
+
+/* K-173: 시험 전용 (uitest exttest 토큰). devconf로 열어 고정 바이트를
+ * 먹이고 닫는다. off0/off1 = 덤프 속 게임 바이트 구간 (덤프 비교용).
+ * 로그는 호출자가 gh_log로 남긴다. 성공 0 (외부 열림), -1 (폴백). */
+int kh_midi_ext_test(const char *devconf, const char *dumppath, long *off0, long *off1);
+#endif
 
 /* K-077: in-game menu / background pause. on=true: all notes off on both
  * backends + dispatcher mutes MIDI render (mixer keeps FM/PCM/CD/menu SFX).

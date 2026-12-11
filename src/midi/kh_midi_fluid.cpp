@@ -12,6 +12,7 @@
 #ifdef KH_USE_FLUIDSYNTH
 
 #include "midi/kh_midi_fluid.h"
+#include "app/kh_datadir.h"  /* K-171b: root\soundfonts 우선 (1단계 경로 층) */
 
 #include <cstddef>
 #include <cstdint>
@@ -52,6 +53,25 @@
 #if defined(__ANDROID__)
 #include <SDL_system.h>  /* K-013b: SDL_AndroidGetExternalStoragePath (외부 저장소) */
 #endif
+
+/* K-171b: root\soundfonts 후보 (전역 — gm_default_dir(익명 ns 안)에서 :: 로 부른다).
+ * PC 시험(KH_DATADIR) → 시험 root. 안드 → datadir=, 없으면 KHA_BASE. 비어 있으면 "". */
+static std::string gm_user_dir(void) {
+    std::string user;
+#ifdef _WIN32
+    { std::string tu = khd::test_root();
+      if (!tu.empty()) user = khd::ujoin(tu, "soundfonts"); }
+#elif defined(__ANDROID__)
+    { std::string appd;
+      const char *ip = SDL_AndroidGetInternalStoragePath();
+      if (ip && *ip) appd = ip;
+      std::string r = khd::root_for(appd);
+      if (!r.empty()) user = khd::ujoin(r, "soundfonts"); }
+#endif
+    return user;
+}
+
+static std::string first_soundfont(const char *dir);   /* K-132: 전역 정의(아래). 익명 ns 안 gm_default_dir에서 본다 */
 
 namespace {
 
@@ -373,10 +393,22 @@ std::string join_path(const char *dir, const char *name) {
 
 /* K-013b: GM default dir.
  * Windows: <exe dir>\KH_MIDI_GM_DIR (기존 동작 유지).
- * Android: 외부 저장소(SDL_AndroidGetExternalStoragePath) 기준 soundfonts.
+ * Android: 사용자 데이터 폴더(root)\soundfonts 에 SF 가 있으면 그것, 비어 있으면
+ * 기존 외부 저장소(SDL_AndroidGetExternalStoragePath) 기준 soundfonts.
+ * PC 시험(KH_DATADIR): 시험 root\soundfonts 에 SF 가 있으면 그것, 비어 있으면 exe 옆.
  * miss면 기존 동작(무음 + begin의 stderr 1줄) 유지. */
 std::string gm_default_dir(void) {
     std::string base(KH_MIDI_GM_DIR);
+    std::string user = gm_user_dir();   /* K-171b: root\soundfonts 후보 (전역 static, 위 정의) */
+    if (!user.empty() && !first_soundfont(user.c_str()).empty()) {   /* K-171b: root 우선 (전역 K-132; 익명 ns 안이라 비한정 호출) */
+#ifdef __ANDROID__
+        __android_log_print(ANDROID_LOG_INFO, "kh", "K171B soundfonts user dir %s", user.c_str());
+#else
+        fprintf(stderr, "K171B soundfonts user dir %s\n", user.c_str());
+        fflush(stderr);
+#endif
+        return user;
+    }
 #ifdef _WIN32
     wchar_t mp[MAX_PATH]; /* K-018j: W로 뽑아 UTF-8로 (A는 ACP라 한글 깨짐) */
     DWORD n = GetModuleFileNameW(NULL, mp, MAX_PATH);
@@ -467,7 +499,7 @@ void kh_fluid_set_rate(unsigned freq) {
     }
 }
 
-/* K-132: first *.sf2 / *.sf3 in a folder (name order), "" if none */
+/* K-132: first *.sf2 / *.sf3 in a folder (name order), "" if none (전역 정의는 여기 그대로) */
 static std::string first_soundfont(const char *dir) {
     std::string best;
     if (dir == NULL || dir[0] == '\0') return best;
@@ -480,12 +512,24 @@ static std::string first_soundfont(const char *dir) {
 #ifdef _WIN32
     const std::string pat = join_path(dir, "*.sf?");   /* K-135: UTF-8 경로 (한글 폴더) */
     wchar_t wpat[1024];
-    if (MultiByteToWideChar(CP_UTF8, 0, pat.c_str(), -1, wpat, 1024) <= 0) return best;
-    WIN32_FIND_DATAW fd;
-    HANDLE h = FindFirstFileW(wpat, &fd);
-    if (h != INVALID_HANDLE_VALUE) {
-        do { char u[780]; if (WideCharToMultiByte(CP_UTF8, 0, fd.cFileName, -1, u, (int)sizeof u, NULL, NULL) > 0) take(u); } while (FindNextFileW(h, &fd));
-        FindClose(h);
+    bool have = false;
+    /* K-171b: K-018j와 같은 방식 — 1차 UTF-8, 실패·빈 결과면 ACP 재시도(한글 경로 시험 root). */
+    for (int pass = 0; pass < 2 && !have; pass++) {
+        BOOL ok = FALSE;
+        if (pass == 0) ok = MultiByteToWideChar(CP_UTF8, 0, pat.c_str(), -1, wpat, 1024) > 0;
+        else ok = MultiByteToWideChar(CP_ACP, 0, pat.c_str(), -1, wpat, 1024) > 0;
+        if (!ok) continue;
+        WIN32_FIND_DATAW fd;
+        HANDLE h = FindFirstFileW(wpat, &fd);
+        if (h != INVALID_HANDLE_VALUE) {
+            do {
+                char u[780];
+                int cvt = (pass == 0) ? WideCharToMultiByte(CP_UTF8, 0, fd.cFileName, -1, u, (int)sizeof u, NULL, NULL)
+                                      : WideCharToMultiByte(CP_ACP, 0, fd.cFileName, -1, u, (int)sizeof u, NULL, NULL);
+                if (cvt > 0) { take(u); have = true; }
+            } while (FindNextFileW(h, &fd));
+            FindClose(h);
+        }
     }
 #else
     if (DIR *d = opendir(dir)) { while (struct dirent *de = readdir(d)) take(de->d_name); closedir(d); }

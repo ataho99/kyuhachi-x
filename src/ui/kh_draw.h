@@ -384,6 +384,9 @@ static std::string kh_lbl(std::string s) { int m = g_lblcfg ? g_lblcfg : (gensei
 #define KH_SNDLABEL phr_("소리 출력 장치")
 static std::string kh_lbl(std::string s) { return s; }
 #endif
+static std::string g_kha_datadir;   /* K-171b 2단계: 표시용 현재 root(빈칸=미갱신, 앱 층이 갱신) */
+static bool g_kha_datadir_dflt = false;   /* K-171b 2단계: datadir= 없음(기본 폴더 상태) */
+static bool g_kha_datadir_ui = false;   /* K-171b 2단계: 설정에 데이터 폴더 줄 표시(안드·PC 진단만) */
 static std::string help_common(std::string s) {   /* 장치와 무관한 잘림 수정: 구분 「, 」 → 공백 두 칸, 끝의 외로운 「×」 에 「:나감」 */
     s = help_rep(s, ", ", "  ");
     const std::string x = "×"; if (s.size() >= x.size() && s.compare(s.size() - x.size(), x.size(), x) == 0) s += phr_(":나감");

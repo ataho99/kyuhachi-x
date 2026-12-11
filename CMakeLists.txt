@@ -246,6 +246,12 @@ if(KH_USE_FLUIDSYNTH)
   target_compile_definitions(kh_host PRIVATE KH_USE_FLUIDSYNTH)  # K-011: devinit MPU401_Init() 가드용 (OFF 영향 0)
   kh_obj(kh_mpuhook ${SRC}/kh_mpu401_hook.cpp)  # K-011: MPU-401 포트 → kh_midi_fluid
   target_compile_definitions(kh_mpuhook PRIVATE KH_USE_FLUIDSYNTH)
+  if(WIN32)   # K-173: 실기 MIDI 출력 백엔드 (winmm.lib는 기존 KH_LIBS_SYS에 있음)
+    kh_obj(kh_win32 ${SRC}/midi/kh_midi_win32.cpp)
+    target_compile_definitions(kh_win32 PRIVATE KH_USE_FLUIDSYNTH)
+    target_include_directories(kh_win32 PRIVATE ${KH_INC_BASE})
+    string(APPEND KH_RSP "\"$<TARGET_OBJECTS:kh_win32>\"\n")
+  endif()
   target_compile_definitions(kh_mixer PRIVATE KH_USE_FLUIDSYNTH)  # K-011c: core mixer output fluid add (OFF 영향 0)
   target_include_directories(kh_mpuhook PRIVATE "${KH_FLUID_DIR}/include" "${CMAKE_BINARY_DIR}/fluidsynth/include" ${KH_INC_BASE})  # K-011: K-012 교훈, fluid 먼저
   # Umbrella fluidsynth.h + version.h are

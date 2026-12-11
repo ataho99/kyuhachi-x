@@ -100,6 +100,7 @@ static void gh_bda_dump(const char * tag) {
 }
 
 /* t36cd: 내장 DOS 부팅 — sdlmain.cpp 의 VM_Boot_DOSBox_Kernel() 중 "dos_kernel_disabled" 분기를 그대로 옮긴 것(마우스·메뉴 항목 제외) */
+bool MEM_unmap_physmem(Bitu start,Bitu end);   /* K-188 */
 static bool gh_boot_dos_kernel() {
     void DOS_Startup(Section *); void DRIVES_Startup(Section *); void DOS_InitClock(); void DOS_KeyboardLayout_Startup(Section *); void XMS_Startup(Section *); void EMS_Startup(Section *);
     void SHELL_MessagesInit(); void CONFIGSHELL_Init(); void CONFIGSHELL_Run(); void SHELL_Init(); void AUTOEXEC_Startup(Section *); void MSCDEX_Startup(Section *); void SHELL_Run();
@@ -181,6 +182,14 @@ bool VM_Boot_DOSBox_Kernel() {
     MEM_BlockWrite((PhysPt)(load_seg << 4u), bootarea.rawdata, bootsize);
     gh_log("boot: loaded %u bytes at %04x:0000 (stack_seg=%04x)", bootsize, load_seg, (unsigned)stack_seg);
     DispatchVMEvent(VM_EVENT_GUEST_OS_BOOT);
+    /* K-188 (#12): 게스트 OS 부팅 때 D0000-DFFFF 가 ROM 으로 남으면(RemoveEMSPageFrame) NEC EMM386 /UMB 가 UMB 를 0KB 로 잡는다.
+     * 실기처럼 빈 영역으로 둔다. 시험용 끄기: 환경변수 KH_UMB=0 */
+    {
+        const char * ue = getenv("KH_UMB");
+        const bool on = !(ue && !strcmp(ue, "0"));
+        const bool ok = on && MEM_unmap_physmem(0xD0000, 0xDFFFF);
+        gh_log("UMB window D0000-DFFFF %s", ok ? "open" : "kept");
+    }
 
     SegSet16(cs, (uint16_t)load_seg);
     SegSet16(ds, 0x0000);

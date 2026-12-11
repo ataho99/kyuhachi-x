@@ -97,33 +97,47 @@ static void calc_layout(Lay & L, int W, int H, float d) {
         L.collapsed = false; L.tabK = {}; L.tabP = {}; L.big = false; L.nbig = 0; L.nk0 = 0; L.kb = Rect{}; L.hasPlace = false; L.placeR = {};
         auto place = [&](int idx, float x, float y, float w, float h) { if (idx < 0 || L.nk0 >= 128) return; const int x0 = X(x), x1 = X(x + w), y0 = Y(y), y1 = Y(y + h); L.k0i[L.nk0] = idx; L.k0r[L.nk0] = { x0, y0, x1 - x0, y1 - y0 }; L.nk0++; };
         const bool BSW = (kbov::g_kset == 1 && kbov::g_kswap[1] != 0);   /* K-039 B 스왑ON = 키 2줄 위·트랙패드+L·R 아래로 뒤집기 */
-        const float ky = BSW ? 106.0f : 620.0f, py = BSW ? 576.0f : 106.0f;
-        auto row = [&](float x0, float wtot, int r, const char * const * lb, const int * wt, int n) { float sum = 0; for (int i = 0; i < n; i++) sum += (float)wt[i]; const float u = (wtot - 4.0f * (float)(n - 1)) / sum; float x = x0; for (int i = 0; i < n; i++) { const float w = u * (float)wt[i]; place(kbov::find_label(lb[i]), x, ky + 208.0f * (float)r, w, 200.0f); x += w + 4.0f; } };
-        static const char * const n0[] = { "ESC", "1", "2", "3", "4", "STOP", "COPY", "CTRL", "A" }; static const int nw0[] = { 1, 1, 1, 1, 1, 1, 1, 1, 1 };
-        static const char * const n1[] = { "S", "D", "RET", "SPACE", "TAB", "EN", "LT", "DN", "UP", "RT" }; static const int nw1[] = { 1, 1, 1, 2, 1, 1, 1, 1, 1, 1 };
-        {   /* K-095: B 윗 키줄 배치칸 제거 — 9키가 K-091 이전처럼 폭을 다시 채움 */
-            row(8.0f, 1224.0f, 0, n0, nw0, 9);
-        }
-        row(8.0f, 1224.0f, 1, n1, nw1, 10);   /* 아랫 키줄 S~▶ */
+        const float ky = BSW ? 110.0f : 644.0f, py = BSW ? 544.0f : 110.0f;   /* K-182: 슨상이 편집기에서 짠 B 배치(키 세 줄, 오른쪽 역T). 기본 = 패드 위·키 아래, 위아래 = 편집기에서 본 모양 */
+        struct KP { const char * lb; short x, row, w; };   /* x·w = 1240 기준, row 0~2 (줄 간격 144, 높이 134) */
+        static const KP kp[] = {
+            { "ESC", 10, 0, 146 }, { "CTRL", 163, 0, 146 }, { "SHIFT", 316, 0, 146 }, { "STOP", 469, 0, 146 }, { "COPY", 620, 0, 146 }, { "1", 775, 0, 146 }, { "2", 928, 0, 146 }, { "3", 1081, 0, 146 },
+            { "A", 10, 1, 146 }, { "S", 163, 1, 146 }, { "D", 316, 1, 146 }, { "RET", 469, 1, 299 }, { "UP", 928, 1, 146 },
+            { "Z", 10, 2, 146 }, { "X", 163, 2, 146 }, { "C", 316, 2, 146 }, { "SPACE", 469, 2, 299 }, { "LT", 775, 2, 146 }, { "DN", 928, 2, 146 }, { "RT", 1081, 2, 146 } };
+        for (size_t i = 0; i < sizeof(kp) / sizeof(kp[0]); i++) place(kbov::find_label(kp[i].lb), (float)kp[i].x, ky + 144.0f * (float)kp[i].row, (float)kp[i].w, 134.0f);
         auto box = [&](Rect & r, float x, float y, float w, float h) { const int x0 = X(x), x1 = X(x + w), y0 = Y(y), y1 = Y(y + h); r = { x0, y0, x1 - x0, y1 - y0 }; };
-        box(L.pad, 8.0f, py, 820.0f, 494.0f); box(L.bL, 838.0f, py, 394.0f, 242.0f); box(L.bR, 838.0f, py + 252.0f, 394.0f, 242.0f);   /* (0,1)A 와 같은 위칸: 트랙패드+L·R 위, 키는 y620~1028 (K-039 B 스왑ON이면 상하 반전) */
-        if (kbov::g_padlayout) { L.pad = Rect{}; box(L.bL, 8.0f, py, 610.0f, 242.0f); box(L.bR, 622.0f, py, 610.0f, 242.0f); }   /* v076e: 트랙패드 없음 → L·R 폭 전체 */
+        box(L.pad, 10.0f, py, 818.0f, 522.0f); box(L.bL, 840.0f, py, 390.0f, 255.0f); box(L.bR, 840.0f, py + 267.0f, 390.0f, 255.0f);   /* (0,1)A 와 같은 위칸: 트랙패드+L·R 위, 키는 y620~1028 (K-039 B 스왑ON이면 상하 반전) */
+        if (kbov::g_padlayout) { L.pad = Rect{}; box(L.bL, 10.0f, py, 604.0f, 522.0f); box(L.bR, 626.0f, py, 604.0f, 522.0f); }   /* v076e: 트랙패드 없음 → L·R 폭 전체 */
         { static int ln_ = -1; const int sig = L.nk0 * 2 + (BSW ? 1 : 0); if (ln_ != sig) { ln_ = sig; gh_log("KD layK025 pad-top+2keys nk0=%d K039Bflip=%d", L.nk0, BSW ? 1 : 0); } }
     }
     if (kbov::g_padmode == 2) {   /* v076za 배치3 큰 키: 위 = 큰 키 격자(키 최소 48dp·열 최대 10·간격 g), 아래 = 트랙패드·L·R 그대로 */
-        static const char * const bl[] = { "ESC", "RET", "SPACE", "SHIFT", "CTRL", "Z", "X", "C", "V", "A", "S", "D", "1", "2", "3", "4", "LT", "DN", "UP", "RT" };
+        /* K-181: 방향키 4개는 격자에서 빼서 오른쪽 아래 역T(▲ 위, ◀▼▶ 아래)로. 자리 = 세트 A·B와 같은 오른쪽(x792~1232). 터치 판정도 같은 bigk 표라 그림과 같이 옮겨감 */
+        static const char * const bl3[] = { "ESC", "RET", "SPACE", "SHIFT", "CTRL", "Z", "X", "C", "V", "A", "S", "D", "1", "2", "3", "4" };
         const bool wasc = L.collapsed;   /* v076zb: 키보드 모드가 접힘(탭)이 아닐 때만 키보드 6줄 높이에 맞춘다 */
         L.collapsed = false; L.tabK = {}; L.tabP = {}; L.kb = Rect{}; L.big = true; L.nbig = 0;
         const int fw = W - 2 * L.m; const int kmin = (int)(48.0f * L.d);
-        int cols = (fw + L.g) / (kmin + L.g); if (cols > 10) cols = 10; if (cols < 1) cols = 1;
-        const int kw = (fw - (cols - 1) * L.g) / cols;
-        int ids[24]; int n = 0; for (size_t j = 0; j < sizeof(bl) / sizeof(bl[0]) && n < 24; j++) { const int ix = kbov::find_label(bl[j]); if (ix >= 0) ids[n++] = ix; }
+        const float rbx = 792.0f, rbw = 440.0f;   /* 오른쪽 역T 자리(1240 기준, A·B와 같음) */
+        const int rix = L.m + (int)((W - 2 * L.m) * rbx / 1240.0f), riw = (int)((W - 2 * L.m) * rbw / 1240.0f);
+        const int glw = rix - L.g - L.m;   /* 왼쪽 격자 폭 */
+        int cols = (glw + L.g) / (kmin + L.g); if (cols > 10) cols = 10; if (cols < 1) cols = 1;
+        const int kw = (glw - (cols - 1) * L.g) / cols;
+        int ids[24]; int n = 0; for (size_t j = 0; j < sizeof(bl3) / sizeof(bl3[0]) && n < 24; j++) { const int ix = kbov::find_label(bl3[j]); if (ix >= 0) ids[n++] = ix; }
         int rows = (n + cols - 1) / cols; const int availTop = wasc ? H - L.m - top - padMin - L.g : 6 * L.rh;
         int maxr = (availTop + L.g) / (kmin + L.g); if (maxr < 1) maxr = 1;
         if (rows > maxr) { rows = maxr; if (rows * cols < n) n = rows * cols; }
         int kh = wasc ? kw : 100000; const int hfit = (availTop - (rows - 1) * L.g) / (rows > 0 ? rows : 1); if (kh > hfit) kh = hfit; if (kh < 8) kh = 8;
         for (int j = 0; j < n; j++) { const int r = j / cols, cc = j % cols; L.bigk[j] = { L.m + cc * (kw + L.g), top + r * (kh + L.g), kw, kh }; L.bigi[j] = ids[j]; }
         L.nbig = n;
+        {   /* 오른쪽 아래 역T: 위줄 가운데 UP, 아랫줄 LT DN RT (같은 자리·같은 칸 크기) */
+            const int aw = (riw - 2 * L.g) / 3, ah = (availTop - L.g) / 2;
+            const int ax = rix + riw - (3 * aw + 2 * L.g), ay = top + availTop - (2 * ah + L.g);
+            const int up = kbov::find_label("UP"), lt = kbov::find_label("LT"), dn = kbov::find_label("DN"), rt = kbov::find_label("RT");
+            if (L.nbig + 4 <= 24 && aw > 0 && ah >= 8) {
+                L.bigk[L.nbig] = { ax + aw + L.g, ay, aw, ah }; L.bigi[L.nbig] = up; L.nbig++;
+                L.bigk[L.nbig] = { ax, ay + ah + L.g, aw, ah }; L.bigi[L.nbig] = lt; L.nbig++;
+                L.bigk[L.nbig] = { ax + aw + L.g, ay + ah + L.g, aw, ah }; L.bigi[L.nbig] = dn; L.nbig++;
+                L.bigk[L.nbig] = { ax + 2 * (aw + L.g), ay + ah + L.g, aw, ah }; L.bigi[L.nbig] = rt; L.nbig++;
+            }
+        }
         {   /* K-095: 큰 키 격자 배치칸 제거 — 남는 칸은 비움 */ }
         const int gb = wasc ? top + rows * kh + (rows - 1) * L.g : top + 6 * L.rh; const int py = gb + L.g; const int phh = H - L.m - py;
         int pw2 = (int)(0.679f * fw); if (pw2 > fw - 2 * (int)(24 * L.d)) pw2 = fw - 2 * (int)(24 * L.d);
@@ -280,7 +294,7 @@ static Rect keyrect(const Lay & L, int i) {
         else if (k.x4 == 73 && k.row >= 1 && k.row <= 3) { x10 = 765; w10 = 95; }
         else if (k.row == 1 && k.x4 == 86) { x10 = 860; w10 = 80; }
         else if (k.row == 1 && k.x4 == 90) { x10 = 940; w10 = 80; }
-        else if (k.row == 4 && k.x4 == 73) { x10 = 670; w10 = 190; }
+        else if (k.row == 4 && k.x4 == 73) { x10 = 733; w10 = 64; }   /* K-191: ▲ 는 ▼ 바로 위 같은 폭(ㅗ) */
         else if (k.row == 5 && k.x4 == 67) { x10 = 670; w10 = 63; }
         else if (k.row == 5 && k.x4 == 73) { x10 = 733; w10 = 64; }
         else if (k.row == 5 && k.x4 == 79) { x10 = 797; w10 = 63; }
@@ -357,7 +371,7 @@ static const uint32_t C_BG = 0x000000, C_FG = 0x00FFFF, C_BD = 0xFFFFFF, C_DIM =
 static bool g_inact = false;   /* v076l: 게임 부팅 전·메뉴 열림 = 조작판 비활성 → 전체를 흐리게 */
 /* v076zc #4031-2·#4035: 외곽선 ④ = 오른쪽·아래 선 + 오른쪽 아래 둥근 모서리. 작은 키(폭 ≤100px) 선 2px·반지름 3 / 큰 버튼 선 3px·반지름 10 / 넓은 칸(rdo>0) 반지름 지정 */
 static void frame_rb(ov::Canvas & c, const Rect & r, uint32_t bd, int rdo = 0) {
-    const bool small = r.w <= 100; int lw = small ? 2 : 3; int rd = rdo > 0 ? rdo : (small ? 3 : 10);
+    const bool small = r.w <= 100; int lw = small ? 2 : 3; int rd = rdo > 0 ? rdo : 10;   /* K-191: 슨상 「전부 둥글게」 - 작은 키도 모서리 반지름 10 */
     if (rd > r.w / 2) rd = r.w / 2; if (rd > r.h / 2) rd = r.h / 2; if (rd < lw) rd = lw;
     c.rect(r.x, r.y + r.h - lw, r.w - rd, lw, bd); c.rect(r.x + r.w - lw, r.y, lw, r.h - rd, bd);
     const int cx = r.x + r.w - rd, cy = r.y + r.h - rd; const int ro2 = rd * rd, ri = rd - lw, ri2 = ri * ri;
@@ -479,7 +493,7 @@ static void panel_ui(ov::Canvas & c, const Lay & L) {   /* v076m: 메뉴가 열�
             int s1 = (int)fminf((float)(r.h - 8) * 0.55f / 16.0f, (float)(r.w - 24) / (float)tw);   /* v076zq #4102-27 6: 글씨 좌우 여백 12px 이상 */  if (s1 < 1) s1 = 1; if (s1 < ksc) ksc = s1; }
         for (int i = 0; i < kbt::g_nkeys && i < 160; i++) { Rect r = keyrect(L, i); if (r.w <= 0) continue; bool dn = kbov::g_pressed[i] || kbov::g_latch[i];
             int ks_ = ksc; { const char * lb_ = full ? k139_c_label(kbt::g_keys[i].label) : short_key(kbt::g_keys[i].label); const int tw_ = ov::tw(lb_); if ((full || dir_of(lb_) < 0) && tw_ > 0) { int s2 = (int)fminf(3.0f, fminf((float)(r.h - 8) * 0.62f / 16.0f, (float)(((lb_[0] == 'f' || lb_[0] == 'F') && lb_[1] >= '0' && lb_[1] <= '9') ? r.w : (full && k139_c_label(kbt::g_keys[i].label) != kbt::g_keys[i].label) ? r.w + 2 : r.w - 10) / (float)tw_)); /* K-136: 펑션 키는 f10도 f1~f9와 같은 크기 */ if (s2 < 1) s2 = 1; if (s2 > ks_) ks_ = s2; } }   /* v076zs B: 키 글씨 약 1.5배 — 칸마다 너비에 맞춰(최대 3배, 좌우 5px 여백). K-098: C는 넘치는 칸만 작게 */
-            if (full) button_full(c, r, k139_c_label(kbt::g_keys[i].label), dn, false, ks_); else button(c, r, kbt::g_keys[i].label, dn, false, ks_); }
+            if (full && dir_of(kbt::g_keys[i].label) < 0) button_full(c, r, k139_c_label(kbt::g_keys[i].label), dn, false, ks_); else button(c, r, kbt::g_keys[i].label, dn, false, ks_); }   /* K-191: C 의 방향키도 세모 */
     }
     if (!L.collapsed || g_tab == 1) {
         if (L.pad.w > 0) {   /* v076e: 트랙패드 없음이면 그리지 않음 */
@@ -818,8 +832,8 @@ static std::vector<uint32_t> k115_fx, k115_star_up, k115_ui_up, k115_ui_tex;
 static GProg k115_sp; static bool k115_sp_tried = false; static bool k115_star_old = false;
 static const char * k115_star_src =
     "varying vec2 vUV;\n#ifdef VERTEX\nattribute vec2 aPos;\nattribute vec2 aUV;\nvoid main(){ gl_Position = vec4(aPos, 0.0, 1.0); vUV = aUV; }\n#endif\n"
-    "#ifdef FRAGMENT\nuniform sampler2D uTex;\nuniform vec2 uSrcSize;\nuniform vec2 uDstSize;\nvoid main(){\n"
-    "  vec2 h = 0.5 * uSrcSize / uDstSize;\n"
+    "#ifdef FRAGMENT\nuniform sampler2D uTex;\nuniform vec2 uSrcSize;\nuniform vec2 uOutSize;\nvoid main(){\n"
+    "  vec2 h = 0.5 * uSrcSize / uOutSize;\n"
     "  vec2 s = vec2(vUV.x, 1.0 - vUV.y) * uSrcSize - h + vec2(0.0001);\n"
     "  vec2 src = floor(s);\n"
     "  vec2 tuv = vec2((src.x + 0.5) / uSrcSize.x, (src.y + 0.5) / uSrcSize.y);\n"
@@ -958,7 +972,7 @@ static void hook(void) {
         }
         glViewport(0, 0, g_sw, g_sh); glDisable(GL_BLEND);
         if (gApp.prog_ov.ok) {   /* k115_sp.ok 는 위에서 보장 (실패면 k115_two_ 가 false) */
-            F.UseProgram(k115_sp.p); if (k115_sp.uTex >= 0) F.Uniform1i(k115_sp.uTex, 0);
+            glBindTexture(GL_TEXTURE_2D, k115_tex_star);   /* #5: the UI upload above left the UI texture bound */ F.UseProgram(k115_sp.p); if (k115_sp.uTex >= 0) F.Uniform1i(k115_sp.uTex, 0);
             if (k115_sp.uSrc >= 0) F.Uniform2f(k115_sp.uSrc, 640.0f, (float)k115_fh_);
             if (k115_sp.uOut >= 0) F.Uniform2f(k115_sp.uOut, (float)g_sw, (float)g_sh);
             F.BindBuffer(GL_ARRAY_BUFFER, gApp.vbo); F.EnableVertexAttribArray(0); F.EnableVertexAttribArray(1);

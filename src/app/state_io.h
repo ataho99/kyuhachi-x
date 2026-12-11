@@ -258,14 +258,20 @@ static void gh_apply_volume(const ui::Settings & s) {
 #ifdef KH_USE_FLUIDSYNTH
       kh_midi_vol_set(s.vol_midi);   /* K-011b: K-009 게임별 MIDI 게인 0..100 (기본 100 = 기존과 동일, 양쪽 백엔드) */
       kh_midi_fx_set(s.midi_reverb, s.midi_chorus);   /* K-109: 게임별 리버브/코러스 (기본 2,2 = 기존과 동일, 양쪽 백엔드·munt는 리버브만) */
-      kh_midi_apply_game(s.midi_synth);   /* K-066: 게임별 MIDI 음원 (GM 기본, MT-32/CM-32L은 ROM 있을 때만 전환). K-083: 0/1/2, K-075 잠금 경로 유지 */
-      { /* K-078: MT-32 선택 확인용. 요청값·결과·ROM 폴백 문구·ready — 값이 바뀔 때만 게임 로그 1줄. */
+#if defined(_WIN32)   /* K-173: 외부 장치 선택 전달 (다음 Begin 때 읽음) */
+      kh_midi_ext_set_device(s.midi_extdev.c_str());
+#endif
+      kh_midi_apply_game(s.midi_synth);   /* K-066: 게임별 MIDI 음원 (GM 기본, MT-32/CM-32L은 ROM 있을 때만 전환). K-083: 0/1/2, K-075 잠금 경로 유지. K-173: 3 외부 */
+      { /* K-078: MT-32 선택 확인용. 요청값·결과·ROM 폴백 문구·ready — 값이 바뀔 때만 게임 로그 1줄. K-173: 외부 폴백 문구도 같이 */
         static int k78_req = -9, k78_cur = -9, k78_rdy = -9;
         static char k78_note[256] = { 0 };
         static char k78_open[768] = { 0 };
         int cur = kh_midi_current();
         int rdy = kh_midi_ready_sel();
         const char *nn = kh_midi_no_rom_note();
+#if defined(_WIN32)   /* K-173 */
+        if (!nn) nn = kh_midi_ext_note();
+#endif
         char nb[256];
         snprintf(nb, sizeof nb, "%s", nn ? nn : "-");
         if (s.midi_synth != k78_req || cur != k78_cur || rdy != k78_rdy || strcmp(nb, k78_note) != 0) {
@@ -304,8 +310,8 @@ static void gh_apply_settings(const ui::Settings & s, bool vol) {
     { static const float bvt[4] = { 0.0f, 0.4f, 0.7f, 1.0f }, rvt[4] = { 0.0f, 0.015f, 0.025f, 0.04f }, gvt[4] = { 0.0f, 0.15f, 0.3f, 0.5f }; static const int pmt[6] = { 0, 8, 12, 18, 27, 40 };   /* #S1: 잔광 τ(ms) 끔+5단(×1.5 등비). 옛 0/40/90/160 */
       gApp.beamv = bvt[s.ph_beam()]; gApp.persms = pmt[s.ph_pers()]; gApp.breathv = rvt[s.ph_breath()]; gApp.glowpv = gvt[s.ph_glow()]; }   /* t662 (#635) */
     if (vol && gApp.boot_tick) gh_apply_volume(s);
-    if (gApp.boot_tick) dsn::apply(s.dsnd, s.dvol, gApp.dsnd_override, gApp.exedir + "\\res\\disk-noises", gApp.dsn_log, gApp.dsn_wav, gApp.dsn_test);   /* 641 */
-    if (gApp.boot_tick) pwr::apply(s.pwrseq, s.hddhum, s.hvol, gApp.exedir + "\\res\\disk-noises");   /* B */
+    if (gApp.boot_tick) dsn::apply(s.dsnd, s.dvol, gApp.dsnd_override, gApp.exedir, gApp.dsn_log, gApp.dsn_wav, gApp.dsn_test);   /* 641, K-171b: disk-noises user→app */
+    if (gApp.boot_tick) pwr::apply(s.pwrseq, s.hddhum, s.hvol, gApp.exedir);   /* B, K-171b */
 }
 /* ---- 배속 */
 static void gh_boost_update(void) {
@@ -313,6 +319,9 @@ static void gh_boost_update(void) {
     bool want = !gApp.menu_open && !pwr::active() && ((gApp.boost_hold && s.bmode != 1) || (gApp.boost_tog && s.bmode != 0));
     if (want == gApp.boost_on) return;
     gApp.boost_on = want;
+#if defined(_WIN32) && defined(KH_USE_FLUIDSYNTH)
+    kh_midi_all_notes_off();   /* K-173: 배속 껐다 켰다 할 때 음 걸림 없게 (mute는 기존 경로 그대로) */
+#endif
     emulator_speed = want ? 100u * (unsigned)s.boost_x() : 100u;
     { int bs = gApp.bsound_override >= 0 ? gApp.bsound_override : s.bsound;   /* r017: 0 끔(무음) · 1 빠르게 · 2 음높이 유지 */
       if (want && bs != 0) { gensei_ba_calls = gensei_ba_under = gensei_ba_drops = 0; gensei_ba_sumsq = 0; gensei_ba_n = 0; gensei_ba_xq = s.boost_x() * 100; gensei_ba_gain = s.bs_gain256(); gensei_ba_mode = bs; try { MENU_mute(false); } catch (...) {} }

@@ -1,4 +1,5 @@
 /* app/menu_boot.h -- S9b: beep, logo, boot sequence, menu run. Moved unchanged from gensei_host.cpp lines 1314-1513 (as of t54t). Included in place; single translation unit. */
+#include "app/kh_datadir.h"  /* K-171b: disk-noises 파일 단위 폴백 */
 /* ---- 부팅 연출(약 1.8초) · 짧은 로딩 · 삐뽀(음량 ≈1/3 × 효과음 설정) */
 static int g_beep_id = 0;   /* #B4: 삑 소리 번호(gau) */
 static void gh_beep(float se_gain) {
@@ -87,7 +88,7 @@ static bool gh_crt_enabled(void) { return !gApp.headless && gApp.use_gl && gApp.
 static void gh_sfx_slot(const char * nm, int * pid, unsigned * pend, float gmul) {
     if (!gh_crt_enabled()) return;
     const float g = gApp.ui_.effective(gApp.cur_game).se_gain() * gmul; if (g <= 0.0f) return;
-    std::string p = gApp.exedir + "\\res\\disk-noises\\" + nm; SDL_AudioSpec sp; Uint8 * wb = NULL; Uint32 wl = 0;
+    std::string p = khd::pick(gApp.exedir, "disk-noises", nm);   /* K-171b: 파일 단위 폴백(user→app) */ SDL_AudioSpec sp; Uint8 * wb = NULL; Uint32 wl = 0;
     std::vector<unsigned char> fb; { FILE * ff = fopen(p.c_str(), "rb"); if (ff) { unsigned char tb[4096]; size_t nn; while ((nn = fread(tb, 1, sizeof tb, ff)) > 0) fb.insert(fb.end(), tb, tb + nn); fclose(ff); } }   /* exedir 는 ANSI 문자열 - SDL_LoadWAV(경로)는 UTF-8 로 읽어 한글 폴더에서 실패하므로 메모리로 읽는다 */
     if (fb.empty() || !SDL_LoadWAV_RW(SDL_RWFromConstMem(fb.data(), (int)fb.size()), 1, &sp, &wb, &wl)) { gh_log("CRT sfx 없음 %s", p.c_str()); return; }
     if (sp.format != AUDIO_S16SYS || sp.channels != 1 || sp.freq < 8000) { SDL_FreeWAV(wb); gh_log("CRT sfx 형식 불가 %s", nm); return; }

@@ -1556,6 +1556,9 @@ SC-55만=SC-55 only
 코러스: MIDI 겹울림. SC-55 음원에서만 걸린다(MT-32·CM-32L에서는 이 줄이 어두움). 기본은 바꾸기 전과 같은 소리.=Chorus: MIDI chorus. SC-55 synth only (dimmed for MT-32/CM-32L). Default sounds as before.
 MT-32 ROM이 없어 기본 GM으로 냅니다=No MT-32 ROM found, using default GM
 CM-32L ROM이 없어 기본 GM으로 냅니다=No CM-32L ROM found, using default GM
+외부 MIDI 장치=External MIDI device
+외부 MIDI 열기 실패, 기본 GM으로 냅니다=External MIDI open failed, using default GM
+외부 MIDI 장치 없음, 기본 GM으로 냅니다=No external MIDI device, using default GM
 원하는 모양의 글꼴은 직접 만들어 쓰세요=Want a different look? Make your own font with the font maker.
 어느 글꼴을 만들까요?=Which font do you want to make?
 한글 글꼴=Korean font
@@ -1699,3 +1702,27 @@ CM-32L ROM %d=CM-32L ROM %d
 복사 실패 %d=Copy failed %d
 가져올 음원 파일이 없습니다.=No sound files found.
 이미 같거나 더 좋은 ROM 이 있습니다.=The ROMs you already have are the same or better.
+# K-171b 2단계: 데이터 폴더
+데이터 폴더=Data folder
+desc_datadir=Folder for your files (games, saves, sounds, fonts). Press ○ to choose again.
+datadir_first1=Choose your data folder (asked once)
+datadir_first2=Yes = choose another folder
+datadir_first3=No = keep Internal storage/Kyuhachi
+datadir_missing1=Data folder not found (the SD card may have been removed)
+datadir_retry2=Yes = choose again
+datadir_retry3=No = use the default folder this time
+# K-171b-fix4: progress screen during a big save migration
+mig_move=Moving saves
+mig_dontoff=Do not close the app
+# K-187: faster boot (refresh list, pre-launch check)
+목록 갱신=Refresh list
+등록 목록을 처음부터 다시 만듭니다. 게임 폴더도 다시 훑습니다.=Rebuild the list from scratch and rescan the game folder.
+목록 갱신: 전체 %d작품 · 새로 %d=List refreshed: %d total, %d new
+바뀐 파일을 반영했습니다=Updated for the changed files.
+파일이 바뀌었습니다=Files have changed.
+파일이 바뀌었습니다 - △ 메뉴: 이 게임 갱신 / 전체 목록 갱신=Files changed - △ menu: update this game / refresh all
+이 게임 갱신=Update this game
+전체 목록 갱신=Refresh entire list
+이 게임을 다시 등록했습니다.=Re-registered this game.
+다시 등록하지 못했습니다.=Could not re-register.
+게임 폴더나 세이브 폴더는 데이터 폴더로 고를 수 없습니다. 그 바깥 폴더를 골라 주세요.=A game or save folder cannot be the data folder. Choose a folder outside it.

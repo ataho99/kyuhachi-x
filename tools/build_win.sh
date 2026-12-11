@@ -167,6 +167,7 @@ else
       _rel="${_e%%|*}"; _obj="${_e##*|}"
       _h=$(k015s4_appkey "$W" "$OUT" "$W/$_rel") || { echo "주의: win restore 키 실패 $_rel"; continue; }
       _safe=$(echo "$_obj" | tr '/.' '__')
+      printf '%s' "$_h" > "$OUT/.k_${_safe}"   # K-200
       s4w_restore "app_${_safe}_win/$_h.o" "$_obj"
     done
     echo "K015s4 win restore done reused=$S4RST miss=$S4MISS"
@@ -308,6 +309,7 @@ for _e in "src/gensei_host.cpp|CMakeFiles/kh_host.dir/src/gensei_host.cpp.obj" "
   _rel="${_e%%|*}"; _obj="${_e##*|}"
   _h=$(k015s4_appkey "$W" "$OUT" "$W/$_rel") || { echo "주의: win app 키 실패 $_rel"; continue; }
   _safe=$(echo "$_obj" | tr '/.' '__')
+  if [ -f "$OUT/.k_${_safe}" ] && [ "$(cat "$OUT/.k_${_safe}")" != "$_h" ]; then echo "CACHE SKIP-SAVE $_obj: 빌드 중 소스가 바뀜"; continue; fi   # K-200
   s4w_save "app_${_safe}_win/$_h.o" "$_obj"
 done
 if [ ! -f "$W/cache/fluidobjs_$K015S4_FR.tar" ]; then

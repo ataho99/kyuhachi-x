@@ -15,11 +15,76 @@
 namespace prof {
 
 /* ---------------------------------------------------------------- SHA-1 */
+/* K-187: HW 가속. prof::Sha1 에 x86 SHA-NI(aarch64는 ARMv8 SHA1) 경로를 넣고,
+ * 실행 중 CPU 검사로 고른다(없는 기기에서 죽지 않음: 기능 없음·자체시험 실패 → 스칼라).
+ * 결과 값은 스칼라와 완전히 같다(전환은 블록 함수 선택만, 패딩·API 불변).
+ * 강제: 환경변수 KH_SHA1=scalar(가속 끔) · =hw(가속 선호, 그래도 기능·자체시험 통과 때만). */
+#if defined(_M_X64) || defined(_M_IX86)
+#define KH_SHA1_HW_X86 1
+#include <immintrin.h>
+#if defined(_MSC_VER)
+#include <intrin.h>
+#else
+#include <cpuid.h>
+#endif
+#elif (defined(__x86_64__) || defined(__i386__)) && defined(__SHA__) && defined(__SSSE3__)
+#define KH_SHA1_HW_X86 1
+#include <immintrin.h>
+#if defined(__GNUC__) || defined(__clang__)
+#include <cpuid.h>
+#endif
+#endif
+#if (defined(__aarch64__) || defined(_M_ARM64)) && defined(__has_include)
+#if __has_include(<arm_neon.h>)
+#include <arm_neon.h>
+#define KH_SHA1_HW_ARM 1
+#endif
+#endif
+#if defined(__linux__) && defined(KH_SHA1_HW_ARM)
+#include <sys/auxv.h>
+#endif
+/* 실행 중 CPU 검사: 0 스칼라 · 1 x86 SHA-NI · 2 ARMv8 SHA1.
+ * KH_SHA1=scalar → 항상 0 · =hw → 가속 선호(그래도 기능·자체시험 통과 때만).
+ * 없는 기기에서 죽지 않게 HW는 기능 플래그 + "abc" 자체시험을 둘 다 통과해야 쓴다. */
+inline int sha1_x86_feat(void) {
+#ifdef KH_SHA1_HW_X86
+#if defined(_MSC_VER)
+    int cpu[4]; __cpuidex(cpu, 7, 0); return (cpu[1] & (1 << 29)) != 0;
+#elif defined(__GNUC__) || defined(__clang__)
+    unsigned a, b, c, d; if (!__get_cpuid_count(7, 0, &a, &b, &c, &d)) return 0; return (b & (1u << 29)) != 0;
+#else
+    return 0;
+#endif
+#else
+    return 0;
+#endif
+}
+inline int sha1_arm_feat(void) {
+#ifdef KH_SHA1_HW_ARM
+#if defined(__linux__) || defined(__ANDROID__)
+#ifdef HWCAP_SHA1
+    return (getauxval(AT_HWCAP) & HWCAP_SHA1) != 0;
+#else
+    return 0;
+#endif
+#elif defined(_WIN32)
+#ifndef PF_ARM_V8_CRYPTO_INSTRUCTIONS_AVAILABLE
+#define PF_ARM_V8_CRYPTO_INSTRUCTIONS_AVAILABLE 30
+#endif
+    extern int __stdcall IsProcessorFeaturePresent(unsigned long);
+    return IsProcessorFeaturePresent(PF_ARM_V8_CRYPTO_INSTRUCTIONS_AVAILABLE) != 0;
+#else
+    return 0;
+#endif
+#else
+    return 0;
+#endif
+}
 struct Sha1 {
     uint32_t h[5]; uint64_t len; uint8_t buf[64]; size_t bl;
     Sha1() { h[0] = 0x67452301; h[1] = 0xEFCDAB89; h[2] = 0x98BADCFE; h[3] = 0x10325476; h[4] = 0xC3D2E1F0; len = 0; bl = 0; }
     static uint32_t rol(uint32_t v, int s) { return (v << s) | (v >> (32 - s)); }
-    void blk(const uint8_t * p) {
+    void blk_scalar(const uint8_t * p) {
         uint32_t w[80];
         for (int i = 0; i < 16; i++) w[i] = ((uint32_t)p[i * 4] << 24) | ((uint32_t)p[i * 4 + 1] << 16) | ((uint32_t)p[i * 4 + 2] << 8) | p[i * 4 + 3];
         for (int i = 16; i < 80; i++) w[i] = rol(w[i - 3] ^ w[i - 8] ^ w[i - 14] ^ w[i - 16], 1);
@@ -32,6 +97,97 @@ struct Sha1 {
         }
         h[0] += a; h[1] += b; h[2] += c; h[3] += d; h[4] += e;
     }
+#ifdef KH_SHA1_HW_X86
+    /* x86 SHA-NI 전체 HW (스케줄 msg1/msg2 + 라운드 rnds4 + E갱신 nexte).
+     * 규격(전수 대조로 확정): msg {W0 high..W3 low}(W0 high) · E high ·
+     * E갱신 = nexte(abcd갱신전, zero) (E_{i+4} = ROL(A_i,30) 증명) · 로드 풀바이트반전. */
+    void blk_hw_x86(const uint8_t * p) {
+        const __m128i bs = _mm_setr_epi8(15, 14, 13, 12, 11, 10, 9, 8, 7, 6, 5, 4, 3, 2, 1, 0);
+        const __m128i zero = _mm_setzero_si128();
+        __m128i abcd = _mm_set_epi32((int)h[0], (int)h[1], (int)h[2], (int)h[3]);
+        __m128i e = _mm_set_epi32((int)h[4], 0, 0, 0);
+        __m128i M[20];
+        M[0] = _mm_shuffle_epi8(_mm_loadu_si128((const __m128i *)(p + 0)), bs);
+        M[1] = _mm_shuffle_epi8(_mm_loadu_si128((const __m128i *)(p + 16)), bs);
+        M[2] = _mm_shuffle_epi8(_mm_loadu_si128((const __m128i *)(p + 32)), bs);
+        M[3] = _mm_shuffle_epi8(_mm_loadu_si128((const __m128i *)(p + 48)), bs);
+        for (int k = 4; k < 20; k++) M[k] = _mm_sha1msg2_epu32(_mm_xor_si128(_mm_sha1msg1_epu32(M[k - 4], M[k - 3]), M[k - 2]), M[k - 1]);
+#define K187_G(func, m) do { \
+            __m128i ee = _mm_add_epi32((m), e); \
+            e = _mm_sha1nexte_epu32(abcd, zero); \
+            abcd = _mm_sha1rnds4_epu32(abcd, ee, func); \
+        } while (0)
+        K187_G(0, M[0]); K187_G(0, M[1]); K187_G(0, M[2]); K187_G(0, M[3]); K187_G(0, M[4]);
+        K187_G(1, M[5]); K187_G(1, M[6]); K187_G(1, M[7]); K187_G(1, M[8]); K187_G(1, M[9]);
+        K187_G(2, M[10]); K187_G(2, M[11]); K187_G(2, M[12]); K187_G(2, M[13]); K187_G(2, M[14]);
+        K187_G(3, M[15]); K187_G(3, M[16]); K187_G(3, M[17]); K187_G(3, M[18]); K187_G(3, M[19]);
+#undef K187_G
+        uint32_t o[4]; _mm_storeu_si128((__m128i *)o, abcd);
+        uint32_t q[4]; _mm_storeu_si128((__m128i *)q, e);
+        h[0] += o[3]; h[1] += o[2]; h[2] += o[1]; h[3] += o[0]; h[4] += q[3];
+    }
+#endif
+#ifdef KH_SHA1_HW_ARM
+    /* ARMv8 SHA1 (aarch64). lane0 = A·W0 규격, E갱신 = ROL(갱신전 A,30).
+     * 실기 미검증 대비: 최초 1회 자체시험("abc")을 통과해야만 쓴다(실패 → 스칼라). */
+#if defined(__clang__) && defined(__aarch64__)
+#define KH_SHA1_ARM_ATTR __attribute__((target("+sha2")))
+#else
+#define KH_SHA1_ARM_ATTR
+#endif
+    void blk_hw_arm(const uint8_t * p) KH_SHA1_ARM_ATTR {
+        uint32x4_t abcd = vld1q_u32(h);   /* lane0=A */
+        uint32_t e = h[4];
+        uint32x4_t m0 = vreinterpretq_u32_u8(vrev32q_u8(vld1q_u8(p + 0)));
+        uint32x4_t m1 = vreinterpretq_u32_u8(vrev32q_u8(vld1q_u8(p + 16)));
+        uint32x4_t m2 = vreinterpretq_u32_u8(vrev32q_u8(vld1q_u8(p + 32)));
+        uint32x4_t m3 = vreinterpretq_u32_u8(vrev32q_u8(vld1q_u8(p + 48)));
+#define K187_R(func, m, k) do { \
+            uint32_t en = vsha1h_u32(vgetq_lane_u32(abcd, 0)); \
+            uint32x4_t mm = vaddq_u32((m), vdupq_n_u32((uint32_t)(k))); /* K-199: K 는 네 칸 모두에 */ \
+            abcd = func(abcd, e, mm); \
+            e = en; \
+        } while (0)
+#define K187_S(d, a, b, c, dd) (d) = vsha1su1q_u32(vsha1su0q_u32((a), (b), (c)), (dd))
+        K187_R(vsha1cq_u32, m0, 0x5A827999u); K187_S(m0, m0, m1, m2, m3);   /* M4 */
+        K187_R(vsha1cq_u32, m1, 0x5A827999u); K187_S(m1, m1, m2, m3, m0);   /* M5 */
+        K187_R(vsha1cq_u32, m2, 0x5A827999u); K187_S(m2, m2, m3, m0, m1);   /* M6 */
+        K187_R(vsha1cq_u32, m3, 0x5A827999u); K187_S(m3, m3, m0, m1, m2);   /* M7 */
+        K187_R(vsha1cq_u32, m0, 0x5A827999u); K187_S(m0, m0, m1, m2, m3);   /* M8 */
+        K187_R(vsha1pq_u32, m1, 0x6ED9EBA1u); K187_S(m1, m1, m2, m3, m0);   /* M9 */
+        K187_R(vsha1pq_u32, m2, 0x6ED9EBA1u); K187_S(m2, m2, m3, m0, m1);   /* M10 */
+        K187_R(vsha1pq_u32, m3, 0x6ED9EBA1u); K187_S(m3, m3, m0, m1, m2);   /* M11 */
+        K187_R(vsha1pq_u32, m0, 0x6ED9EBA1u); K187_S(m0, m0, m1, m2, m3);   /* M12 */
+        K187_R(vsha1pq_u32, m1, 0x6ED9EBA1u); K187_S(m1, m1, m2, m3, m0);   /* M13 */
+        K187_R(vsha1mq_u32, m2, 0x8F1BBCDCu); K187_S(m2, m2, m3, m0, m1);   /* M14 */
+        K187_R(vsha1mq_u32, m3, 0x8F1BBCDCu); K187_S(m3, m3, m0, m1, m2);   /* M15 */
+        K187_R(vsha1mq_u32, m0, 0x8F1BBCDCu); K187_S(m0, m0, m1, m2, m3);   /* M16 */
+        K187_R(vsha1mq_u32, m1, 0x8F1BBCDCu); K187_S(m1, m1, m2, m3, m0);   /* M17 */
+        K187_R(vsha1mq_u32, m2, 0x8F1BBCDCu); K187_S(m2, m2, m3, m0, m1);   /* M18 */
+        K187_R(vsha1pq_u32, m3, 0xCA62C1D6u); K187_S(m3, m3, m0, m1, m2);   /* M19 */
+        K187_R(vsha1pq_u32, m0, 0xCA62C1D6u);
+        K187_R(vsha1pq_u32, m1, 0xCA62C1D6u);
+        K187_R(vsha1pq_u32, m2, 0xCA62C1D6u);
+        K187_R(vsha1pq_u32, m3, 0xCA62C1D6u);
+#undef K187_S
+#undef K187_R
+        uint32_t o[4]; vst1q_u32(o, abcd);
+        h[0] += o[0]; h[1] += o[1]; h[2] += o[2]; h[3] += o[3]; h[4] += e;
+    }
+#endif
+    void blk(const uint8_t * p) {
+        int m = use_hw();
+        if (m == 1) {
+#ifdef KH_SHA1_HW_X86
+            blk_hw_x86(p); return;
+#endif
+        } else if (m == 2) {
+#ifdef KH_SHA1_HW_ARM
+            blk_hw_arm(p); return;
+#endif
+        }
+        blk_scalar(p);
+    }
     void add(const uint8_t * p, size_t n) {
         len += n;
         while (n) { size_t t = std::min(n, (size_t)64 - bl); memcpy(buf + bl, p, t); bl += t; p += t; n -= t; if (bl == 64) { blk(buf); bl = 0; } }
@@ -41,6 +197,43 @@ struct Sha1 {
         uint8_t lb[8]; for (int i = 0; i < 8; i++) lb[i] = (uint8_t)(bits >> (56 - 8 * i)); add(lb, 8);
         char o[41]; for (int i = 0; i < 5; i++) snprintf(o + i * 8, 9, "%08x", h[i]); return std::string(o, 40);
     }
+    /* HW 자체시험("abc" 한 블록): 통과해야만 HW를 쓴다. 실패·미지원 → 스칼라(값은 항상 같음). */
+    static bool hw_selftest_ok(int m) {
+        uint8_t b[64]; memset(b, 0, sizeof b); b[0] = 'a'; b[1] = 'b'; b[2] = 'c'; b[3] = 0x80; b[63] = 0x18;
+        Sha1 s;
+        if (m == 1) {
+#ifdef KH_SHA1_HW_X86
+            s.blk_hw_x86(b);
+#else
+            return false;
+#endif
+        } else if (m == 2) {
+#ifdef KH_SHA1_HW_ARM
+            s.blk_hw_arm(b);
+#else
+            return false;
+#endif
+        } else return false;
+        return s.h[0] == 0xa9993e36u && s.h[1] == 0x4706816au && s.h[2] == 0xba3e2571u && s.h[3] == 0x7850c26cu && s.h[4] == 0x9cd0d89du;
+    }
+    /* 0 스칼라 · 1 x86 SHA-NI · 2 ARMv8 SHA1 (최초 1회 판정, 이후 고정). */
+    static int use_hw() {
+        static int v = -2;
+        if (v != -2) return v;
+        v = 0;
+        const char *e = getenv("KH_SHA1");
+        if (e && (!strcmp(e, "0") || !strcmp(e, "scalar") || !strcmp(e, "off") || !strcmp(e, "no"))) return v;
+        int want = 0;
+#ifdef KH_SHA1_HW_X86
+        if (sha1_x86_feat()) want = 1;
+#endif
+#ifdef KH_SHA1_HW_ARM
+        if (!want && sha1_arm_feat()) want = 2;
+#endif
+        if (want && hw_selftest_ok(want)) v = want;
+        return v;
+    }
+    static const char *use_hw_name() { int m = use_hw(); return m == 1 ? "sha-ni" : m == 2 ? "arm-sha1" : "scalar"; }
 };
 inline std::string sha1_file(const std::string & path) {
     FILE * f = fopen(path.c_str(), "rb"); if (!f) return "";
@@ -778,6 +971,24 @@ inline Profile resolve(const std::string & dir, const std::vector<ImgInfo> & img
         p.kv.erase("entry");   /* 「entry」 는 이름 지정용 키 - 결과에는 entry_name 만 남긴다 */
     }
     // disk/swap/ignore 값이 sha1(40 hex) 이면 해시가 같은 이미지의 파일 이름으로 바꾼다
+    /* K-181 5b: 가이나록 R(한글판 CD)만 [cpu] segment limits=false. 게임 DB에 sha1 항목이 없어도 폴더·원판 이름으로 판정.
+     * 사용자 extra에 segment 지정이 있으면 그것을 존중(덮어쓰지 않음). 전역 기본값은 그대로. */
+    {
+        std::string nm = dir; { size_t s = nm.find_last_of("\\/"); if (s != std::string::npos) nm = nm.substr(s + 1); }
+        std::string nl = nm; for (auto & ch : nl) ch = (char)tolower((unsigned char)ch);
+        std::string sr0 = p.kv.count("srcdir") ? p.kv["srcdir"] : std::string(), srl = sr0;
+        for (auto & ch : srl) ch = (char)tolower((unsigned char)ch);
+        if (nl.find("guynarock") != std::string::npos || srl.find("guynarock") != std::string::npos) {
+            auto it = p.kv.find("extra");
+            std::string ex = it == p.kv.end() ? std::string() : it->second, exl = ex;
+            for (auto & ch : exl) ch = (char)tolower((unsigned char)ch);
+            if (exl.find("segment") == std::string::npos) {
+                const std::string add = "[cpu]|segment limits=false";
+                p.kv["extra"] = ex.empty() ? add : ex + "|" + add;
+                p.reason += " + guynarock-R segment limits=false";
+            }
+        }
+    }
     auto fix = [&](std::string & v) { if (v.size() == 40) for (auto & im : imgs) if (im.sha1 == v) { v = im.base; break; } };
     for (int i = 0; i < 4; i++) fix(p.disk[i]);
     for (auto & v : p.swap) fix(v);
