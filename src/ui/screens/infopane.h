@@ -15,6 +15,12 @@ inline const char * midi_path_name(int v) {
     if (v == 3) return phr_("ROM 음원");
     return phr_("자동");
 }
+template <class E_> inline const char * midi_res_short(const E_ & env, int setting) {   /* 배지용: 실제로 쓰이는 음원 재료 ROM / SF / GM */
+    const bool hr = midi_has_rom("midi_roms") || kh_user_has(env, "midi_roms/mt32", "MT32_CONTROL.ROM", NULL) || kh_user_has(env, "midi_roms/cm32l", "CM32L_CONTROL.ROM", NULL) || kh_user_has(env, "midi_roms/sc55mk2", "rom1.bin", NULL);
+    const bool hs = midi_has_sf("soundfonts") || kh_user_has_sf(env);
+    const int r = midi_resolve(setting, hr, hs);
+    return r == 3 ? "ROM" : r == 2 ? "SF" : "GM";
+}
 template <class E_> inline std::string midi_disp_value(const E_ & env, int setting) {
     /* K-171b: 사용자층 병합 목록도 본다(안드·시험). E_ 는 Ui::Env. */
     const bool hr = midi_has_rom("midi_roms") || kh_user_has(env, "midi_roms/mt32", "MT32_CONTROL.ROM", NULL) || kh_user_has(env, "midi_roms/cm32l", "CM32L_CONTROL.ROM", NULL) || kh_user_has(env, "midi_roms/sc55mk2", "rom1.bin", NULL);
@@ -155,33 +161,31 @@ inline void Ui::info_pane(Canvas & c, const UiGame * gm, int gi) {
     if (!gm) { const int y0_ = fl_ ? 60 : 34; text(c, X, y0_, phr_("(고른 작품 없음)"), GY, K); text(c, X, fl_ ? 110 : 100, phr_("작품 선택에서 작품을 고르면"), GY, K); text(c, X, fl_ ? 130 : 120, phr_("여기에 정보가 나옵니다."), GY, K); return; }
     const bool blk = !blk_cur().empty(); const std::string bk = kh_jtr(blk_cur());
     const bool hasJp_ = gm && !gm->title_jp.empty() && gm->title_jp != gm->title;
-    const bool k103sq_ = (this->g.menu_ar == 1); const int CW = k103sq_ ? (fl_ ? 173 : 211) : (fl_ ? 144 : 176), CH = fl_ ? 90 : 110, CAPY = fl_ ? (hasJp_ ? 104 : 97) : (hasJp_ ? 80 : 70); { const int TOPY = fl_ ? 46 : 32, NH = CAPY + CH - TOPY, NW = CW * NH / CH; info_cap(c, gm, 256 + (368 - NW) / 2, TOPY, NW, NH); if (gm) { const int bx_ = 256 + (368 - NW) / 2, by_ = CAPY + CH - (hasJp_ ? 38 : 20); c.darken(bx_, by_, bx_ + NW, CAPY + CH); c.darken(bx_, by_, bx_ + NW, CAPY + CH); } }   /* 캡처: 제목 높이부터 (아래 끝 그대로) */
+    const bool k103sq_ = (this->g.menu_ar == 1); const int TOPY = fl_ ? 46 : 32, CAPY = fl_ ? (hasJp_ ? 104 : 97) : (hasJp_ ? 80 : 70), RT_ = k103sq_ ? 192 : 160, CH = std::min((fl_ ? 236 : 230) - CAPY, 36800 / RT_ + TOPY - CAPY), CW = CH * RT_ / 100;   /* 음원 줄 삭제로 캡처 아래 끝을 더 내림(비율 유지: 16:10 1.6 · 4:3판 1.92, 4:3판은 폭 368 안으로 높이 제한) */ { const int NH = CAPY + CH - TOPY, NW = CW * NH / CH; info_cap(c, gm, 256 + (368 - NW) / 2, TOPY, NW, NH); if (gm) { const int bx_ = 256 + (368 - NW) / 2, by_ = CAPY + CH - (hasJp_ ? 38 : 20); c.darken(bx_, by_, bx_ + NW, CAPY + CH); c.darken(bx_, by_, bx_ + NW, CAPY + CH);
+        const int sv_ = (gi >= 0 && gi < MAXG) ? effective(gi).midi_path : this->g.midi_path; const unsigned cs_ = (gi >= 0 && gi < MAXG) ? effective(gi).ch_seen : 0u;   /* 음원 배지(캡처 우상단): 기본 FM, 게임이 MIDI 통로를 연 적이 있으면(ch_seen bit7) 「♪」 + 쓰는 재료 */
+        const std::string bd_ = (cs_ & 0x80u) ? std::string("\xE2\x99\xAA ") + midi_res_short(env, sv_) : std::string("FM"); const int bw_ = tw(bd_) + 10, bxx_ = bx_ + NW - bw_ - 3, byy_ = TOPY + 3;
+        c.rect(bxx_ - 1, byy_ - 1, bw_ + 2, 20, CY); c.rect(bxx_, byy_, bw_, 18, K); text(c, bxx_ + 5, byy_ + 1, bd_, CY, K); } }   /* 캡처: 제목 높이부터 (아래 끝 그대로) */
     info_title(c, g, blk, X, W, false, CAPY + CH - (hasJp_ ? 36 : 18));   /* 제목은 캡처 아래쪽, 발매사 줄 바로 위에 */   /* K-102: box smaller (16:10 kept, canvas ~1.92) + title gap. K-103: 4:3판 211x110·173x90(눌리면 화면 16:10), 16:10 정본 176x110·144x90(직행 화면 16:10). */
     auto jw = [](const std::string & s) { size_t p = s.find(" ("), q = s.find(" · "), m = p < q ? p : q; return m == std::string::npos ? s : s.substr(0, m); };
     struct Cell { std::string lab, v; uint32_t col; };
     std::string ev; uint32_t evc = WH; bool multi = false;
     { int ei = row_ent(gi); if (ei < 0) ev = phr_("자동 판정"); else { std::vector<int> v = tvents(gi); int idx = 0; for (size_t q = 0; q < v.size(); q++) if (v[q] == ei) idx = (int)q; const UiEnt & e = g.ents[ei];
         ev = std::string(phr_(e.label.c_str())) + " (" + std::to_string(idx + 1) + "/" + std::to_string((int)v.size()) + ")"; if (ent_warn(gi, ei)) evc = OR; multi = v.size() > 1; } }
-    int ns = 0; for (int q = 0; q < 5; q++) if (g.slot[q].used) ns++;
     std::string jl = blk ? phr_("사유") : !dn_cur().empty() ? phr_("안내") : phr_("판정"); std::string jv = blk ? bk : !dn_cur().empty() ? jw(kh_jtr(dn_cur())) : g.jshort.empty() ? std::string() : jw(kh_jtr(g.jshort)); const uint32_t jc = (blk || !dn_cur().empty()) ? OR : WH;
-    Cell c1[4] = { { phr_("발매사"), g.company, WH }, { phr_("장르"), g.genre, WH }, { jl, jv, jc }, { phr_("플레이"), play_str(g.play_s), WH } };
-    Cell c2[4] = { { phr_("연도"), g.year, WH }, { phr_("디스크"), g.disknote, WH }, { phr_("저장"), std::to_string(ns) + "/5", WH }, { phr_("실행"), ev, evc } };
-    int L1 = 0, L2 = 0; for (int q = 0; q < 4; q++) { L1 = std::max(L1, tw(c1[q].lab) + 8); L2 = std::max(L2, tw(c2[q].lab) + 8); }
+    Cell c1[3] = { { phr_("발매사"), g.company, WH }, { jl, jv, jc }, { phr_("플레이"), play_str(g.play_s), WH } };   /* 장르·저장 줄 삭제(슨상), 판정(사유·안내)은 유지 */
+    Cell c2[3] = { { phr_("연도"), g.year, WH }, { phr_("디스크"), g.disknote, WH }, { phr_("실행"), ev, evc } };
+    int L1 = 0, L2 = 0; for (int q = 0; q < 3; q++) { L1 = std::max(L1, tw(c1[q].lab) + 8); L2 = std::max(L2, tw(c2[q].lab) + 8); }
     L1 = std::max(L1, tw(phr_("사유")) + 8); L1 = std::max(L1, tw(phr_("안내")) + 8);
     const int X2 = X + 180, V1 = X2 - 8 - (X + L1), V2 = X + W - (X2 + L2);
-    const int yBase_ = fl_ ? 208 : 200, yStep_ = fl_ ? 17 : 18;   /* K-102: box-table gap, no overlap with table/desc. */
-    for (int r = 0; r < 4; r++) {
+    const int yBase_ = fl_ ? 242 : 236, yStep_ = fl_ ? 17 : 18;   /* K-102: box-table gap, no overlap with table/desc. */
+    for (int r = 0; r < 3; r++) {
         const int y = yBase_ + r * yStep_;   /* K-095: 플랫은 위로 당겨 상자에 맞춤. 기본은 픽셀 불변. K-006: 5번째 줄(음원) 자리 확보 */
         { const std::string v = c1[r].v.empty() ? std::string("-") : c1[r].v; text(c, X, y, c1[r].lab, CY, K); text(c, X + L1, y, fit(v, V1), c1[r].col, K); }
         { std::string v = c2[r].v.empty() ? std::string("-") : c2[r].v; text(c, X2, y, c2[r].lab, CY, K);
           if (r == 1 && tw(v) > V2) { size_t p; while ((p = v.find(" + ")) != std::string::npos) v.replace(p, 3, "+"); if (tw(v) > V2) { size_t p2 = v.find("장"); if (p2 != std::string::npos) v.erase(p2, std::string("장").size()); } }
-          if (r == 3) { text(c, X2 + L2, y, fit(v, V2 - 14), c2[r].col, K); if (multi) { text(c, X2 + L2 + V2 - 12, y, "▶", CY, K); prof_x = X2; prof_y = y - 3; prof_w = X + W - X2; prof_h = 22; } }   /* t855 틀 고정: 값 폭(V2-14)과 ▶ 자리는 실행 방법 수와 상관없이 고정 */
+          if (r == 2) { text(c, X2 + L2, y, fit(v, V2 - 14), c2[r].col, K); if (multi) { text(c, X2 + L2 + V2 - 12, y, "▶", CY, K); prof_x = X2; prof_y = y - 3; prof_w = X + W - X2; prof_h = 22; } }   /* t855 틀 고정: 값 폭(V2-14)과 ▶ 자리는 실행 방법 수와 상관없이 고정 */
           else text(c, X2 + L2, y, fit(v, V2), c2[r].col, K); }   /* K-006 */
     }
-    { const int setv = (gi >= 0 && gi < MAXG) ? effective(gi).midi_path : this->g.midi_path;   /* K-006: 현재 음원 1줄 · K-037: 값은 줄 가로 전체로 (잘림 0) */
-      const int y = fl_ ? yBase_ + 4 * yStep_ : 200 + 4 * 18;
-      const int L0 = std::max(L1, tw(phr_("음원")) + 8);   /* K-037: 음원 라벨(EN Sound source)이 L1 보다 길면 값 시작을 라벨 뒤로 (겹침 수정) */
-      text(c, X, y, phr_("음원"), CY, K); text(c, X + L0, y, fit(midi_disp_value(env, setv), W - L0), WH, K); }
 }
 
 /* 아래 상자(16,304 · 608x72) = 게임 설명(소개 줄들을 이어 흐름으로, 3줄까지 · 넘치면 …) · 설명이 없으면 fallback(도움말). keys = 맨 아랫줄 키 도움말(두 줄이면 상자가 줄어든다) */

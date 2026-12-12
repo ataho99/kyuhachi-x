@@ -155,7 +155,7 @@ inline void Ui::d_conf(Canvas & c) {
             case 6: { const char * bk[] = { phr_("홀드"), phr_("토글"), phr_("둘 다") }; return bk[s.bmode < 0 ? 0 : s.bmode > 2 ? 2 : s.bmode]; }
             case 7: { const char * bs[] = { phr_("끔"), phr_("빠르게"), phr_("음높이 유지") }; return bs[s.bsound < 0 ? 0 : s.bsound > 2 ? 2 : s.bsound]; }
             case 16: { const char * ds[] = { phr_("dsnd_off"), phr_("dsnd_seek"), phr_("dsnd_on") }; return ds[s.dsnd < 0 ? 0 : s.dsnd > 2 ? 2 : s.dsnd]; }
-            case 18: { const char * cs[] = { phr_("표준"), phr_("빠름"), phr_("매우 빠름"), phr_("최대") }; return cs[s.cpuspd < 0 ? 0 : s.cpuspd > 3 ? 3 : s.cpuspd]; }
+            case 18: { const char * cs[] = { "4.5k", "12k", "24k", phr_("최대") }; return cs[s.cpuspd < 0 ? 0 : s.cpuspd > 3 ? 3 : s.cpuspd]; }
             case 17: snprintf(b_, sizeof b_, "%d", s.dvol); return b_;
             case 19: { const char * pw[] = { phr_("끔"), phr_("pwr_short"), phr_("pwr_long") }; return pw[s.pwrseq < 0 ? 0 : s.pwrseq > 2 ? 2 : s.pwrseq]; }
             case 20: { const char * hh[] = { phr_("끔"), phr_("게임 중만"), phr_("메뉴 포함") }; return hh[s.hddhum < 0 ? 0 : s.hddhum > 2 ? 2 : s.hddhum]; }
@@ -314,7 +314,7 @@ inline void Ui::d_conf(Canvas & c) {
     if (conf_grp == 0) text(c, 344, ry(4), s.pad == 1 ? phr_("조작 설정 (서양식)") : phr_("조작 설정 (일본식)"), row(4) ? K : WH, row(4) ? WH : K);
     else { static std::string pdj, pdw; { auto cut_ = [](const char * q) { std::string t = q; size_t k = t.find(" ("); if (k != std::string::npos) t.resize(k); return t; }; pdj = cut_(phr_("일본식")); pdw = cut_(phr_("서양식")); } const char * pdv[] = { pdj.c_str(), pdw.c_str() }; choices(c, 344, ry(4), pdv, 2, s.pad == 1 ? 1 : 0, WH, row(4)); }   /* #1478: 결정 버튼 = 컨트롤러 페이지 줄 (맵핑은 41) */   /* t48e (#646): 고정 글자 → 조작 설정 화면 입구 */
     const char * bm[] = { "x2", "x3", "x4", "x6", "x8" };
-    const char * cs[] = { phr_("표준"), phr_("빠름"), phr_("매우 빠름"), phr_("최대") }; choices(c, 344, ry(5), bm, 5, s.bmult, WH, row(5));
+    const char * cs[] = { "4.5k", "12k", "24k", phr_("최대") }; choices(c, 344, ry(5), bm, 5, s.bmult, WH, row(5));
     const char * bk[] = { phr_("홀드"), phr_("토글"), phr_("둘 다") }; choices(c, 344, ry(6), bk, 3, s.bmode, WH, row(6));
     const char * bs[] = { phr_("끔"), phr_("빠르게"), phr_("음높이 유지") }; choices(c, 344, ry(7), bs, 3, s.bsound, WH, row(7));
     { const char * ds[] = { phr_("dsnd_off"), phr_("dsnd_seek"), phr_("dsnd_on") }; choices(c, 344, ry(16), ds, 3, s.dsnd, WH, row(16)); }   /* #641 */

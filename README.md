@@ -7,7 +7,7 @@ Pick a game. Play. No config files, no mapper menus.
 
 [![Downloads](https://img.shields.io/github/downloads/ataho99/kyuhachi-x/total?label=downloads)](https://github.com/ataho99/kyuhachi-x/releases)
 [![Latest](https://img.shields.io/github/downloads/ataho99/kyuhachi-x/latest/total?label=latest)](https://github.com/ataho99/kyuhachi-x/releases/latest)
-![version](https://img.shields.io/badge/version-v0.7.9-ff4d6d)
+![version](https://img.shields.io/badge/version-v0.8.0-ff4d6d)
 ![platform](https://img.shields.io/badge/platform-Windows%20%7C%20Android-0078d4)
 ![engine](https://img.shields.io/badge/engine-DOSBox--X%20core-6c5ce7)
 ![license](https://img.shields.io/badge/license-GPL--2.0-2ea44f)
@@ -16,7 +16,7 @@ English · [한국어](README.ko.md) · [日本語](README.ja.md)
 
 ![Kyuhachi X game list](docs/img/screenshot-list-en.png)
 
-**[⬇ Download the latest release (`KyuhachiX-v0.7.9-windows.zip` · `KyuhachiX-v0.7.9-android.apk`)](https://github.com/ataho99/kyuhachi-x/releases/latest)**
+**[⬇ Download the latest release (`KyuhachiX-v0.8.0-windows.zip` · `KyuhachiX-v0.8.0-android.apk`)](https://github.com/ataho99/kyuhachi-x/releases/latest)**
 
 **[☕ Support on Ko-fi](https://ko-fi.com/smash99)** — Supports tool development. Game files are not distributed.
 
@@ -38,6 +38,7 @@ English · [한국어](README.ko.md) · [日本語](README.ja.md)
 
 **Windows** — unzip anywhere, put game disk images in `games\` (one folder per game), run `KyuhachiX.exe`.
 **Android** — install the APK, put games under `Kyuhachi/games` in shared storage, start *Kyuhachi X*.
+**Android updates** — the app does not check for updates by itself. To get a notice when a new version is out, add this repository to [Obtainium](https://github.com/ImranR98/Obtainium) (tracks GitHub releases). New APKs are signed with the same key, so they install over the old one and keep your data.
 
 Frontends (ES-DE / Daijisho): [docs/frontends.md](docs/frontends.md) · Details and history: [CHANGELOG](CHANGELOG.md) · Build from source: [docs/BUILD.md](docs/BUILD.md)
 

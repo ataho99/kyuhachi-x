@@ -7,7 +7,7 @@
 
 [![Downloads](https://img.shields.io/github/downloads/ataho99/kyuhachi-x/total?label=downloads)](https://github.com/ataho99/kyuhachi-x/releases)
 [![Latest](https://img.shields.io/github/downloads/ataho99/kyuhachi-x/latest/total?label=latest)](https://github.com/ataho99/kyuhachi-x/releases/latest)
-![version](https://img.shields.io/badge/version-v0.7.9-ff4d6d)
+![version](https://img.shields.io/badge/version-v0.8.0-ff4d6d)
 ![platform](https://img.shields.io/badge/platform-Windows%20%7C%20Android-0078d4)
 ![engine](https://img.shields.io/badge/engine-DOSBox--X%20core-6c5ce7)
 ![license](https://img.shields.io/badge/license-GPL--2.0-2ea44f)
@@ -16,7 +16,7 @@
 
 ![Kyuhachi X ゲーム一覧](docs/img/screenshot-list-ja.png)
 
-**[⬇ 最新リリースをダウンロード (`KyuhachiX-v0.7.9-windows.zip` · `KyuhachiX-v0.7.9-android.apk`)](https://github.com/ataho99/kyuhachi-x/releases/latest)**
+**[⬇ 最新リリースをダウンロード (`KyuhachiX-v0.8.0-windows.zip` · `KyuhachiX-v0.8.0-android.apk`)](https://github.com/ataho99/kyuhachi-x/releases/latest)**
 
 **[☕ Ko-fi で支援](https://ko-fi.com/smash99)** — ツール開発の支援です。ゲームファイルは配布しません。
 
@@ -38,6 +38,7 @@
 
 **Windows** — 任意の場所に展開し、ゲームのディスクイメージを `games\`(1ゲーム1フォルダ)に置いて `KyuhachiX.exe` を実行します。
 **Android** — APK をインストールし、共有ストレージの `Kyuhachi/games` にゲームを置いて *Kyuhachi X* を起動します。
+**Android の更新** — アプリ自身は更新確認をしません。新バージョンの通知を受けるには、[Obtainium](https://github.com/ImranR98/Obtainium)（GitHub リリースを追跡するアプリ）にこのリポジトリを追加してください。新しい APK は同じ鍵で署名されているため、上書きインストールでき、データは保持されます。
 
 フロントエンド(ES-DE / Daijisho): [docs/frontends.md](docs/frontends.md) · 詳細と変更履歴: [CHANGELOG](CHANGELOG.md) · ソースからのビルド: [docs/BUILD.md](docs/BUILD.md)
 

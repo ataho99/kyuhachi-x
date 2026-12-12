@@ -1,5 +1,15 @@
 # Changelog
 
+## v0.8.0
+
+### Changed
+- The default CPU speed is raised from 3000 to 4500 cycles, closer to the 386-class PC-98 machines that CD-era games were made for. The speed option in the menu now shows the number (4.5k / 12k / 24k / max) instead of "standard / fast / very fast".
+- The info panel shows a larger screenshot and drops the genre, save-count and sound-source rows (the verdict stays). A small badge in the top-right corner of the screenshot shows `FM`, or `♪ ROM` / `♪ SF` / `♪ GM` once a game has been seen using MIDI.
+- Android updates: the app does not check for updates by itself; the README now explains how to get release notices with Obtainium. New APKs use the same signing key, so they install over the old one and keep your data.
+
+### Fixed
+- Brandmarker (and Eimmy to Yobanaide) stopping at the first voiced line when a CD is attached. These games now run at 20000 cycles automatically when the folder, source or image name contains "Branmarker", "Eimmy" or "브란마커", or the image is the original Brandmarker disk (#17).
+
 ## v0.7.9
 
 ### New

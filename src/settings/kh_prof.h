@@ -988,6 +988,18 @@ inline Profile resolve(const std::string & dir, const std::vector<ImgInfo> & img
                 p.reason += " + guynarock-R segment limits=false";
             }
         }
+        /* K-203 (#17): 브란마커 한글판 — CD 연결 첫 음성 뒤 멈춤. cycles=fixed 3000 에서는
+         * 음성 스트리밍(CD 읽기→A46C 공급→재생 파이프라인)을 게스트가 못 따라가 A468 대기에
+         * 갇힌다. 실기(486급) 속도에 맞춘다. 사용자가 정한 cycles 가 있으면 존중. */
+        bool bm_ = false;   /* 폴더 이름이 달라도 원판 이미지 이름으로 판정(영문·한글) */
+        { auto has_ = [](const std::string & v) { return v.find("branmarker") != std::string::npos || v.find("eimmy") != std::string::npos || v.find("\xeb\xb8\x8c\xeb\x9e\x80\xeb\xa7\x88\xec\xbb\xa4") != std::string::npos; };
+          bm_ = has_(nl) || has_(srl); for (auto & im : imgs) { std::string b_ = im.base; for (auto & ch : b_) ch = (char)tolower((unsigned char)ch); if (has_(b_) || im.sha1 == "229dd74869dc84ca97f59a7582ee174a6c7017e6") bm_ = true; } }
+        if (bm_) {
+            if (!p.kv.count("cycles")) {
+                p.kv["cycles"] = "20000";
+                p.reason += " + branmarker cycles=20000";
+            }
+        }
     }
     auto fix = [&](std::string & v) { if (v.size() == 40) for (auto & im : imgs) if (im.sha1 == v) { v = im.base; break; } };
     for (int i = 0; i < 4; i++) fix(p.disk[i]);

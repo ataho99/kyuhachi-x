@@ -45,7 +45,7 @@ static const char * const g_conf_common =
     "captures=capture\n"
     "[cpu]\n"
     "core=normal\n"
-    "cycles=fixed 3000\n"
+    "cycles=fixed 4500\n"
     "[render]\n"
     "scaler=none\n"
     "aspect=false\n"
