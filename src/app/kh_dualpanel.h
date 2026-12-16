@@ -881,8 +881,23 @@ static void k111_hook_tail(unsigned now) {
 }
 
 namespace kd {
+/* K-268: 「게임 중」 판정 = 게스트가 떴고(boot_tick != 0) 메뉴가 닫혀 있고(!gApp.menu_open, !g_menu_on) — 이때 하단 별 효과 갱신을 멈춘다.
+ * 런처(boot_tick == 0)·메뉴·일시정지(메뉴가 일시정지를 겸함)·하단만 보일 땐 예전처럼 돈다. */
+static inline bool k268_game_running(void) { return gApp.boot_tick != 0 && !gApp.menu_open && !g_menu_on; }
+/* K-268 측정 로그: 위 화면 루프 간격 + 에뮬 프레임/초(gApp.frames) + 게임 중 여부, 5초마다 */
+static unsigned k268_ul = 0, k268_w0 = 0, k268_n = 0, k268_over = 0; static double k268_sum = 0, k268_max = 0; static unsigned long long k268_f0 = 0;
+static void k268_upper(unsigned now) {
+    if (k268_ul != 0) { const double dt = (double)(now - k268_ul); k268_sum += dt; if (dt > k268_max) k268_max = dt; k268_n++; if (dt > 50.0) k268_over++; }
+    k268_ul = now;
+    if (k268_w0 == 0) { k268_w0 = now; k268_f0 = (unsigned long long)gApp.frames; return; }
+    if (now - k268_w0 >= 5000u) {
+        const unsigned long long ef = (unsigned long long)gApp.frames;
+        gh_log("K268 upper dt_avg=%.1fms dt_max=%.1fms over50=%u n=%u bgfx=%d game=%d emu_frames=%llu emu_fps=%.2f", k268_n ? k268_sum / (double)k268_n : 0.0, k268_max, k268_over, k268_n, (int)gApp.ui_.g.bgfx, k268_game_running() ? 1 : 0, ef, (double)(ef - k268_f0) * 1000.0 / (double)(now - k268_w0));
+        k268_f0 = ef; k268_w0 = now; k268_sum = 0; k268_max = 0; k268_n = 0; k268_over = 0;
+    }
+}
 static void hook(void) {
-
+    k268_upper(SDL_GetTicks());
     const uint64_t hk0_ = SDL_GetPerformanceCounter(); auto kms_ = [](uint64_t a_) { return (double)(SDL_GetPerformanceCounter() - a_) * 1000.0 / (double)SDL_GetPerformanceFrequency(); }; double dm_ = 0, tm_ = 0;   /* v076zm 진단 */
     std::unique_lock<std::mutex> lk(g_mx, std::try_to_lock); if (!lk.owns_lock()) { static int nb_ = 0; if (gApp.menu_open && nb_ < 300) { nb_++; gh_log("KD hook skip (g_mx busy)"); } return; }
     struct HG_ { uint64_t t0; ~HG_() { const double ms = (double)(SDL_GetPerformanceCounter() - t0) * 1000.0 / (double)SDL_GetPerformanceFrequency(); static int n = 0; if (ms > 4.0 && n < 600) { n++; gh_log("KD hook hold %.1fms", ms); } } } hg_ = { hk0_ };
@@ -901,14 +916,15 @@ static void hook(void) {
     const unsigned now = SDL_GetTicks();
     k111_hook_enter(now);
     { static int pl_last_ = -1; const int pl_ = (kbov::g_padlayout * 2 + kbov::g_kbswap) * 4 + kbov::g_padmode; if (pl_last_ != pl_) { pl_last_ = pl_; g_dirty = true; } }
+    { static int gr_ = -1; const int gr = k268_game_running() ? 1 : 0; if (gr_ != gr) { gr_ = gr; g_dirty = true; k111_ok = false; } }   /* K-276: 게임 중↔밖 바뀌면 다시 그림(별 있는 판↔없는 판) */
     { static int ia_ = -1; const int ia = gApp.boot_tick ? 0 : 1; if (ia_ != ia) { ia_ = ia; g_dirty = true; } }   /* v076l: 활성/비활성 바뀌면 다시 그림 */   /* v076e: 배치 바뀌면 다시 그림 */
     /* K-111: launcher gate 500->50ms (match upper 20fps). game 33ms / bgfx==0 / menu paths unchanged. */
-    { static unsigned fxl_ = 0; const unsigned step_ = gApp.boot_tick ? 33u : 50u; if (gApp.ui_.g.bgfx > 0 && now - fxl_ >= step_) { fxl_ = now; if (g_menu_on) g_dirty = true; else g_star = true; } }   /* K-097: 런처(boot 전)만 500ms(2fps)로 — 게임 중엔 33ms 그대로. v076p 효과 애니메이션 ~30fps (K-096 동치) */
-    if (!g_dirty && !g_star && now - g_last_post < 1000u) return;
+    { static unsigned fxl_ = 0; const unsigned step_ = gApp.boot_tick ? 33u : 50u; if (gApp.ui_.g.bgfx > 0 && !k268_game_running() && now - fxl_ >= step_) { fxl_ = now; if (g_menu_on) g_dirty = true; else g_star = true; } }   /* K-268: 게임 중엔 별 갱신 안 함 */   /* K-097: 런처(boot 전)만 500ms(2fps)로 — 게임 중엔 33ms 그대로. v076p 효과 애니메이션 ~30fps (K-096 동치) */
+    if (!g_dirty && !g_star && (now - g_last_post < 1000u || (k268_game_running() && gApp.ui_.g.bgfx > 0))) return;   /* K-268: 게임 중(효과 켬)엔 1초 keepalive 재그리기도 안 함 — 바뀔 때(g_dirty)만 */
     bool k115_two_ = false; int k115_fh_ = 0; bool k115_ui_up_ = false; double fin_ = 0;   /* K-115: 2-텍스처 경로 상태 (tm_ 은 위 선언 재사용) */
     { const uint64_t mk0_ = SDL_GetPerformanceCounter(); if (!E.MakeCurrent(dpy, g_surf, g_surf, ctx)) { if (!g_err_once) { g_err_once = true; gh_log("KD eglMakeCurrent(아래) fail err=0x%x", E.GetError()); } return; } k111_amk += kms_(mk0_); }   /* K-115 mk: 아래 면 MakeCurrent */
     E.SwapInterval(dpy, 0);
-    const int fxm_ = gApp.ui_.g.bgfx;
+    const int fxm_ = k268_game_running() ? 0 : gApp.ui_.g.bgfx;   /* K-276: 게임 중엔 하단 배경 효과 「꺼짐」(별 없이 UI 만) — 멈춘 한 장이 아님 */
     const bool sized_ = (g_buf.size() != (size_t)g_sw * g_sh);
     if (g_menu_on) {
         if (g_dirty || sized_) { const uint64_t d0_ = SDL_GetPerformanceCounter(); calc_layout(g_lay, g_sw, g_sh, g_dens); draw_menu_panel(g_buf, g_lay); dm_ = kms_(d0_); if (dm_ > k111_admax) k111_admax = (unsigned)dm_; g_dirty = false; if (g_tex) { g_tw = 0; } }

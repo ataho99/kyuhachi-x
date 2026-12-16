@@ -259,6 +259,12 @@ static bool gl_init_all(void) {   /* 메인 스레드, 컨텍스트 current 상�
     glPixelStorei(GL_UNPACK_ALIGNMENT, 4);
     return true;
 }
+/* K-245: 세로 위치 실효값. 사용자가 가운데(0)로 두어도 정사각에 가까운 화면(가로:세로 0.9~1.1)에서는 위(1)로 — 남는 아래 줄을 오버레이 영역으로 쓴다 */
+static inline int gl_vpos_eff(int dw, int dh) {
+    int vp = (int)gApp.vpos;
+    if (vp == 0 && dw > 0 && dh > 0 && dw * 10 >= dh * 9 && dw * 10 <= dh * 11) vp = 1;
+    return vp;
+}
 static void gl_rect_raw(int dw, int dh, int w, int h, int fit, int & x, int & y, int & rw, int & rh) {
     if (fit == FIT_INT && w > 0 && h > 0) {
         int s = std::min(dw / w, dh / h);
@@ -268,8 +274,8 @@ static void gl_rect_raw(int dw, int dh, int w, int h, int fit, int & x, int & y,
     rw = dw; rh = (int)(rw / A + 0.5);
     if (rh > dh) { rh = dh; rw = (int)(rh * A + 0.5); }
     x = (dw - rw) / 2; y = (dh - rh) / 2;
-    if (fit == FIT_1610) { const int vp = (int)gApp.vpos; if (vp == 1) y = 0; else if (vp == 2) y = dh - rh; }   /* t848: 남는 검은 줄을 위/아래로 몰기 */
-    if (fit == FIT_1610) y += (int)gApp.vofs * rh / 400;   /* v076c #3841: 세로 이동 = 도트(400줄 기준) × 현재 배율. 넘치는 부분은 잘림, 빈 곳은 검정 */
+    if (fit == FIT_1610 || fit == FIT_43) { const int vp = gl_vpos_eff(dw, dh); if (vp == 1) y = 0; else if (vp == 2) y = dh - rh; }   /* t848: 남는 검은 줄을 위/아래로 몰기 (K-245: 4:3 도 같은 규칙) */
+    if (fit == FIT_1610 || fit == FIT_43) y += (int)gApp.vofs * rh / 400;   /* K-245: 4:3 도 세로 이동 적용 */   /* v076c #3841: 세로 이동 = 도트(400줄 기준) × 현재 배율. 넘치는 부분은 잘림, 빈 곳은 검정 */
 }
 /* t857: 화면 둘레 테두리(실기 CRT 틀) — 그림이 놓이는 사각형을 사방 같은 폭(m)만큼 안으로 들인다. 정수배·16:10·4:3 모두 같은 규칙이라 여백이 0 이 되는 경우가 없다(m >= 6 px). android.ini bezel=0..100(천분율, 40 = 짧은 변의 4%, 기본 0 = 끔 — t868: 슨상 결정 없이 기본으로 켜지 않는다) */
 static int g_bezel_cfg = -2;
@@ -284,6 +290,8 @@ static void gl_rect(int dw, int dh, int w, int h, int fit, int & x, int & y, int
 /* t848: 오버레이가 놓이는 틀. 16:10 이어도 오버레이는 4:3 틀(= 4:3 일 때 그림이 놓이는 사각형)에 고정 — 그림만 위/가운데/아래로 움직인다. 나머지 비율은 그림 사각형 그대로 */
 static void gl_ovrect(int dw, int dh, int fit, int sx, int sy, int srw, int srh, int & x, int & y, int & rw, int & rh) {
     if (fit == FIT_1610) { int w_ = dh * 8 / 5, h_ = dh; if (w_ > dw) { w_ = dw; h_ = dw * 5 / 8; } rw = w_; rh = h_; x = (dw - rw) / 2; y = (dh - rh) / 2; return; }   /* v076p: 오버레이는 4:3 틀이 아니라 화면(16:10 전체) 기준 */
+    if (fit == FIT_43 && gl_vpos_eff(dw, dh) == 1 && srw > 0 && srh > 0 && dh - (sy + srh) >= srw * 5 / 8 / 4) {   /* K-247 수정: 그림 아래 남은 높이로 판단(세로 이동 vofs 로 그림이 움직여도 오버레이 틀이 따라가지 않게) */   /* K-245: 4:3 을 위에 붙였고 아래에 오버레이 줄이 들어갈 만큼 남으면, 오버레이는 화면 맨 아래에 붙은 16:10 틀(그림 아래 검은 영역에 버튼이 놓임) */
+        rw = srw; rh = srw * 5 / 8; x = sx; y = dh - rh; if (y < 0) y = 0; return; }
     x = sx; y = sy; rw = srw; rh = srh;
 }
 static void khd_gl_hook(void);   /* v076b: 아래 화면 조작판 (kh_dualpanel.h) */

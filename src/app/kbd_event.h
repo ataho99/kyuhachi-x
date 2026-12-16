@@ -66,12 +66,19 @@ static void gh_ov_act(int a) {
         adj_(U_.g); if (gi_ >= 0 && U_.ovm[gi_]) adj_(U_.t[gi_]);
         ui::settings_save(U_, gApp.cfgpath); const ui::Settings es_ = U_.effective(gi_); gh_apply_settings(es_, true);
         char b_[16]; snprintf(b_, sizeof b_, " %d/8", es_.bgm); gh_osd(std::string(phr_("볼륨")) + b_, 1200); gh_log("OVBTN volume %s -> bgm=%d se=%d vo=%d", a == 10 ? "up" : "down", es_.bgm, es_.se, es_.vo); }
+    else if (a == 13) {   /* K-241: 터치 방식 전환 (트랙패드 <-> 직접 탭), 작품별로 기억(fbit 56 tmouse) */
+        ui::Ui & U_ = gApp.ui_; const int gi_ = gApp.cur_game; const int nv_ = U_.effective(gi_).tmouse ? 0 : 1;
+        if (gi_ >= 0 && gi_ < ui::Ui::MAXG) { U_.sync_t(gi_); U_.t[gi_].tmouse = nv_; U_.ov_set(gi_, U_.ovm[gi_] | ui::Ui::fbit_of("tmouse")); } else U_.g.tmouse = nv_;
+        ui::settings_save(U_, gApp.cfgpath); gh_apply_settings(U_.effective(gi_), false); kbov::g_dirty = true;
+        gh_log("OVBTN tmode -> tmouse=%d game=%d (작품별 저장)", nv_, gi_);
+        gh_osd(std::string(nv_ ? phr_("터치: 직접 탭") : phr_("터치: 트랙패드")) + (gApp.mouse_game ? "" : " (이 게임은 마우스 미사용)"), 1800); }
     else if (a == 12) { ui::Ui & U_ = gApp.ui_; { const int pm_ = U_.g.padmode, sw_ = U_.g.kbswap; if (pm_ == 0 && sw_ == 0) U_.g.kbswap = 1; else if (pm_ == 0) { U_.g.kbswap = 0; U_.g.padmode = 2; } else if (pm_ == 2) U_.g.padmode = 1; else if (pm_ == 1 && sw_ == 0) U_.g.kbswap = 1; else { U_.g.kbswap = 0; U_.g.padmode = 0; } }   /* v076zq #4102-28 + K-025: 키 위(기본) → 트랙패드 위 → 큰 키 → 패드만 → 패드 위+키 2줄 → 키 위 */ kbov::g_padmode = U_.g.padmode; kbov::g_kbswap = U_.g.kbswap; kbov::g_dirty = true; ui::settings_save(U_, gApp.cfgpath); gh_log("OVBTN layout K025 -> padmode=%d kbswap=%d (settings.ini 저장)", U_.g.padmode, U_.g.kbswap); }   /* v076k 배치 전환 */
 }
 static bool gh_ov_boostlit(void) { return gApp.boost_on; }
+static bool gh_ov_tmodelit(void) { return gh_tmouse_eff != 0; }   /* K-241 */
 static bool gh_ov_tbarlit(void) { return gApp.ui_.g.touchbar != 0; }   /* t860 */
 static unsigned gh_ov_now(void) { return (unsigned)SDL_GetTicks(); }
-static bool g_kb_inited = (kbov::g_send = gh_kb_send, kbov::g_ibm_fn = gh_kb_ibm, kbov::g_caps_fn = gh_kb_caps, kbov::g_kana_fn = gh_kb_kana, kbov::g_logfn = gh_kb_log, kbov::g_act = gh_ov_act, kbov::g_boost_fn = gh_ov_boostlit, kbov::g_tbar_fn = gh_ov_tbarlit, kbov::g_now = gh_ov_now, true);
+static bool g_kb_inited = (kbov::g_send = gh_kb_send, kbov::g_ibm_fn = gh_kb_ibm, kbov::g_caps_fn = gh_kb_caps, kbov::g_kana_fn = gh_kb_kana, kbov::g_logfn = gh_kb_log, kbov::g_act = gh_ov_act, kbov::g_boost_fn = gh_ov_boostlit, kbov::g_tbar_fn = gh_ov_tbarlit, kbov::g_tmode_fn = gh_ov_tmodelit, kbov::g_now = gh_ov_now, true);
 static void gh_kb_cursor(void) {   /* 키보드가 보이는 동안은 커서를 보이게(전체화면 마우스 클릭용). 끄면 원래대로 */
     if (!gApp.win) return;
     if (kbov::g_vis) { if (gApp.kb_prevcur < 0) gApp.kb_prevcur = SDL_ShowCursor(SDL_QUERY) == SDL_ENABLE ? 1 : 0; SDL_ShowCursor(SDL_ENABLE); }
@@ -118,7 +125,7 @@ static bool gh_kb_geom(int & ww, int & wh, int & dw, int & dh, int & rx, int & r
 }
 static bool gh_ov_geom(int & ww, int & wh, int & dw, int & dh, int & rx, int & ry, int & rw, int & rh) {   /* t848: 오버레이 틀(16:10 이어도 4:3 틀). 셰이더 적용 모드(kbshader)는 오버레이가 프레임에 구워져 그림과 같이 움직이므로 그림 사각형 그대로 */
     if (!gh_kb_geom(ww, wh, dw, dh, rx, ry, rw, rh)) return false;
-    if (gh_fit_eff() == FIT_1610 && !gApp.kbshader) gl_ovrect(dw, dh, FIT_1610, rx, ry, rw, rh, rx, ry, rw, rh);
+    if ((gh_fit_eff() == FIT_1610 || gh_fit_eff() == FIT_43) && !gApp.kbshader) gl_ovrect(dw, dh, gh_fit_eff(), rx, ry, rw, rh, rx, ry, rw, rh);   /* K-245: 4:3 위 붙이기도 같은 틀 */
     return rw > 0 && rh > 0;
 }
 static bool gh_kb_curved(void) { return (int)gApp.shader == (int)SH_CRT && (int)gApp.fit != (int)FIT_INT && gApp.curve > 0.0f && gApp.kbshader != 0; }   /* GL 스레드와 같은 조건: crt 셰이더 + 곡면 > 0 (정수배는 nearest 로 바뀌어 곡면 없음) */
@@ -515,8 +522,8 @@ static bool gh_abs_finger(const SDL_Event & e) {   /* K-184 #13: tmouse=1 손가
 static bool gh_game_event(const SDL_Event & e) {
     if (gApp.menu_open) return false;   /* E-6 메뉴 우선: 메뉴 열림時は 게임 입력이 손대지 않음(호출 쪽 GFX_Events 도 menu_open時は 안 부름) */
     if (e.type == SDL_FINGERDOWN) kbov::g_topctl_flash = SDL_GetTicks() + 3000u;   /* v076c #3851: 숨김 중 화면을 만지면 잠깐 다시 보임 */
-    if ((gApp.ui_.g.tmouse == 0 || gApp.ui_.g.tmouse == 1) && gApp.mouse_game && gApp.boot_tick && !gApp.menu_open) {   /* kx-touch: 손가락은 직접 처리하고 SDL 의 터치→마우스 흉내는 삼킨다 */
-        if (gApp.ui_.g.tmouse == 1) gh_tap_apply_done();   /* K-184: 클릭이 끝난 타이머 결과를 추정에 반영 */
+    if ((gh_tmouse_eff == 0 || gh_tmouse_eff == 1) && gApp.mouse_game && gApp.boot_tick && !gApp.menu_open) {   /* kx-touch: 손가락은 직접 처리하고 SDL 의 터치→마우스 흉내는 삼킨다 */
+        if (gh_tmouse_eff == 1) gh_tap_apply_done();   /* K-184: 클릭이 끝난 타이머 결과를 추정에 반영 */
         if (e.type == SDL_FINGERDOWN || e.type == SDL_FINGERUP || e.type == SDL_FINGERMOTION) {
             if (gh_ctl_event(e)) return true;   /* E: 키 줄·L/R 버튼이 먼저(E-5), 밖은 터치패드(E-2) */
             if (TLAY_MODE() == 1 && gApp.ui_.g.touchbar != 0) {   /* t862b/c: 키보드+마우스 = 마우스 영역은 화면 오른쪽 절반만(왼쪽에서 시작한 손가락은 무시) */
@@ -524,7 +531,7 @@ static bool gh_game_event(const SDL_Event & e) {
                 if (e.type == SDL_FINGERDOWN && ri < 0 && e.tfinger.x < 0.5f) { for (int i = 0; i < 8; i++) if (!rok[i]) { rok[i] = true; rid[i] = e.tfinger.fingerId; break; } return true; }
                 if (ri >= 0) { if (e.type == SDL_FINGERUP) rok[ri] = false; return true; }
             }
-            if (gApp.ui_.g.tmouse == 1) return gh_abs_finger(e);   /* K-184 #13: 절대 위치 */
+            if (gh_tmouse_eff == 1) return gh_abs_finger(e);   /* K-184 #13: 절대 위치 */
             return gh_tpad_finger(e);
         }
         if ((e.type == SDL_MOUSEMOTION && e.motion.which == SDL_TOUCH_MOUSEID) || ((e.type == SDL_MOUSEBUTTONDOWN || e.type == SDL_MOUSEBUTTONUP) && e.button.which == SDL_TOUCH_MOUSEID)) return true; }

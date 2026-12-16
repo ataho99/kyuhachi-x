@@ -29,11 +29,14 @@ static void icon(int s, int x, int y, uint32_t ink) {   /* E2R */
         fill(ix + 1, iy + 13, 14, 2, ink); fill(ix + 1, iy + 10, 2, 5, ink); fill(ix + 13, iy + 10, 2, 5, ink);
     } else if (s == OV_BOOST) {   /* ▶▶ */
         for (int t = 0; t < 2; t++) for (int j = 0; j < 12; j++) { int d = j < 6 ? j : 11 - j; fill(ix + 1 + 7 * t, iy + 2 + j, d * 6 / 5 + 1, 1, ink); }
+    } else if (s == OV_TMODE) {   /* K-241: 터치 방식 - 손가락(직접 탭)이면 점, 트랙패드면 바깥 틀 */
+        if (g_tmode_fn && g_tmode_fn()) { fill(x + 16, y + 8, 8, 8, ink); fill(x + 19, y + 16, 2, 6, ink); }
+        else { fill(x + 7, y + 7, 26, 2, ink); fill(x + 7, y + 19, 26, 2, ink); fill(x + 7, y + 7, 2, 14, ink); fill(x + 31, y + 7, 2, 14, ink); fill(x + 17, y + 12, 6, 4, ink); }
     } else if (s == OV_TBAR) {   /* t860: 터치 바 모양 - 윗줄 + 아래 네 칸 */
         fill(x + 5, y + 7, 30, 3, ink); for (int c = 0; c < 4; c++) fill(x + 5 + c * 8, y + 13, 6, 7, ink);
     }
 }
-static bool slot_lit(int s) { return s == OV_KBD ? g_vis : s == OV_BOOST ? (g_boost_fn ? g_boost_fn() : false) : s == OV_TBAR ? (g_tbar_fn ? g_tbar_fn() : false) : false; }
+static bool slot_lit(int s) { return s == OV_KBD ? g_vis : s == OV_BOOST ? (g_boost_fn ? g_boost_fn() : false) : s == OV_TBAR ? (g_tbar_fn ? g_tbar_fn() : false) : s == OV_TMODE ? (g_tmode_fn ? g_tmode_fn() : false) : false; }
 static void rebuild(void) {
     memset(g_img, 0, sizeof g_img);
     ov::Canvas cv = { g_img, 640, 400 };

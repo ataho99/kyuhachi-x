@@ -1,5 +1,16 @@
 # Changelog
 
+## v0.8.1
+
+### Changed
+- The animated background effect (stars on the lower screen) is now off by default, hidden from the settings menu, and stays off during play. It cost a lot of speed on dual-screen devices (#5, #18).
+- Settings > Screen: "Bleed" now shows "(heavy)", since it is the most expensive screen effect.
+- A 7th overlay button switches touch mode between trackpad and direct tap. It is saved per game.
+- Square screens (about 1:1): 4:3 games can sit at the top of the screen, and the vertical offset applies to 4:3 too. The overlay row stays below the picture. Other screen shapes are unchanged.
+
+### Fixed
+- MIDI sounding like only a piano after going into the menu and back during a song (#18). Pausing no longer resets the MIDI synth; it only silences held notes, so instruments are kept.
+
 ## v0.8.0
 
 ### Changed

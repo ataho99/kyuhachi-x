@@ -17,11 +17,11 @@ static const int PX = 8, PY = 214, PW = 624, PH = 150;            /* 키보드 �
 static const int GX = PX + 6, GY = PY + 3;                         /* 키 격자 원점 */
 static const int BX = 4, BY = 368, BW = 40, BH = 28;               /* 버튼(보이는 크기). 칸 0 = 화면 키보드 버튼 */
 static const int HX = 0, HY = 364, HW = 48, HH = 36;               /* 칸 0 히트 영역(기존) */
-static const int NSLOT = 6, PITCH = 44;                            /* t52f: 버튼 5칸, 피치 44 (히트 영역은 칸마다 ±2 로 빈틈 없이) */
+static const int NSLOT = 7, PITCH = 44;                            /* t52f: 버튼 5칸, 피치 44 (히트 영역은 칸마다 ±2 로 빈틈 없이) */
 static const unsigned LP_MS = 600, WAKE_MS = 3000, FADE_MS = 1000; /* 길게 누름 · 진하게 유지 · 옅어지는 시간 */
 static const int IDLE_A = 110;                                     /* 평소 불투명도(0..255) */
-enum { OV_KBD = 0, OV_MENU = 1, OV_SAVE = 2, OV_LOAD = 3, OV_BOOST = 4, OV_TBAR = 5 };
-enum { ACT_MENU = 1, ACT_SAVE = 2, ACT_LOAD = 3, ACT_BOOST = 4, ACT_LOADSHORT = 5, ACT_TBAR = 6, ACT_TSET = 7 };
+enum { OV_KBD = 0, OV_MENU = 1, OV_SAVE = 2, OV_LOAD = 3, OV_BOOST = 4, OV_TBAR = 5, OV_TMODE = 6 };
+enum { ACT_MENU = 1, ACT_SAVE = 2, ACT_LOAD = 3, ACT_BOOST = 4, ACT_LOADSHORT = 5, ACT_TBAR = 6, ACT_TSET = 7, ACT_TMODE = 13 };
 static inline int sx(int s) { return BX + s * PITCH; }
 static int g_ov_mode = 0;   /* E2R: 0 align 1 free */
 static int g_ov_edge = 0;   /* E2R: 0 bottom 1 top 2 left 3 right */
@@ -97,7 +97,7 @@ static bool g_sent[160];                              /* 코어에 실제로 dow
 static int g_cnt[512];                                /* KBD 값별 down 개수(같은 KBD 가 둘 이상 겹치지 않게) */
 struct Ptr { bool act; int key; };                    /* key: −1 키 없음(빈틈), −2 키보드 버튼(칸 0), −10−s 버튼 칸 s(1..4), ≥0 키 index */
 static Ptr g_p[4] = { { false, -1 }, { false, -1 }, { false, -1 }, { false, -1 } };
-static bool g_lastcaps = false, g_lastkana = false; static bool g_lasttb = false; static BoolFn g_tbar_fn = 0;   /* t860: 터치 키 표시 상태 */
+static bool g_lastcaps = false, g_lastkana = false; static bool g_lasttb = false; static BoolFn g_tbar_fn = 0; static BoolFn g_tmode_fn = 0; static bool g_lasttm = false;   /* t860: 터치 키 표시 상태 */
 static uint32_t g_img[640 * 400];                     /* 가상 640x400 ARGB (알파 = 상위 바이트) */
 
 static inline unsigned now_(void) { return g_now ? g_now() : 0u; }
@@ -165,7 +165,7 @@ static void key_up(int i) {
     g_pressed[i] = false; send_key(i, false);
 }
 static bool (*g_pickfn)(int) = 0;   /* t863: 터치 배치 편집이 키를 고르는 중이면 호스트가 채운 함수가 키 index 를 받고 true 를 돌려줌(그 키는 코어로 안 보냄) */
-static const char * slot_name(int s) { return s == OV_MENU ? "menu" : s == OV_SAVE ? "save" : s == OV_LOAD ? "load" : s == OV_BOOST ? "boost" : s == OV_TBAR ? "tbar" : "kbd"; }
+static const char * slot_name(int s) { return s == OV_MENU ? "menu" : s == OV_SAVE ? "save" : s == OV_LOAD ? "load" : s == OV_BOOST ? "boost" : s == OV_TBAR ? "tbar" : s == OV_TMODE ? "tmode" : "kbd"; }
 /* 빠른 불러오기 길게 누름: 호스트 메인 루프가 매 프레임 부른다 */
 static void tick(void) {
     if (g_lp_on && !g_lp_fired && now_() - g_lp_t0 >= LP_MS) {
@@ -199,7 +199,7 @@ static bool pointer(int id, int phase, int vx, int vy) {
         if (s == OV_LOAD) {
             if (g_lp_on && !g_lp_fired && inside) { logf_("OVBTN load 짧게 누름 %u ms -> 동작 안 함", now_() - g_lp_t0); if (g_act) g_act(ACT_LOADSHORT); }
             g_lp_on = false;
-        } else if (inside) { logf_("OVBTN %s 눌림 -> 실행", slot_name(s)); if (g_act) g_act(s == OV_MENU ? ACT_MENU : s == OV_SAVE ? ACT_SAVE : s == OV_TBAR ? ACT_TBAR : ACT_BOOST); }
+        } else if (inside) { logf_("OVBTN %s 눌림 -> 실행", slot_name(s)); if (g_act) g_act(s == OV_MENU ? ACT_MENU : s == OV_SAVE ? ACT_SAVE : s == OV_TBAR ? ACT_TBAR : s == OV_TMODE ? ACT_TMODE : ACT_BOOST); }
     }
     else if (p.key >= 0) key_up(p.key);
     p.act = false; p.key = -1; g_dirty = true; return true;

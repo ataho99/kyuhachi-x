@@ -106,8 +106,8 @@ inline void Ui::d_screen(Canvas & c) {   /* t48c (#624·#625): 필터 1줄 + 효
     row_name_now.clear(); if (sel >= 0 && sel < (int)n.size()) { row_name_now = n[sel]; if (row_name_now.compare(0, 4, "● ") == 0) row_name_now.erase(0, 4); }
     { const int pp = pre_pos(); const int nb = PRE_NB + (int)presets.size(); const std::string pn = pp >= 0 ? pre_name(pp) : std::string(phr_("preset_custom")); if (row(12)) g_row_val = pn; (void)nb; text(c, 344, Y(12), std::string("< ") + pn + " >", row(12) ? CY : WH, K); }   /* 빌드 6: 프리셋 줄 */
     const char * rt[] = { "4:3", "16:10", phr_("정수배") }; choices(c, 344, Y(1), rt, 3, s.ratio, WH, row(1));
-    { const char * vp_[] = { phr_("가운데"), phr_("위쪽"), phr_("아래쪽") }; choices(c, 344, Y(16), vp_, 3, s.vpos, s.ratio == 1 ? WH : GY, row(16)); }   /* t848 */
-    { char vb_[16]; snprintf(vb_, sizeof vb_, "%+d", s.vofs); barv(c, 340, Y(17), 216, (s.vofs + 40) / 80.0, "-40", "+40", s.ratio == 1 ? WH : GY, row(17)); text(c, 566, Y(17), vb_, WH, K); }   /* v076c 3841: 세로 이동 */
+    { const char * vp_[] = { phr_("가운데"), phr_("위쪽"), phr_("아래쪽") }; choices(c, 344, Y(16), vp_, 3, s.vpos, s.ratio != 2 ? WH : GY, row(16)); }   /* t848 (K-245: 4:3 도 활성) */
+    { char vb_[16]; snprintf(vb_, sizeof vb_, "%+d", s.vofs); barv(c, 340, Y(17), 216, (s.vofs + 40) / 80.0, "-40", "+40", s.ratio != 2 ? WH : GY, row(17)); text(c, 566, Y(17), vb_, WH, K); }   /* v076c 3841: 세로 이동 */
     { const char * bo_[] = { phr_("끔"), phr_("켬") }; choices(c, 344, Y(18), bo_, 2, s.bosd, WH, row(18)); }   /* v076c: 배속 표시(오버레이에서 이동) */
     { const char * fp_[] = { phr_("끔"), phr_("켬") }; choices(c, 344, Y(19), fp_, 2, s.fpsd ? 1 : 0, WH, row(19)); }   /* v076c: FPS 표시 */
     if (scope == 0) { const char * bp_[] = { phr_("bp_tl"), phr_("bp_tr"), phr_("bp_bl"), phr_("bp_br"), phr_("끔") }; choices(c, 344, Y(20), bp_, 5, s.backpos, WH, row(20)); }   /* v076c: 뒤로가기 위치 */
@@ -258,7 +258,7 @@ inline Act Ui::k_screen_conf(UKey k, Act & a) {
             else if (scr_s) {
                 if (sel == 1) s.ratio = clampi(s.ratio + d, 0, 2);
                 if (sel == 2) { int fi_ = s.shader == 2 ? 1 : 0; fi_ += d > 0 ? 1 : -1; if (fi_ < 0) fi_ = 0; if (fi_ > 1) fi_ = 1; s.shader = fi_ == 1 ? 2 : 0; }   /* t48c: 필터 = sharp / nearest */
-                if (sel == 16) { s.vpos = clampi(s.vpos + d, 0, 2); if (s.ratio == 1) { if (s.vpos == 1) s.ovpos_edge = 0; else if (s.vpos == 2) s.ovpos_edge = 1; } }   /* t848: 화면 위치 · t849: 위 → 오버레이 변 아래, 아래 → 변 위, 가운데 → 사용자 값 유지(16:10 일 때만) */
+                if (sel == 16) { s.vpos = clampi(s.vpos + d, 0, 2); if (s.ratio != 2) { if (s.vpos == 1) s.ovpos_edge = 0; else if (s.vpos == 2) s.ovpos_edge = 1; } }   /* t848: 화면 위치 · t849: 위 → 오버레이 변 아래, 아래 → 변 위, 가운데 → 사용자 값 유지(16:10 일 때만) */
                 if (sel == 17) s.vofs = clampi(s.vofs + d, -40, 40);   /* v076c 3841 */
                 if (sel == 18) s.bosd = clampi(s.bosd + d, 0, 1);   /* v076c */
                 if (sel == 20) s.backpos = clampi(s.backpos + d, 0, 4);   /* v076c */

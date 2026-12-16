@@ -308,6 +308,8 @@ struct AppState {
     unsigned int tex_gl = 0;
 };
 static AppState gApp;
+static std::vector<std::pair<unsigned, int> > gh_ovact_cli;   /* K-241 시험용 --ovact <ms>,<act>: 게임 시간 ms 에 gh_ov_act(act) 호출(헤드리스) */
+static int gh_tmouse_eff = 0;   /* K-241: 작품별 터치 방식(tmouse) 적용값. gh_apply_settings 가 채움 */
 /* t676 (#661): 작품별 16:10 이어도 메뉴가 열려 있는 동안은 메뉴를 꽉 찬 4:3 으로 그린다(닫으면 원래 화면비). 그리기·터치·마우스 좌표가 같은 값을 쓴다. */
 /* the menu no longer forces 4:3: the game picture behind it keeps its own ratio */
 static inline int gh_fit_eff() { return (int)gApp.fit; }

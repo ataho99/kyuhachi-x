@@ -627,14 +627,13 @@ void kh_midi_pause(bool on) {
     kh_fluid_all_notes_off(-1);
 #ifdef KH_USE_MT32
     kh_mt32_all_notes_off(-1);
-    kh_mt32_system_reset();
+    /* 일시정지·재개에서 시스템 리셋을 하지 않는다: 곡 도중 리셋하면 음색이 0(피아노)으로 돌아가고 게임이 다시 안 보낸다 */
 #else
     (void)0;
 #endif
 #if defined(_WIN32)   /* K-173: 외부 장치도 (열려 있을 때만 winmm으로) */
     kh_ext_all_notes_off(-1);
 #endif
-    kh_fluid_system_reset();
 }
 
 bool kh_midi_paused(void) {

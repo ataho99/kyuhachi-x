@@ -381,7 +381,7 @@ base = re.search(r'^#define KH_VER_BASE \\"([0-9.]+)\\"', c, re.M).group(1)
 s = open(p, encoding="utf-8").read()
 for pat, new in ((r'echo "#define KH_VER_PATCH \d+"', 'echo "#define KH_VER_PATCH %s"' % patch),
                  (r'echo "#define KH_VER_BASE \\"[0-9.]+\\""', 'echo "#define KH_VER_BASE \\"%s\\""' % base),
-                 (r'echo "#define KH_VERSION \\"[0-9.]+-', 'echo "#define KH_VERSION \\"%s-' % base)):
+                 (r'echo "#define KH_VERSION \\"[0-9.]+-[A-Za-z0-9_]+\\""', 'echo "#define KH_VERSION \\"%s\\""' % base)):
     s, n = re.subn(pat, lambda m, new=new: new, s)
     assert n == 1, ("version line x1 아님", pat, n)
 open(p, "w", encoding="utf-8", newline="").write(s)

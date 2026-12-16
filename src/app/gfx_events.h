@@ -124,6 +124,7 @@ void GFX_Events(void) {
             { int dd = (int)(now - gApp.bk_last); if (dd > 0) { if (!gApp.bk_paused) gApp.bk_t += (unsigned)dd; gApp.bk_last = now; } }
             if (gApp.bkp_to && !gApp.bkp_a && since >= gApp.bkp_from) { gApp.bkp_a = true; gh_bk_pause_set(true, "CLI"); }
             if (gApp.bkp_to && !gApp.bkp_b && since >= gApp.bkp_to) { gApp.bkp_b = true; gh_bk_pause_set(false, "CLI"); }
+            for (size_t oi_ = 0; oi_ < gh_ovact_cli.size(); oi_++) if (gh_ovact_cli[oi_].second > 0 && since >= gh_ovact_cli[oi_].first) { const int oa_ = gh_ovact_cli[oi_].second; gh_ovact_cli[oi_].second = 0; gh_ov_act(oa_); }   /* K-241 시험용 */
             if (gApp.menupause_to && !gApp.menupause_a && since >= gApp.menupause_from) { gApp.menupause_a = true;
 #ifdef KH_USE_FLUIDSYNTH
                 kh_midi_pause(true);

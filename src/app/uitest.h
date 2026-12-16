@@ -534,6 +534,7 @@ static void gh_uitest(void) {
             if (tk.compare(0, 8, "langkey:") == 0) { U.ts_ms = (int)SDL_GetTicks(); U.lang_step(atoi(tk.c_str() + 8)); if (U.lang_chg) gh_lang_apply_now(U); gh_log("uikeys: LANGKEY lang=%d", U.lang); continue; }   /* K-037 시험 전용: 실제 언어 키 경로(lang_step→전환 적용) + T37 ms 로그 */
             if (tk.compare(0, 6, "goscr:") == 0) { U.entg = U.cur; U.go((ui::Scr)atoi(tk.c_str() + 6), 0); continue; }   /* t851 시험 전용: 화면 번호로 바로 */
             if (tk.compare(0, 5, "shot:") == 0) { shot(tk.substr(5).c_str()); continue; }
+            if (tk.compare(0, 8, "tmouse:") == 0 || tk.compare(0, 7, "tmouse:") == 0) { gh_tmouse_eff = atoi(tk.c_str() + 7); kbov::g_dirty = true; gh_log("uikeys: tmouse_eff=%d", gh_tmouse_eff); continue; }   /* K-241 시험: 터치 방식 켜짐 표시 */
             if (tk.compare(0, 5, "ov16:") == 0) {   /* t848 시험: 16:10 창(800x600)에서 그림 위치(0 가운데 1 위 2 아래)와 오버레이 4:3 틀을 GL 과 같은 식(gl_rect·gl_ovrect·kbov::draw)으로 합성해 PNG. ov16:<위치>:<이름> (GL 창 캡처는 오버레이를 건너뛰므로 시험 전용) */
                 const int vp = atoi(tk.c_str() + 5); std::string nm = "x"; { size_t c2 = tk.find(':', 5); if (c2 != std::string::npos) nm = tk.substr(c2 + 1); }
                 const int W = 800, Hh = 600; std::vector<uint32_t> win((size_t)W * Hh, 0xFF000000u), pic(640 * 400);
@@ -550,6 +551,24 @@ static void gh_uitest(void) {
                 kbov::g_force_strong = false;
                 char pp[700]; snprintf(pp, sizeof pp, "%s\\ui_%02d_%s.png", gApp.uitest_dir.c_str(), ++n, nm.c_str()); gh_png(pp, win.data(), W, Hh);
                 gh_log("uikeys: ov16 vpos=%d pic=%d,%d,%dx%d ov=%d,%d,%dx%d", vp, px, py, pw, ph, ox, oy, ow, oh); continue; }
+            if (tk.compare(0, 5, "ovsq:") == 0) {   /* K-245 시험: 720x720 정사각 화면에서 4:3(43)/16:10(1610) 그림 위치와 오버레이를 GL 과 같은 식으로 합성해 PNG. ovsq:<43|1610>:<위치 0 가운데 1 위 2 아래>:<이름> */
+                const size_t c1 = tk.find(':', 5), c2 = tk.find(':', c1 == std::string::npos ? 5 : c1 + 1);
+                const int fit_ = (c1 != std::string::npos && atoi(tk.c_str() + 5) == 1610) ? FIT_1610 : FIT_43;
+                const int vp = (c1 != std::string::npos) ? atoi(tk.c_str() + c1 + 1) : 0; std::string nm = "x"; if (c2 != std::string::npos) nm = tk.substr(c2 + 1);
+                const int W = 720, Hh = 720; std::vector<uint32_t> win((size_t)W * Hh, 0xFF000000u), pic(640 * 400);
+                ov::sample_picture(c, 0, 0, 640, 400); memcpy(pic.data(), buf, sizeof(uint32_t) * 640 * 400);
+                gApp.vpos = vp; gApp.menu_open = false;
+                int px, py, pw, ph; gl_rect(W, Hh, 640, 400, fit_, px, py, pw, ph);
+                for (int y = 0; y < ph; y++) for (int x = 0; x < pw; x++) win[(size_t)(py + y) * W + px + x] = pic[(size_t)(y * 400 / ph) * 640 + x * 640 / pw] | 0xFF000000u;
+                int ox, oy, ow, oh; gl_ovrect(W, Hh, fit_, px, py, pw, ph, ox, oy, ow, oh);
+                const ui::Settings & gs = U.g; kbov::g_ov_on = true; kbov::g_force_strong = true; kbov::g_vis = false; kbov::apply_pos(gs.ovpos_mode, gs.ovpos_edge, gs.ovpos_align, gs.ovpos_free);
+                kbov::g_ov_size = gs.ovsize; kbov::g_ov_alpha = gs.ovalpha; kbov::g_ov_auto = false; kbov::g_dirty = true;
+                if (ow > 0 && oh > 0) { std::vector<uint32_t> sub((size_t)ow * oh); for (int y = 0; y < oh; y++) memcpy(&sub[(size_t)y * ow], &win[(size_t)(oy + y) * W + ox], sizeof(uint32_t) * ow);
+                    kbov::draw(sub.data(), ow, oh);
+                    for (int y = 0; y < oh; y++) memcpy(&win[(size_t)(oy + y) * W + ox], &sub[(size_t)y * ow], sizeof(uint32_t) * ow); }
+                kbov::g_force_strong = false;
+                char pp[700]; snprintf(pp, sizeof pp, "%s\\ui_%02d_%s.png", gApp.uitest_dir.c_str(), ++n, nm.c_str()); gh_png(pp, win.data(), W, Hh);
+                gh_log("uikeys: ovsq fit=%d vpos=%d pic=%d,%d,%dx%d ov=%d,%d,%dx%d", (int)fit_, vp, px, py, pw, ph, ox, oy, ow, oh); continue; }
             if (tk == "k181panel") {   /* K-181 3·4: 배치별 하단 화면 렌더 + 방향키 좌표 로그 (PC headless, 창 없음) */
                 const int PW = 1240, PH = 1080; const float DD = 2.625f;
                 const int sv_pm = kbov::g_padmode, sv_sw = kbov::g_kbswap, sv_kset = kbov::g_kset;

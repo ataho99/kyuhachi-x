@@ -39,7 +39,7 @@ struct Settings {
     int fpsd = 0; int cpucore = 1; int fmresp = 0; /* zz15: FM 보드 응답 0 자동 1 항상 ff 2 상태값 (개별 비트 48) */   /* v076y: 작품별 CPU 코어 0 호환 1 빠름(개별 비트 31, ini 키 cpucore_game). 전역 값은 android.ini cpucore_android(ov::g_cpucore) */
     int cpuspd = 0;   /* t665: 0 표준 1 빠름 2 매우빠름 3 최대 */       /* FPS / speed display 0 off 1 on (ini key fpsdisp) */
     int stk_l = 1, stk_r = 2, dz_l = 0, dz_r = 0, stk_sp = 2;   /* #624: stick role 0 off 1 d-pad 2 mouse (K-144: left default d-pad, right default mouse); deadzone level 0 default .. 3 largest; mouse speed 1 slow .. 3 fast */
-    int bgfx = 1, bgspd = 0, bgbri = 1;   /* kx-bg: menu background effect (global only): 0 off 1 stars 2 twinkle 3 warp 4 noise 5-12 bars,sine,liss,tunnel,rain,speed,plasma,moire / speed / brightness */
+    int bgfx = 0, bgspd = 0, bgbri = 1;   /* K-277: 배경 효과 기본 꺼짐(임시, 나중에 연구) */   /* kx-bg: menu background effect (global only): 0 off 1 stars 2 twinkle 3 warp 4 noise 5-12 bars,sine,liss,tunnel,rain,speed,plasma,moire / speed / brightness */
     int phos = 0;       /* t662 (#635): phosphor bundle: beam width (bits 0-1) | breathing << 4 | glow << 6 | persistence << 8 (3 bits, 0..5 = off/8/12/18/27/40 ms; #S1). Old files kept persistence in bits 2-3 (0..3 = off/40/90/160 ms) - phos_norm() moves it. 0 = all off */
     static int phos_norm(int v) {   /* #S1: clamp + move an old-format persistence (bits 2-3) to bits 8-10: old 40 -> 27 ms, old 90/160 -> 40 ms */
         v = v < 0 ? 0 : v > 2047 ? 2047 : v; int lg = (v >> 2) & 3;
@@ -170,6 +170,7 @@ static void ini_put_masked(FILE * f, const Settings & s, unsigned long long m) {
     if (m & (1ull << 46)) fprintf(f, "vol_cd=%d\n", s.vol_cd);
     if (m & (1ull << 51)) fprintf(f, "vol_midi=%d\n", s.vol_midi);   /* K-009: 게임별 MIDI 게인 (fbit 51) */
     if (m & (1ull << 47)) fprintf(f, "ch_seen=%d\n", (int)s.ch_seen);   /* M15c */   /* t831 */
+    if (m & (1ull << 56)) fprintf(f, "tmouse=%d\n", s.tmouse);   /* K-241: 터치 방식 작품별 */
     if (m & (1u << 9)) fprintf(f, "pad=%d\n", s.pad);
     if (m & (1u << 10)) fprintf(f, "bmult=%d\n", s.bmult);
     if (m & (1u << 11)) fprintf(f, "bmode=%d\n", s.bmode);
@@ -232,7 +233,7 @@ static bool ini_set(Settings & s, const std::string & k, int v) {   if (k == "fm
 #endif
     }   /* K-066: 0 GM 1 MT-32. K-083: 2 CM-32L 추가, 기존 0/1 그대로. */
     if (k == "midi_reverb") { s.midi_reverb = v < 0 ? 0 : v > 3 ? 3 : v; return true; }   /* K-109 */   if (k == "midi_chorus") { s.midi_chorus = v < 0 ? 0 : v > 3 ? 3 : v; return true; }   /* K-109 */   if (k == "cpucore_game" || k == "cpucore") { s.cpucore = v ? 1 : 0; return true; }   /* K-001: cpucore = 옛 이름 호환 읽기 */
-    if (k == "bgfx") { s.bgfx = v < 0 ? 0 : v > 12 ? 12 : v; return true; }
+    if (k == "bgfx") { (void)v; s.bgfx = 0; return true; }   /* K-277: 저장돼 있던 값도 임시로 꺼짐(나중에 연구해서 되살림) */
     if (k == "bgspd") { s.bgspd = v < 0 ? 0 : v > 2 ? 2 : v; return true; }
     if (k == "bgbri") { s.bgbri = v < 0 ? 0 : v > 2 ? 2 : v; return true; }
     if (k == "phos") { s.phos = Settings::phos_norm(v); return true; }   /* t662 (#635), #S1: 옛 잔광 칸 이전 */
