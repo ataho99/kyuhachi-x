@@ -1,6 +1,6 @@
 HDD drive sounds for Kyuhachi X "disk sound" (samples2\ -> res\disk-noises\hdd_*)
 All source recordings are CC0 1.0 (public domain dedication); no attribution is required, credits are given anyway.
-Originals are kept unmodified in H:\RETRO_SET\PC98_PLAYER\work\20261105_큐하치\muse_hdd\src_orig\ (sha256 below). Conversion: mono, 22.05 kHz, 16-bit PCM (python soundfile+scipy, resample_poly 44100->22050, no ffmpeg/sox on this machine).
+Originals are kept unmodified (sha256 below). Conversion: mono, 22.05 kHz, 16-bit PCM (python soundfile+scipy, resample_poly 44100->22050, no ffmpeg/sox on this machine).
 Cut points are the same seconds as the preview run (samples\report.md); re-verified on the full-quality originals with 10 ms RMS curves (click at 20.98 s, click run 6.92/7.09/7.62 s, steady -25 dB RMS 38-44 s, spin-up click 2.52 s).
 
 hdd_seek1.wav  "Conner Cougar - 4500rpm - BB" by Klerrp, Freesound, CC0 1.0

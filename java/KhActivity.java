@@ -105,6 +105,7 @@ public class KhActivity extends SDLActivity {
     }
 
     private KhDual khDual_;
+    public void khDualWant(boolean w) { if (khDual_ != null) khDual_.setWant(w); }   // K-339: 네이티브 설정 「화면 구성」
     @Override
     protected void onPause() { super.onPause(); if (khDual_ != null) khDual_.onPause(); }
     @Override

@@ -67,9 +67,26 @@ struct ShaCache {
         if (std::rename(tmp.c_str(), path.c_str()) != 0) { std::remove(path.c_str()); if (std::rename(tmp.c_str(), path.c_str()) != 0) return; }
         dirty = false;
     }
+    /* K-326: 게임 폴더의 _sha1.tsv (머리글에 상대경로·크기·sha1). 크기가 같고 이미지가 기록보다 새것이 아닐 때만 믿고, 아니면 직접 계산한다 */
+    struct Hint { uint64_t sz, mt; std::string sha; };   /* mt = 그 기록 파일의 시각(K-330: 기록 파일이 여럿일 수 있다) */
+    std::map<std::string, Hint> hint; unsigned hint_hits = 0;
+    static std::string hnorm(std::string s) { for (auto & c : s) c = c == '\\' ? '/' : (char)tolower((unsigned char)c); return s; }
+    int load_hint(const std::string & dir, bool add = false) {
+        if (!add) hint.clear(); uint64_t hint_mt = 0; const std::string f = join(dir, "_sha1.tsv"); uint64_t fsz = 0; if (!file_stat(f, fsz, hint_mt) || fsz > (32u << 20)) return (int)hint.size();
+        FILE * fp = fopen(f.c_str(), "rb"); if (!fp) return 0; char ln[4096]; int cp = -1, cs = -1, ch = -1; const std::string root = hnorm(join(dir, ""));
+        while (fgets(ln, sizeof ln, fp)) {
+            std::string s = ln; if (s.compare(0, 3, "\xEF\xBB\xBF") == 0) s.erase(0, 3); while (!s.empty() && (s.back() == '\n' || s.back() == '\r')) s.pop_back(); if (s.empty()) continue;
+            std::vector<std::string> t; size_t a = 0; for (;;) { size_t b = s.find('\t', a); t.push_back(s.substr(a, b == std::string::npos ? b : b - a)); if (b == std::string::npos) break; a = b + 1; }
+            if (cp < 0) { for (int i = 0; i < (int)t.size(); i++) { if (t[i] == "상대경로" || t[i] == "path") cp = i; else if (t[i] == "크기" || t[i] == "size") cs = i; else if (t[i] == "sha1") ch = i; } if (cp < 0 || cs < 0 || ch < 0) break; continue; }
+            if ((int)t.size() <= std::max(cp, std::max(cs, ch))) continue; std::string h = t[ch]; if (!prof::XDb::sha_ok(h)) continue;
+            { Hint hv; hv.sz = (uint64_t)strtoull(t[cs].c_str(), NULL, 10); hv.mt = hint_mt; hv.sha = h; hint[root + hnorm(u8_to_acp(t[cp]))] = hv; }
+        }
+        fclose(fp); return (int)hint.size();
+    }
     std::string sha1(const std::string & p) {
         uint64_t sz = 0, mt = 0; if (!file_stat(p, sz, mt)) return std::string();
         std::string k = key(p, sz, mt); auto it = m.find(k); if (it != m.end()) { hits++; return it->second; }
+        if (!hint.empty()) { auto hi = hint.find(hnorm(p)); if (hi != hint.end() && hi->second.sz == sz && mt <= hi->second.mt) { hint_hits++; m[k] = hi->second.sha; dirty = true; return hi->second.sha; } }
         std::string h = prof::sha1_file(p); miss++; if (!h.empty()) { m[k] = h; dirty = true; } return h;
     }
 };
@@ -230,7 +247,7 @@ inline std::string stem_of(const std::string & name) {
     size_t a = 0; while (a < s.size() && s[a] == ' ') a++; return s.substr(a);
 }
 
-struct Work { std::string name, dir; std::vector<std::string> files; /* 파일 이름(폴더 제외) */ std::string zip; /* r018: zip 작품이면 zip 경로 (풀기 전까지 dir·files 는 비어 있음) */ };
+struct Work { std::string name, dir; std::vector<std::string> files; /* 파일 이름(폴더 제외) */ std::string zip; /* r018: zip 작품이면 zip 경로 (풀기 전까지 dir·files 는 비어 있음) */ bool xsplit = false; /* K-326: 추가 DB 를 보고 갈라낸 것 */ };
 inline bool is_zip(const std::string & name) { std::string l = lower(name); return l.size() > 4 && l.compare(l.size() - 4, 4, ".zip") == 0; }
 
 /* 폴더를 훑어 작품 후보를 모은다. 한 폴더에 줄기가 다른 이미지가 여럿이면 줄기별로 나눈다. */
@@ -593,7 +610,33 @@ inline Result register_core(Ctx & c, const Work & w, const std::string & sig, co
     }
     if (imgs.empty()) { R.st = Result::SKIP; R.note = khtr::tr("이미지 형식을 알 수 없음"); return R; }
     std::vector<std::string> shas; for (auto & i : imgs) if (!i.sha1.empty()) shas.push_back(i.sha1);
-    {   /* r019 (#247-1): 이미지가 전부 이미 등록된 해시면 같은 작품 - 처음 등록한 경로만 남긴다 */
+    bool xnew = false;   /* K-326: 추가 DB 가 다른 작품이라고 한 묶음 - 이미 있는 작품에 붙이지 않고 따로 등록 */
+    if (w.xsplit) {
+        std::string kid; for (auto & i : imgs) { auto h = c.hashidx.find(i.sha1); if (!i.sha1.empty() && h != c.hashidx.end()) kid = h->second; }
+        prof::Ini gi0; const std::string gp = join(join(c.games_dir, kid), "game.ini"); const int me = prof::xdb().group(imgs[0].sha1); bool mixed = false;
+        if (!kid.empty() && prof::ini_load(gp, gi0) && gi0.count("game")) for (auto & h : prof::split_list(gi0["game"]["sha1s"])) { const int o = prof::xdb().group(h); if (o && o != me) mixed = true; }
+        if (kid.empty()) xnew = true;
+        else if (mixed) {   /* 예전에 한 작품으로 묶여 등록된 것: 부팅 디스크의 주인이 그 등록(id·세이브)을 이어받고 나머지는 새로 */
+            auto & G = gi0["game"]; const std::string bid = G["dbid"]; if (G["auto"] != "1") { R.st = Result::EXISTS; R.id = kid; R.note = khtr::tr("이미 등록됨"); return R; }   /* 손으로 정한 항목은 건드리지 않는다 */
+            const std::string bd = G["boot_drive"]; std::string own; if (!bd.empty()) own = G[std::string("disk_") + (char)tolower((unsigned char)bd[0])];
+            for (const char * k : { "disk_a", "disk_b", "disk_c", "disk_d" }) if (own.empty()) own = G[k];
+            bool mine = false; for (auto & i : imgs) if (lower(acp_to_u8(i.base)) == lower(own)) mine = true;
+            if (!bid.empty()) { static const std::vector<prof::DbGame> no2; mine = prof::resolve("", imgs, c.db ? *c.db : no2, w.name).dbhit_id == bid; }
+            if (!mine) xnew = true;
+            else {
+                R.st = Result::EXISTS; R.id = kid; R.note = khtr::tr("이미 등록됨"); if (dry) return R;
+                static const std::vector<prof::DbGame> nodb; prof::Profile q = prof::resolve("", imgs, nodb, w.name); std::string sv, fv, wv;
+                for (auto & h : shas) sv += (sv.empty() ? "" : ",") + h;
+                for (auto & i : imgs) fv += (fv.empty() ? "" : ",") + acp_to_u8(i.base);
+                for (auto & s : q.swap) wv += (wv.empty() ? "" : ",") + acp_to_u8(s);
+                std::vector<KVu> u; u.push_back({ "sig", sig, 3 }); if (G.count("sigs")) u.push_back({ "sigs", "", 3 }); u.push_back({ "sha1s", sv, 3 }); u.push_back({ "files", fv, 3 });
+                static const char * const dk[4] = { "disk_a", "disk_b", "disk_c", "disk_d" }; if (bid.empty()) for (int i = 0; i < 4; i++) if (!G[dk[i]].empty() || !q.disk[i].empty()) u.push_back({ dk[i], acp_to_u8(q.disk[i]), 3 });
+                if (bid.empty() && (!G["swap"].empty() || !wv.empty())) u.push_back({ "swap", wv, 3 });
+                ini_patch(gp, u); c.reg[sig] = kid; for (auto & h : shas) c.hashidx[h] = kid; return R;
+            }
+        }
+    }
+    if (!xnew) {   /* r019 (#247-1): 이미지가 전부 이미 등록된 해시면 같은 작품 - 처음 등록한 경로만 남긴다 */
         size_t nk_ = 0; std::string kid; for (auto & i : imgs) { auto h = c.hashidx.find(i.sha1); if (!i.sha1.empty() && h != c.hashidx.end()) { nk_++; kid = h->second; } }
         if (nk_ == imgs.size()) { R.st = Result::EXISTS; R.id = kid; R.note = std::string(khtr::tr("같은 이미지가 이미 등록됨")) + " → " + kid; if (!dry) { ini_patch(join(join(c.games_dir, kid), "game.ini"), { { "sigs", sig, 1 } }); c.reg[sig] = kid; } return R; }
     }
@@ -617,7 +660,7 @@ inline Result register_core(Ctx & c, const Work & w, const std::string & sig, co
         else if (curated && !q.dbhit_id.empty()) { auto it = c.dbidx.find(q.dbhit_id); if (it != c.dbidx.end()) tgt = it->second; }
         else if (g) { auto it = c.nkidx.find(g->gid); if (it != c.nkidx.end()) tgt = it->second; }
         std::string lab = img_set_label(g ? g->title : pretty(w.name), imgs);
-        if (!tgt.empty()) {
+        if (!tgt.empty() && !xnew) {
             R.st = Result::EXISTS; R.id = tgt; R.note = khtr::fmt(khtr::tr("같은 작품의 다른 이미지 → %s 의 「함께 있는 이미지」로 붙임"), tgt.c_str());
             if (!dry) attach_companion(c, tgt, lab, sig, shas, maker, year, msrc);
             return R;
@@ -633,7 +676,7 @@ inline Result register_core(Ctx & c, const Work & w, const std::string & sig, co
     khtr::raw() = false;
     R.judge = judge; R.title = title; R.grade = curated ? "A" : std::string(1, r.grade); R.jshort = jshort; R.metasrc = msrc; R.year = year; R.maker = maker;
     {   /* kx-dedup: same srcdir + same file names = patch update. swap images in place, keep id. */
-        bool part = false; std::string tgt = find_same_source(c, srcpath, imgs, &part);
+        bool part = false; std::string tgt = xnew ? std::string() : find_same_source(c, srcpath, imgs, &part);
         if (!tgt.empty() && part) {   /* t723: 직접 지정 항목의 이미지 한 장이 바뀐 것 - 해시·sig 만 보태고 손으로 정한 항목 설정(디스크 자리·제목·등급)은 건드리지 않는다 */
             R.st = Result::EXISTS; R.id = tgt;
             R.note = khtr::fmt(khtr::tr("같은 경로·같은 파일명 → %s 이미지 교체 (제목·세이브·설정 유지)"), tgt.c_str());
@@ -776,7 +819,23 @@ inline Result register_work_in(Ctx & c, const Work & w, bool dry) {
 }
 
 struct Summary { int added = 0, exists = 0, skipped = 0, blocked = 0; std::vector<std::string> lines; std::vector<std::string> added_ids, added_why; };   /* t44a (#494): 이번에 추가된 작품 id · 자동 판정 근거 한 줄 */
-inline void run_works(Ctx & c, const std::vector<Work> & ws, Summary & S, bool dry = false) {
+/* K-326: 이름 끝 숫자를 디스크 번호로 보고 묶은 것(「작품」+「작품 2」)을 추가 DB 로 가른다. 모든 이미지가 추가 DB 에 있고 작품이 둘 이상일 때만 */
+inline void split_by_xdb(Ctx & c, const Work & w, std::vector<Work> & out) {
+    if (!c.cache || prof::xdb().by.empty() || !w.zip.empty() || w.files.size() < 2) { out.push_back(w); return; }
+    std::vector<int> ord; std::map<int, Work> m; std::map<std::string, int> sg;
+    for (auto & f : w.files) {
+        const std::string p = join(w.dir, f); uint64_t sz = 0, mt = 0; if (!file_stat(p, sz, mt) || sz >= (96ull << 20)) { out.push_back(w); return; }
+        const std::string h = c.cache->sha1(p); const int g = prof::xdb().group(h); if (!g) { out.push_back(w); return; }
+        if (!m.count(g)) { ord.push_back(g); m[g].dir = w.dir; m[g].xsplit = true; }
+        m[g].files.push_back(f); sg[h] = g;
+    }
+    bool same = ord.size() < 2;
+    if (!same && c.db) for (auto & d : *c.db) { int g0 = 0; for (auto & kv : d.media) for (auto & x : sg) if (kv.second.find(x.first) != std::string::npos) { if (g0 && g0 != x.second) same = true; g0 = x.second; } }   /* 기본 DB 가 한 작품이라고 하면 그대로 */
+    if (same) { out.push_back(w); return; }
+    for (int g : ord) { Work & n = m[g]; n.name = n.files.size() == 1 ? prof::trim(nk::strip_name(n.files[0])) : stem_of(n.files[0]); if (n.name.empty()) n.name = n.files[0]; out.push_back(n); }
+}
+inline void run_works(Ctx & c, const std::vector<Work> & ws0, Summary & S, bool dry = false) {
+    std::vector<Work> ws; for (auto & w : ws0) split_by_xdb(c, w, ws);
     int k154_n = 0;
     for (auto & w : ws) {
         if (c.on_progress) c.on_progress(k154_n++, (int)ws.size(), pretty(w.name));

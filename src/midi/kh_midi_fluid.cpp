@@ -14,6 +14,8 @@
 #include "midi/kh_midi_fluid.h"
 #include "app/kh_datadir.h"  /* K-171b: root\soundfonts 우선 (1단계 경로 층) */
 
+#include <atomic>  /* K-244 */
+#include <chrono>  /* K-244 */
 #include <cstddef>
 #include <cstdint>
 #include <cstdio>
@@ -770,6 +772,39 @@ int kh_fluid_all_notes_off(int chan) {
     return fluid_synth_all_notes_off(g_synth, chan);
 }
 
+/* K-244: MIDI 신스 렌더 비용 계측 (저사양 옵션 설계용). fluid_synth_write_s16 호출만 잰다.
+ * 렌더 스레드가 쓰고 perf 줄(에뮬 스레드)이 읽는다 -> atomic. 로그 전용, 동작 불변. */
+static std::atomic<unsigned long long> g_pf_calls(0), g_pf_frames(0), g_pf_us(0), g_pf_max(0);
+static inline unsigned long long kh_pf_now_us() {
+    return (unsigned long long)std::chrono::duration_cast<std::chrono::microseconds>(std::chrono::steady_clock::now().time_since_epoch()).count();
+}
+static inline void kh_pf_add(unsigned long long us, int frames) {
+    g_pf_calls.fetch_add(1, std::memory_order_relaxed);
+    g_pf_frames.fetch_add((unsigned long long)frames, std::memory_order_relaxed);
+    g_pf_us.fetch_add(us, std::memory_order_relaxed);
+    if (us > g_pf_max.load(std::memory_order_relaxed)) g_pf_max.store(us, std::memory_order_relaxed);
+}
+void kh_fluid_perf_take(unsigned long long *calls, unsigned long long *frames, unsigned long long *us, unsigned long long *maxus) {
+    *calls = g_pf_calls.exchange(0); *frames = g_pf_frames.exchange(0); *us = g_pf_us.exchange(0); *maxus = g_pf_max.exchange(0);
+}
+
+/* K-240: 채널별 현재 프로그램 로그 (메뉴 왕복 피아노 문제 진단). */
+void kh_fluid_log_programs(const char *tag) {
+    std::lock_guard<std::recursive_mutex> lk(g_mu);
+    if (g_synth == NULL) return;
+    char b[160]; int n = 0;
+    for (int c = 0; c < 16; ++c) {
+        int sf = 0, bk = 0, pr = 0;
+        fluid_synth_get_program(g_synth, c, &sf, &bk, &pr);
+        n += snprintf(b + n, sizeof b - n, "%d/%d ", bk, pr);
+    }
+#ifndef __ANDROID__
+    fprintf(stderr, "K240 programs %s: %s\n", tag, b);
+#else
+    (void)tag; (void)b;
+#endif
+}
+
 int kh_fluid_system_reset(void) {
     std::lock_guard<std::recursive_mutex> lk(g_mu); /* K-075 */
     if (g_synth == NULL) {
@@ -830,9 +865,11 @@ int kh_fluid_render_add(int16_t *out, int n) {
     while (done < n) {
         int m = n - done;
         if (m > 8192) m = 8192;
+        const unsigned long long pf0_ = kh_pf_now_us();
         if (fluid_synth_write_s16(g_synth, m, tmp, 0, 2, tmp + 1, 0, 2) != FLUID_OK) {
             return FLUID_FAILED;
         }
+        kh_pf_add(kh_pf_now_us() - pf0_, m);
         int v = g_vol_midi;
         if (v < 0) v = 0;
         if (v > 100) v = 100;
@@ -865,9 +902,11 @@ int kh_fluid_render_add_stereo(int16_t *out_lr, int n) {
     while (done < n) {
         int m = n - done;
         if (m > 8192) m = 8192;
+        const unsigned long long pf0_ = kh_pf_now_us();
         if (fluid_synth_write_s16(g_synth, m, tmp, 0, 2, tmp + 1, 0, 2) != FLUID_OK) {
             return FLUID_FAILED;
         }
+        kh_pf_add(kh_pf_now_us() - pf0_, m);
         int v = g_vol_midi;
         if (v < 0) v = 0;
         if (v > 100) v = 100;

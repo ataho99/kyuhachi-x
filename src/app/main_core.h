@@ -393,6 +393,7 @@ static void gh_main_devinit() {
             control->ParseConfigString("gensei:dos", ae.c_str());
         } else if (gApp.cdguest) {   /* hanacd: 디스크 부팅 + CD - 내장 DOS·MSCDEX 없이 CD 이미지를 IDE ATAPI 장치에 바로 연결(ide.cpp 의 CD 인터페이스 목록 형) */
             bool IDE_CDROM_Attach(signed char index, bool slave, const std::vector<CDROM_Interface *> & cds, bool opt_replace);
+            { extern int kh_cd_end_err; kh_cd_end_err = gApp.prof_.kv.count("cd_end_err") ? atoi(gApp.prof_.kv["cd_end_err"].c_str()) : -1; }   /* K-316: CD-DA 재생 종료 뒤 0x42 에러 우회 — 0 끔·1 강제·없음 자동(TOC) */
             std::string ci = gApp.prof_.kv.count("cd_ide") ? gApp.prof_.kv["cd_ide"] : std::string("2m");   /* 시험용 키: 1m 1s 2m 2s. 기본 2m: PC-98 CD 는 IDE 2차 마스터(1차 마스터는 HDD) - 1m 이면 게스트 NECCDD 가 못 찾는다(2026-11-16 실측) */
             int ix = (ci.size() >= 1 && ci[0] >= '1' && ci[0] <= '4') ? ci[0] - '1' : 0; bool sl = ci.size() >= 2 && ci[1] == 's';
             CDROM_Interface_Image * cdi = new KhCdi(3);
@@ -413,15 +414,27 @@ static void gh_main_devinit() {
 
 }
 
+/* K-332b: 시작할 때 디스크 이미지를 못 열면 - 안드로이드에는 안내 상자가 없어 그냥 꺼졌다(「튕김」). 까닭을 파일에 남기고 메뉴로 돌아가 한 줄로 보여 준다.
+ * 윈도는 지금처럼 안내 상자 뒤 종료(gh_finish 안), 창 없는 시험은 rc=2 그대로. */
+static void gh_spawn_menu(void);
+static void gh_boot_fail(const char * name) {
+    if (FILE * f = fopen((gApp.exedir + "\\boot_error.txt").c_str(), "wb")) { fputs(name ? name : "", f); fputs("\n", f); fclose(f); }
+    gh_log("BOOTFAIL disk='%s' -> boot_error.txt", name ? name : "");
+#if defined(__ANDROID__)
+    if (!gApp.headless) { gh_spawn_menu(); gh_finish(0); }
+#endif
+    gh_finish(2);
+}
 static void gh_main_run() {
         gh_stage_init();   /* t49a (#845·#847) */
-        if (gApp.demo) { std::string dn = gApp.prof_.kv.count("demo") ? gApp.prof_.kv["demo"] : std::string(); if (dn.empty() || !gh_attach(0, dn.c_str())) { gh_finish(2); } gApp.prof_.bootletter = 'A'; gApp.autokeys = false; gh_log("DEMO boot: %s", dn.c_str()); }
-        else if (!gApp.dosfd) for (int i = 0; i < 4; i++) if (gApp.prof_.disk[i] && !(gApp.noB && i == 1) && !gh_attach(i, gApp.prof_.disk[i])) { gh_finish(2); }
+        if (gApp.demo) { std::string dn = gApp.prof_.kv.count("demo") ? gApp.prof_.kv["demo"] : std::string(); if (dn.empty() || !gh_attach(0, dn.c_str())) { gh_boot_fail(dn.c_str()); } gApp.prof_.bootletter = 'A'; gApp.autokeys = false; gh_log("DEMO boot: %s", dn.c_str()); }
+        else if (!gApp.dosfd) for (int i = 0; i < 4; i++) if (gApp.prof_.disk[i] && !(gApp.noB && i == 1) && !gh_attach(i, gApp.prof_.disk[i])) { gh_boot_fail(gApp.prof_.disk[i]); }
 
         if (!VM_PowerOn_gensei()) { gh_log("ERROR: power on failed"); gh_finish(3); }
         gh_log("powered on, running machine");
         if (g_hanacd_cdi) {   /* hanacd: 리셋(IDE_OnReset)으로 컨트롤러가 만들어진 뒤에 IDE ATAPI CD 장착 */
             bool IDE_CDROM_Attach(signed char index, bool slave, const std::vector<CDROM_Interface *> & cds, bool opt_replace);
+            { extern int kh_cd_end_err; kh_cd_end_err = gApp.prof_.kv.count("cd_end_err") ? atoi(gApp.prof_.kv["cd_end_err"].c_str()) : -1; }   /* K-316: CD-DA 재생 종료 뒤 0x42 에러 우회 — 0 끔·1 강제·없음 자동(TOC) */
             std::string ci = gApp.prof_.kv.count("cd_ide") ? gApp.prof_.kv["cd_ide"] : std::string("2m");
             int ix = (ci.size() >= 1 && ci[0] >= '1' && ci[0] <= '4') ? ci[0] - '1' : 0; bool sl = ci.size() >= 2 && ci[1] == 's';
             std::vector<CDROM_Interface *> cv(1, g_hanacd_cdi); bool r = IDE_CDROM_Attach((signed char)ix, sl, cv, false);
@@ -439,5 +452,6 @@ static void gh_main_run() {
             if (!gApp.inwin_req && !gApp.inwin_timeout) break;
             if (!gh_inwin_cycle()) break;
         }
+        if (!gApp.bootfail.empty()) gh_boot_fail(gApp.bootfail.c_str());   /* K-337: 부트 영역 빔·못 읽음·부팅 디스크 없음도 「못 엶」 과 같은 끝(토르: 메뉴 + 알림, 그 밖: rc 2) */
         gh_finish(0);
 }

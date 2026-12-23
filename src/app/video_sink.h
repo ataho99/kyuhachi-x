@@ -265,6 +265,9 @@ static inline int gl_vpos_eff(int dw, int dh) {
     if (vp == 0 && dw > 0 && dh > 0 && dw * 10 >= dh * 9 && dw * 10 <= dh * 11) vp = 1;
     return vp;
 }
+static bool k344_sq(void) {   /* K-344: 설정 줄을 보일지 — gl_vpos_eff 와 같은 문턱 */
+    int dw = 0, dh = 0; if (!gApp.win || !gApp.use_gl) return false; SDL_GL_GetDrawableSize(gApp.win, &dw, &dh); return dw > 0 && dh > 0 && dw * 10 >= dh * 9 && dw * 10 <= dh * 11; }
+static bool g_k344_reg = (ui::g_ui_sq_fn = k344_sq, true);
 static void gl_rect_raw(int dw, int dh, int w, int h, int fit, int & x, int & y, int & rw, int & rh) {
     if (fit == FIT_INT && w > 0 && h > 0) {
         int s = std::min(dw / w, dh / h);

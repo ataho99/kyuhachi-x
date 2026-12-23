@@ -7,7 +7,7 @@ Pick a game. Play. No config files, no mapper menus.
 
 [![Downloads](https://img.shields.io/github/downloads/ataho99/kyuhachi-x/total?label=downloads)](https://github.com/ataho99/kyuhachi-x/releases)
 [![Latest](https://img.shields.io/github/downloads/ataho99/kyuhachi-x/latest/total?label=latest)](https://github.com/ataho99/kyuhachi-x/releases/latest)
-![version](https://img.shields.io/badge/version-v0.8.1-ff4d6d)
+![version](https://img.shields.io/badge/version-v0.8.2-ff4d6d)
 ![platform](https://img.shields.io/badge/platform-Windows%20%7C%20Android-0078d4)
 ![engine](https://img.shields.io/badge/engine-DOSBox--X%20core-6c5ce7)
 ![license](https://img.shields.io/badge/license-GPL--2.0-2ea44f)
@@ -16,7 +16,7 @@ English · [한국어](README.ko.md) · [日本語](README.ja.md)
 
 ![Kyuhachi X game list](docs/img/screenshot-list-en.png)
 
-**[⬇ Download the latest release (`KyuhachiX-v0.8.1-windows.zip` · `KyuhachiX-v0.8.1-android.apk`)](https://github.com/ataho99/kyuhachi-x/releases/latest)**
+**[⬇ Download the latest release (`KyuhachiX-v0.8.2-windows.zip` · `KyuhachiX-v0.8.2-android.apk`)](https://github.com/ataho99/kyuhachi-x/releases/latest)**
 
 **[☕ Support on Ko-fi](https://ko-fi.com/smash99)** — Supports tool development. Game files are not distributed.
 
@@ -33,6 +33,21 @@ English · [한국어](README.ko.md) · [日本語](README.ja.md)
 - **Save states** — quick save / load and slots; resume re-applies your current sound and settings.
 - **Gamepad first** — Japanese-style confirm / cancel, fully remappable ([controls](docs/controls.md)).
 - **Pixel-perfect display** — integer scaling, aspect modes, optional CRT shader.
+
+## New in v0.8.2 — where to find it
+
+| What | Where |
+|---|---|
+| **Titles and descriptions for 275 Korean-patched games**, built in | Select game. Nothing to set up; games are recognised by their disk image |
+| **Patch author and version** | Under the title in the information box, after you highlight a game. Handy when you keep two patches of the same game |
+| **Dual / Single screen** (dual-screen devices) | Settings > Screen > Screens. Single leaves the bottom screen free for another app |
+| **Special settings** for games that need them | Asked once when you first start such a game. Change it in This game > This-game settings > System > Special settings |
+| **Picture position on square screens** | Settings > Screen > Position / V-shift. The rows appear at 4:3 when your screen is close to 1:1 |
+| **Your own game database** | Put an `.ini` file in a `db` folder, then Add game > Refresh list ([guide](docs/EXTRA_DB.en.md)) |
+
+Why each game failed and how it was fixed: [game-specific fixes](docs/GAME_FIXES.en.md).
+
+On the AYN Thor, if the pad stops controlling the game after you touch the bottom screen, tap the top screen, or lock Focus Mode to the top screen in the *Dual Screen Control* app.
 
 ## Install
 

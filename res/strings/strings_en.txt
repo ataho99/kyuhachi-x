@@ -1304,7 +1304,7 @@ hanacd: IDE 컨트롤러 1·2 사용 설정=hanacd: using IDE controllers 1 & 2
 
 # t848 (#1497)
 화면 위치 (16:10)=Position (16:10)
-화면 위치: 비율이 16:10 일 때 게임 화면을 화면 위·가운데·아래 중 어디에 붙일지 정합니다. 남는 검은 띠는 반대쪽으로 모이고, 오버레이 버튼은 4:3 기준 자리에 그대로 있습니다.=Screen position: when the ratio is 16:10, sets whether the game picture sits at the top, middle or bottom. The leftover black band moves to the other side; overlay buttons stay in their 4:3 place.
+화면 위치: 게임 화면을 화면 위·가운데·아래 중 어디에 붙일지 정합니다. 남는 검은 띠는 반대쪽으로 모이고, 오버레이 버튼은 4:3 기준 자리에 그대로 있습니다.=Screen position: sets whether the game picture sits at the top, middle or bottom. The leftover black band moves to the other side; overlay buttons stay in their 4:3 place.
 오버레이 크기=Overlay size
 오버레이 평소 진하기=Overlay opacity
 패드 연결 시 숨김=Hide with pad
@@ -1467,7 +1467,7 @@ FPS 표시=Show FPS
 배속 표시: 배속 중임을 화면에 알려 줍니다. (배속 방식·배율은 시스템에서 정합니다.)=Speed display: shows on screen when fast-forwarding. (Ratio and method are set in System.)
 FPS 표시: 속도(FPS)를 화면 구석에 보입니다. 모든 작품에 공통입니다.=FPS display: shows the speed (FPS) in a screen corner. Applies to all games.
 뒤로가기 위치: 화면 한 귀퉁이에 뒤로가기 표시를 둘 곳을 정합니다.=Back position: sets which screen corner shows the back marker.
-세로 이동: 16:10 에서 게임 화면을 위(-)·아래(+)로 PC-98 도트 단위로 옮깁니다(±40). ○ \= 0 으로 되돌림. 넘치는 부분은 잘리고 빈 곳은 검정입니다. 이 작품만 따로 정할 수도 있습니다.=V-shift: moves the 16:10 game screen up (-) or down (+) in PC-98 dots (±40). ○ = reset to 0. Overflow is cut, gaps are black.
+세로 이동: 게임 화면을 위(-)·아래(+)로 PC-98 도트 단위로 옮깁니다(±40). ○ \= 0 으로 되돌림. 넘치는 부분은 잘리고 빈 곳은 검정입니다. 이 작품만 따로 정할 수도 있습니다.=V-shift: moves the game screen up (-) or down (+) in PC-98 dots (±40). ○ = reset to 0. Overflow is cut, gaps are black.
 시스템: 시작 화면·언어·CPU 속도·배속·앱 아이콘·글꼴·진단=System: boot, language, CPU, speed-up, app icon, fonts, diagnostics
 숫자\=일치한 실행 파일 이름 수=Number = matched executable names
 번호가 없는 후보는 고를 수 없습니다=Candidates without a number cannot be chosen
@@ -1479,6 +1479,10 @@ game.ini 로 직접 지정 - 파일은 DB의 '=Set directly in game.ini - file m
 「게임 폴더」를 고르세요 - 켤 때마다 새 작품을 찾아 등록합니다=Choose the "Game folder" - new games are found and added each launch
 원본 없음 - △ 메뉴: 다시 찾기 / 빼기=Source missing - △ menu: find again / remove
 아래 화면 배치=Bottom layout
+화면 구성=Screens
+듀얼=Dual
+싱글=Single
+화면 구성: 듀얼 \= 아래 화면에 조작판을 띄웁니다. 싱글 \= 위 화면만 쓰고 아래 화면은 비워 둡니다(공략집 등 다른 앱용).=Screens: Dual = control panel on the bottom screen. Single = top screen only; the bottom screen is left free for another app (a guide, for example).
 아래 화면 배치: 트랙패드 있음 \= 키보드 아래에 트랙패드와 L·R 버튼. 없음 \= 트랙패드 없이 L·R 버튼을 넓게.=Bottom layout: With trackpad = trackpad and L/R under the keyboard. No trackpad = wide L/R only.
 앱 아이콘: 런처에 보이는 아이콘을 B(베이지, 기본) 또는 A(검정)로 바꿉니다. 바꾸면 앱이 다시 시작되며, 런처에 반영되기까지 몇 초 걸립니다.=App icon: launcher icon B (beige, default) or A (black). The app restarts; the launcher may take a few seconds.
  (폴더에 없음)= (not in folder)
@@ -1692,6 +1696,12 @@ mplay_songcap=Songs %d/%d
 도구 모음(MIDI 플레이어 등)을 엽니다. 뒤로는 메인으로 돌아옵니다.=Opens the tools (MIDI player etc.). Back returns to the main menu.
 화면 자동=Auto (screen)
 검색 중 %d/%d=Searching %d/%d
+목록 만드는 중 %d/%d=Building list %d/%d
+디스크 파일을 열 수 없어 시작하지 못했습니다=Could not open the disk image, so the game did not start
+디스크 파일이 손상됐거나 잘렸을 수 있어 시작하지 못했습니다=The disk image may be damaged or cut short, so the game did not start
+첫 디스크에 부팅 정보가 없어 시작하지 못했습니다 (부팅 디스크가 아닐 수 있습니다)=The first disk has no boot information, so the game did not start (it may not be a boot disk)
+부팅할 디스크가 연결되어 있지 않아 시작하지 못했습니다=No disk to boot from is attached, so the game did not start
+이 게임의 시작 디스크를 폴더에서 찾지 못해 시작하지 못했습니다=The start disk for this game was not found in its folder, so the game did not start
 음원 파일 가져오기=Import sound files
 고른 폴더에서 SoundFont·MT-32/CM-32L ROM·리듬 wav 를 찾아 앱 폴더에 넣습니다.=Pick a folder; SoundFonts, MT-32/CM-32L ROMs and rhythm wavs found there are copied into the app.
 음원 파일이 든 폴더를 고르세요=Choose the folder with your sound files
@@ -1716,7 +1726,9 @@ mig_move=Moving saves
 mig_dontoff=Do not close the app
 # K-187: faster boot (refresh list, pre-launch check)
 목록 갱신=Refresh list
-등록 목록을 처음부터 다시 만듭니다. 게임 폴더도 다시 훑습니다.=Rebuild the list from scratch and rescan the game folder.
+등록 목록과 추가 DB(db 폴더)를 다시 읽습니다. 게임 폴더도 다시 훑습니다.=Re-read the list and the extra DB (db folder), and rescan the game folder.
+추가 DB: 파일 %d개 · %d작품=Extra DB: %d files, %d games
+읽지 못한 추가 DB: %d개=Extra DB files not usable: %d
 목록 갱신: 전체 %d작품 · 새로 %d=List refreshed: %d total, %d new
 바뀐 파일을 반영했습니다=Updated for the changed files.
 파일이 바뀌었습니다=Files have changed.
@@ -1726,3 +1738,11 @@ mig_dontoff=Do not close the app
 이 게임을 다시 등록했습니다.=Re-registered this game.
 다시 등록하지 못했습니다.=Could not re-register.
 게임 폴더나 세이브 폴더는 데이터 폴더로 고를 수 없습니다. 그 바깥 폴더를 골라 주세요.=A game or save folder cannot be the data folder. Choose a folder outside it.
+패드가 안 먹으면 위 화면을 누르거나, 초점 모드를 위 화면에 잠그세요.=Pad not responding? Tap the top screen or lock Focus Mode to it.
+이 게임은 특별 설정이 필요합니다=This game needs special settings
+메모리 검사를 느슨하게 합니다. 안 쓰면 게임 도중에 꺼질 수 있습니다.=Relaxes memory checks. Without it the game may quit partway.
+특별 설정 사용=Use them
+그냥 실행=Start as is
+←→:선택  ○:결정  ×:취소=←→:Select  ○:OK  ×:Cancel
+특별 설정=Special settings
+특별 설정: 이 게임에 필요한 설정을 앱이 맞춰 줍니다. 바꾼 값은 다음에 켤 때 적용됩니다.=Special settings: the app applies what this game needs. Changes take effect the next time you start the game.

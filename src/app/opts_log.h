@@ -123,7 +123,9 @@ static bool gh_parse_amouse(const std::string & s) {   /* "ms:dx,dy,act;..." act
  *   dbcheck <GUID 32자>            그 GUID 가 gamecontrollerdb 로 매핑이 잡히는지 로그
  *   mm <dx> <dy> · mb <l|r> <0|1>  SDL_MOUSEMOTION(xrel,yrel) / 버튼 이벤트
  *   key <SDL키이름> <0|1>          SDL_KEYDOWN/UP (창 포커스 없이)
- *   log <글>                       로그에 한 줄 */
+ *   log <글>                       로그에 한 줄
+ *   poke <물리주소> <값16>         (측정 전용, K-263) 게임 RAM 에 16비트 쓰기(mem_writew). 주소·값은 0x 16진 또는 10진. 주소 < 0x1000000, 값 <= 0xFFFF. 쓴 뒤 읽기값을 로그에 남김
+ *   peek <물리주소>                (측정 전용, K-263) 16비트 읽어 로그에 한 줄(poke 가 지속됐는지 시간차로 확인) */
 static bool gh_parse_inject(const std::string & path) {
     FILE * f = fopen(path.c_str(), "rb"); if (!f) return false; char ln[1024];
     while (fgets(ln, sizeof ln, f)) {
@@ -147,6 +149,14 @@ static void gh_inj_run(const GInj & g, unsigned since) {
         bool d = a[2] != "0"; SDL_Event e; SDL_zero(e); e.type = d ? SDL_CONTROLLERBUTTONDOWN : SDL_CONTROLLERBUTTONUP; e.cbutton.which = gApp.vj ? SDL_JoystickInstanceID(gApp.vj) : 0; e.cbutton.button = (Uint8)b; e.cbutton.state = d ? SDL_PRESSED : SDL_RELEASED; SDL_PushEvent(&e); return; }
     if (c == "caxis" && a.size() >= 3) { SDL_GameControllerAxis x = SDL_GameControllerGetAxisFromString(a[1].c_str()); if (x == SDL_CONTROLLER_AXIS_INVALID) return; SDL_Event e; SDL_zero(e); e.type = SDL_CONTROLLERAXISMOTION; e.caxis.axis = (Uint8)x; e.caxis.value = (Sint16)atoi(a[2].c_str()); SDL_PushEvent(&e); return; }
     if (c == "kind" && a.size() >= 2) { gensei_padkind_v = atoi(a[1].c_str()); gh_log("INJECT padkind -> %d", gensei_padkind_v); return; }
+    if (c == "poke" && a.size() >= 3) {   /* K-263: 측정 전용(--inject 파일에 이 줄이 있을 때만 도달). 다른 명령 경로는 그대로 */
+        const unsigned long pa = strtoul(a[1].c_str(), NULL, 0), pv = strtoul(a[2].c_str(), NULL, 0);
+        if (pa >= 0x1000000ul || pv > 0xFFFFul) { gh_log("INJECT poke 범위 밖 addr=%s val=%s", a[1].c_str(), a[2].c_str()); return; }
+        mem_writew((PhysPt)pa, (uint16_t)pv); gh_log("INJECT poke t=%u addr=%06lx val=%04lx readback=%04x", since, pa, pv, (unsigned)mem_readw((PhysPt)pa)); return; }
+    if (c == "peek" && a.size() >= 2) {   /* K-263: poke 가 지속됐는지 시간차 확인용(읽기만) */
+        const unsigned long pa = strtoul(a[1].c_str(), NULL, 0);
+        if (pa >= 0x1000000ul) { gh_log("INJECT peek 범위 밖 addr=%s", a[1].c_str()); return; }
+        gh_log("INJECT peek t=%u addr=%06lx val=%04x", since, pa, (unsigned)mem_readw((PhysPt)pa)); return; }
     if (c == "log") { std::string t; for (size_t i = 1; i < a.size(); i++) t += (i > 1 ? " " : "") + a[i]; gh_log("INJECT-LOG %s", t.c_str()); return; }
     if (c == "mm" && a.size() >= 3) { SDL_Event e; SDL_zero(e); e.type = SDL_MOUSEMOTION; e.motion.xrel = atoi(a[1].c_str()); e.motion.yrel = atoi(a[2].c_str()); SDL_PushEvent(&e); return; }
     if (c == "mb" && a.size() >= 3) { SDL_Event e; SDL_zero(e); bool d = a[2] != "0"; e.type = d ? SDL_MOUSEBUTTONDOWN : SDL_MOUSEBUTTONUP; e.button.button = a[1] == "r" ? SDL_BUTTON_RIGHT : SDL_BUTTON_LEFT; e.button.state = d ? SDL_PRESSED : SDL_RELEASED; SDL_PushEvent(&e); return; }

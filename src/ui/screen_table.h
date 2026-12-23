@@ -79,7 +79,7 @@ inline void Ui::draw(Canvas & c) {
     const int coarse = ts_ms / 500;   /* UI 하트비트 500ms(bgfx==0과 동일). 별 합성은 50ms(uitest 루프). */
     const bool key_ok = k108_ok && k108_scr == (int)scr && k108_sel == sel && k108_cur == cur
         && k108_fxe == fxe && k108_shim == g.shim && k108_flat == (int)g.menuflat
-        && k108_games == (int)games.size() && k108_lang == lang && k108_coarse == coarse;
+        && k108_games == (int)games.size() && k108_lang == lang && k108_coarse == coarse && k108_doff == dsc_off(ts_ms);   /* K-326: 설명이 올라가는 동안만 추가로 다시 그림 */
     if (!key_ok) {
         /* K-108 이중 렌더: 같은 UI 를 바탕 0x646464(A)/검정(B)에. A-B=어둡게 비율*100, B=glow+불투명색. */
         static std::vector<uint32_t> tA, tB;
@@ -103,7 +103,7 @@ inline void Ui::draw(Canvas & c) {
         }
         k108_scr = (int)scr; k108_sel = sel; k108_cur = cur; k108_fxe = fxe;
         k108_shim = g.shim; k108_flat = (int)g.menuflat; k108_games = (int)games.size();
-        k108_lang = lang; k108_coarse = coarse; k108_ok = true; k108_miss++;
+        k108_lang = lang; k108_coarse = coarse; k108_doff = dsc_off(ts_ms); k108_ok = true; k108_miss++;
     } else k108_hits++;
     if (c.shim) g_shim_mask.assign((size_t)c.PW() * c.PH(), 0);
     c.unclip();

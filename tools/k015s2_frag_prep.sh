@@ -8,7 +8,7 @@ C_CORE=$(awk -F'\t' '$2=="CORE"' "$TSV" | wc -l); C_MIDI=$(awk -F'\t' '$2=="MIDI
 [ "$(cut -f1 "$TSV" | sort | uniq -d | wc -l)" = 0 ] || { echo "거부: 목록 경로 중복"; exit 3; }
 sed -e "s|^\$ANA/|$ANA/|" -e "s|^\$W/|$W/|" -e "s|^\$B/|$B/|" -e "s|^\$PNGSRC/|$PNGSRC/|" -e "s|^\$T6ZLIB/|$T6ZLIB/|" "$TSV" | cut -f1 > "$B/k015s2_tsv_abs.txt"
 # 문자열 대조용 정규화 (실제 컴파일에 쓰는 목록·경로 문자열은 원형 그대로 — pz__ 접두 등 레거시와 바이트 동일)
-while IFS= read -r l; do case "$l" in /*) realpath -m "$l";; *) printf '%s\n' "$l";; esac; done < "$B/k015s2_tsv_abs.txt" > "$B/k015s2_tsv_norm.txt"
+while IFS= read -r l; do case "$l" in /*) realpath -ms "$l";; *) printf '%s\n' "$l";; esac; done < "$B/k015s2_tsv_abs.txt" > "$B/k015s2_tsv_norm.txt"
 for k in src/gensei_host.cpp src/pc98_savestate.cpp src/pc98_fm_state.cpp src/midi/kh_midi_fluid.cpp src/kh_mpu401_hook.cpp core_patch/vga_draw.cpp core_patch/vga_pc98_cg.cpp core_added/vga_pc98_state.cpp android/kh_flock.cpp; do
   grep -F -q "$k" "$TSV" || { echo "거부: tsv에 kh원본 없음 $k"; exit 3; }
   [ -f "$W/$k" ] || { echo "거부: 사본에 kh원본 없음 $W/$k"; exit 3; }

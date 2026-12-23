@@ -57,7 +57,7 @@ static void gh_main_gamefile(std::string & id) {   /* p684: ES-DE/Daijisho --gam
     /* v0.6.7: 3 passes in priority order (id > disk-file > folder name) so one game's weak match cannot beat another game's strong one.
        Generic folder names (disk, disks, game, games, hdd, fd, ...) are never a match key. */
     /* K-184: 위 3순위 매칭을 gh_fe_matchreg 로 공용화 */
-    gh_fe_matchreg(pl, stem, par, hit, mp);
+    { const unsigned kh_m0 = SDL_GetTicks(); g_k338_prof_ = 0; gh_fe_matchreg(pl, stem, par, hit, mp); gh_log("K338 match %ums profiles_read=%d of %d hit='%s' pass=%d", SDL_GetTicks() - kh_m0, g_k338_prof_, (int)gApp.ui_.games.size(), hit.c_str(), mp); }
     if (!hit.empty() && gApp.log) gh_log("GAMEFILE match pass=%d stem='%s' par='%s' -> %s", mp, stem.c_str(), par.c_str(), hit.c_str());
     if (hit.empty()) {
         /* K-184 #9: 매칭 실패 + 있는 이미지 파일이면 등록 없이 직접 부팅. entry(--entry·extra)는 그대로 둔다. */
@@ -65,7 +65,11 @@ static void gh_main_gamefile(std::string & id) {   /* p684: ES-DE/Daijisho --gam
         bool isfile = (aw::file_stat(p, fsz, fmt_) || aw::file_stat(gApp.gamefile_cli, fsz, fmt_)) && aw::img_ext(bn);
         if (isfile && gApp.log) {
             std::string raw = aw::file_stat(p, fsz, fmt_) ? p : gApp.gamefile_cli;
-            if (gh_profile(raw, gApp.prof_)) {
+            bool kh_pf = gh_profile(raw, gApp.prof_);
+            if (kh_pf && !gApp.prof_.disk[0] && !gApp.prof_.disk[1] && !gApp.prof_.disk[2] && !gApp.prof_.disk[3]) {   /* K-337: 이미지 파일을 직접 열었는데 디스크로 못 읽음(0바이트 등) — DOS 프롬프트로 가지 말고 「못 엶」 알림과 함께 메뉴로 */
+                kh_pf = false; gApp.note = std::string(phr_("디스크 파일이 손상됐거나 잘렸을 수 있어 시작하지 못했습니다")) + ": " + aw::acp_to_u8(bn); gApp.note_until = SDL_GetTicks() + 12000u;   /* K-337b: 알림 파일은 메뉴가 이미 읽고 지나간 뒤라 이번 메뉴에 안 떴다(토르 K338c). 같은 프로세스의 메뉴로 가니 알림을 바로 세운다 */
+                gh_log("K337 direct file has no usable disk -> note, menu"); }
+            if (kh_pf) {
                 std::string did = gh_direct_entry(raw);
                 for (size_t i = 0; i < gApp.ui_.games.size(); i++) if (gApp.ui_.games[i].id == did) gApp.cur_game = (int)i;
                 id = did; gApp.id_given = true;
@@ -110,10 +114,12 @@ static void gh_main_input_init(std::string & id) {
     gh_diag_env_install();   /* 정리안: 설정 > 진단 호스트 연결 */
     gh_help_init(); if (gApp.helplog) ov::g_help_logfn = gh_help_logfn; ov::g_helpdev = SDL_NumJoysticks() > 0 ? 0 : 1;   /* t49a (#812): 시작값 = 패드가 연결돼 있으면 패드, 없으면 키보드 */
     gensei_lock = true;
+#if defined(__ANDROID__)
+    kha_seed_assets();   /* K-326: 기본 DB 교체가 목록보다 먼저 끝나야 한다. 전에는 목록 뒤에서 20번 연달아 불렀다 */
+#endif
     gh_ui_init_games();
     ui::settings_load(gApp.ui_, gApp.cfgpath);   prof::kh_font_first_jp() = gApp.ui_.font_first_jp;   { FILE * zf_ = fopen(gApp.cfgpath.c_str(), "rb"); int ex_ = zf_ != NULL; if (zf_) fclose(zf_); int cg_ = gApp.cur_game; bool ht_ = cg_ >= 0 && cg_ < (int)ui::Ui::MAXG && gApp.ui_.has_t[cg_]; gh_log("SETDIAG %s path=%s file=%d g[scan=%d mask=%d bleed=%d glow=%d curve=%d ratio=%d] cur_game=%d has_t=%d games=%d", "after-start-load", gApp.cfgpath.c_str(), ex_, gApp.ui_.g.scan, gApp.ui_.g.mask, gApp.ui_.g.bleed, gApp.ui_.g.glow, gApp.ui_.g.curve, gApp.ui_.g.ratio, cg_, (int)ht_, (int)gApp.ui_.games.size()); }
 #if defined(__ANDROID__)
-    kha_seed_assets(); kha_seed_assets(); kha_seed_assets(); kha_seed_assets(); kha_seed_assets(); kha_seed_assets(); kha_seed_assets(); kha_seed_assets(); kha_seed_assets(); kha_seed_assets(); kha_seed_assets(); kha_seed_assets(); kha_seed_assets(); kha_seed_assets(); kha_seed_assets(); kha_seed_assets(); kha_seed_assets(); kha_seed_assets(); kha_seed_assets(); kha_seed_assets(); kha_cfg_load(); for (size_t i_ = 0; i_ < gApp.ui_.gamefolder.size(); i_++) if (gApp.ui_.gamefolder[i_] == '\\') gApp.ui_.gamefolder[i_] = '/';   /* 1b-3: 안드 경로 구분자 통일 */ kha_perm_ask_once(); kha_lib_init();   /* t137 */
     gh_android_savedir();
     gh_android_fontdiag();
     {   /* t734: 설정 > 시스템(전역) 줄 목록 한 줄 - 「CPU 코어」(28) 행이 목록에 들어가는지 확인용 */

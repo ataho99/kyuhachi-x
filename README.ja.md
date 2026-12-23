@@ -7,7 +7,7 @@
 
 [![Downloads](https://img.shields.io/github/downloads/ataho99/kyuhachi-x/total?label=downloads)](https://github.com/ataho99/kyuhachi-x/releases)
 [![Latest](https://img.shields.io/github/downloads/ataho99/kyuhachi-x/latest/total?label=latest)](https://github.com/ataho99/kyuhachi-x/releases/latest)
-![version](https://img.shields.io/badge/version-v0.8.1-ff4d6d)
+![version](https://img.shields.io/badge/version-v0.8.2-ff4d6d)
 ![platform](https://img.shields.io/badge/platform-Windows%20%7C%20Android-0078d4)
 ![engine](https://img.shields.io/badge/engine-DOSBox--X%20core-6c5ce7)
 ![license](https://img.shields.io/badge/license-GPL--2.0-2ea44f)
@@ -16,7 +16,7 @@
 
 ![Kyuhachi X ゲーム一覧](docs/img/screenshot-list-ja.png)
 
-**[⬇ 最新リリースをダウンロード (`KyuhachiX-v0.8.1-windows.zip` · `KyuhachiX-v0.8.1-android.apk`)](https://github.com/ataho99/kyuhachi-x/releases/latest)**
+**[⬇ 最新リリースをダウンロード (`KyuhachiX-v0.8.2-windows.zip` · `KyuhachiX-v0.8.2-android.apk`)](https://github.com/ataho99/kyuhachi-x/releases/latest)**
 
 **[☕ Ko-fi で支援](https://ko-fi.com/smash99)** — ツール開発の支援です。ゲームファイルは配布しません。
 
@@ -33,6 +33,21 @@
 - **再開(セーブステート)** — クイックセーブ/ロードとスロット。再開時に現在の音と設定が再適用されます。
 - **パッド優先** — 日本式の決定/キャンセル、すべて割り当て変更可能([操作](docs/controls.md))。
 - **ピクセルパーフェクト表示** — 整数倍拡大、アスペクト比モード、選択式 CRT シェーダー。
+
+## v0.8.2 の新機能 — どこにあるか
+
+| 機能 | 場所 |
+|---|---|
+| **韓国語パッチ版 275 本のタイトル・紹介文**を内蔵 | 作品選択。設定は不要で、ディスクイメージから判別します |
+| **パッチの作者とバージョン** | 作品を選ぶと、情報欄のタイトルのすぐ下に出ます。同じゲームの別パッチを見分けるときに |
+| **デュアル / シングル画面**(2画面機) | 設定 > 画面 > 画面構成。シングルにすると下画面で別のアプリを使えます |
+| **特別設定**(必要なゲームのみ) | そのゲームの初回起動時に一度だけ聞きます。変更は この作品 > この作品設定 > システム > 特別設定 |
+| **正方形に近い画面での表示位置** | 設定 > 画面 > 画面位置・縦移動。1:1 に近い画面では 4:3 でも表示されます |
+| **自分のゲーム DB を追加** | `db` フォルダに `.ini` を置き、作品追加 > リスト更新([説明(英語)](docs/EXTRA_DB.en.md)) |
+
+各ゲームの不具合の原因と修正内容は[ゲーム別修正記録(英語)](docs/GAME_FIXES.en.md)にあります。
+
+AYN Thor で下画面に触れたあとパッドがゲームに効かなくなったら、上画面を一度タップするか、デュアルスクリーン制御アプリのフォーカスモードを上画面に固定してください。
 
 ## インストール
 

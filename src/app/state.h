@@ -133,6 +133,7 @@ struct AppState {
     std::string disk_wp[4], disk_nm[4];               /* 1b: 작업 사본 경로 · 이미지 이름 (세이브가 사본 압축본을 함께 담는다) */
     unsigned int boot_tick = 0;   /* SDL ticks at guest boot, 0 = not yet */
     bool quit = false;
+    std::string bootfail;   /* K-337: 부팅 단계에서 디스크 탓으로 끝낼 때 「!종류:이름」 — 기계가 멈춘 뒤 gh_boot_fail 로 넘긴다 */
     bool winsize_user = false;
     std::string uitest_dir;
     std::string logoshot;   /* t52d: --logoshot <png> 로고 한 장만 그리고 끝 */

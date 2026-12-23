@@ -56,6 +56,7 @@ static bool gh_attach(int idx, const char * name, bool replace = false) {
     std::string orig_path = gApp.imgdir + "\\" + name, path = gh_workpath(name); bool iscopy = path != orig_path;   /* t43h: 쓰기는 작업 사본에만 */
     uint64_t sz = 0;
     FILE * f = gh_open_rw(path, &sz, iscopy);
+    if (f && sz == 0) { fclose(f); f = NULL; gh_log("image is empty (0 bytes): %s", path.c_str()); if (iscopy) plat::remove_file(path); }   /* K-332c: 빈 파일은 못 여는 것으로 본다(그대로 부팅하면 검은 화면에 섬). 빈 작업 사본은 치워 다음에 원본에서 다시 만들게 */
     if (!f) { gh_log("ERROR: cannot open image %s", path.c_str());
         if (!replace) gh_human(std::string(phr_("게임 디스크 이미지 파일을 열 수 없습니다.\n파일: ")) + aw::acp_to_u8(std::string(name)) + phr_("\n찾은 곳: ") + aw::acp_to_u8(gApp.imgdir) + phr_("\n파일이 없거나 옮겨졌을 수 있습니다. 작품 폴더 game.ini 의 imgdir(이미지 폴더) 줄과 파일 이름을 확인해 주세요.\n[위치 지정] 단추는 다음 판(롬 루트 연결)에서 제공합니다."));
         else { gh_human(std::string(phr_("교체할 디스크 파일을 열 수 없습니다: ")) + aw::acp_to_u8(std::string(name)) + phr_("\n(찾은 곳: ") + aw::acp_to_u8(gApp.imgdir) + ")"); gh_msgbox(gApp.errmsg.c_str()); }
@@ -149,7 +150,7 @@ bool VM_Boot_DOSBox_Kernel() {
     /* t32: INT 18h 감싸기는 BIOS 리셋(포트 F0h, 약 2초) 뒤에 한다 — t31 은 리셋이 콜백 영역을 다시 써서 감싼 것이 사라졌다 */
     /* official DOSBox-X boots from inside its DOS kernel; the XMS driver has already taken all extended memory (BDA 0401h = 0), so games see no extended RAM */
     if (gApp.ext0) mem_writeb(0x401, 0x00);   /* t28: no longer needed - root cause was MOUSE_IRQ (t27); kept only as --ext0 test option */
-    if (di < 0 || di >= MAX_DISK_IMAGES || !imageDiskList[di]) { gh_log("ERROR: no image on boot drive"); gh_human(phr_("부팅할 디스크가 연결되어 있지 않습니다.\n작품 폴더 game.ini 의 disk_a / boot 줄을 확인해 주세요.")); gh_msgbox(gApp.errmsg.c_str()); GH_QUITSET(); return true; }
+    if (di < 0 || di >= MAX_DISK_IMAGES || !imageDiskList[di]) { gh_log("ERROR: no image on boot drive"); gApp.bootfail = std::string("!none:");   /* K-337 */ gh_human(phr_("부팅할 디스크가 연결되어 있지 않습니다.\n작품 폴더 game.ini 의 disk_a / boot 줄을 확인해 주세요.")); gh_msgbox(gApp.errmsg.c_str()); GH_QUITSET(); return true; }
     bootSector bootarea;
     memset(&bootarea, 0, sizeof(bootarea));
     imageDisk * img = imageDiskList[di];
@@ -171,9 +172,9 @@ bool VM_Boot_DOSBox_Kernel() {
     Bitu stack_seg = 0x0030;
     if ((stack_seg + 0x20) > max_seg) stack_seg = max_seg - 0x20;
     if (!has_read) {
-        if (img->Read_Sector(0, 0, 1, (uint8_t *)&bootarea) != Int13Status::NoError) { gh_log("ERROR: boot sector read failed"); gh_human(phr_("첫 디스크의 부트 섹터를 읽지 못했습니다.\n이미지 파일이 손상됐거나 지원하지 않는 형식일 수 있습니다.")); gh_msgbox(gApp.errmsg.c_str()); GH_QUITSET(); return true; }
+        if (img->Read_Sector(0, 0, 1, (uint8_t *)&bootarea) != Int13Status::NoError) { gh_log("ERROR: boot sector read failed"); gApp.bootfail = std::string("!bad:") + ((di >= 0 && di < 4 && gApp.prof_.disk[di]) ? gApp.prof_.disk[di] : "");   /* K-337 */ gh_human(phr_("첫 디스크의 부트 섹터를 읽지 못했습니다.\n이미지 파일이 손상됐거나 지원하지 않는 형식일 수 있습니다.")); gh_msgbox(gApp.errmsg.c_str()); GH_QUITSET(); return true; }
     }
-    if (bootarea.rawdata[0] == 0 && bootarea.rawdata[1] == 0) { gh_log("ERROR: boot sector empty"); gh_human(phr_("첫 디스크의 부트 영역이 비어 있습니다.\n부팅 디스크가 아닌 이미지(데이터 디스크)를 첫 칸에 넣었을 수 있습니다.")); gh_msgbox(gApp.errmsg.c_str()); GH_QUITSET(); return true; }
+    if (bootarea.rawdata[0] == 0 && bootarea.rawdata[1] == 0) { gh_log("ERROR: boot sector empty"); { uint32_t kh_h = 0, kh_c = 0, kh_s = 0, kh_ss = 0; img->Get_Geometry(&kh_h, &kh_c, &kh_s, &kh_ss); gApp.bootfail = std::string((kh_c == 0 || kh_h == 0 || kh_s == 0) ? "!bad:" : "!empty:") + ((di >= 0 && di < 4 && gApp.prof_.disk[di]) ? gApp.prof_.disk[di] : ""); gh_log("K337 boot sector empty: CHS=%u/%u/%u -> %s", kh_c, kh_h, kh_s, gApp.bootfail.c_str()); }   /* K-337: 기하를 못 읽은 이미지(머리 깨짐·잘림)와 진짜 데이터 디스크를 가름 */ gh_human(phr_("첫 디스크의 부트 영역이 비어 있습니다.\n부팅 디스크가 아닌 이미지(데이터 디스크)를 첫 칸에 넣었을 수 있습니다.")); gh_msgbox(gApp.errmsg.c_str()); GH_QUITSET(); return true; }
 
     if (drive == 'A' || drive == 'B') FDC_AssignINT13Disk((unsigned char)(drive - 'A'));
     GetDMAChannel(2)->tcount = true;

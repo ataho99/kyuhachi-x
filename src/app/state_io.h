@@ -4,6 +4,7 @@
 #include "midi/kh_midi.h"   /* K-066: vol + backend 적용은 디스패처로 (GM은 같은 fluid 호출) */
 #endif
 #if defined(__ANDROID__)
+#include <jni.h>   /* K-339 */
 extern "C" void kha_set_icon_c(int which);   /* v076c 3852: android_ext.h 에서 정의 */
 #endif
 /* app/state_io.h -- S9a: dump helpers, save/load state, publish, apply settings, boost update. Moved unchanged from gensei_host.cpp lines 1400-1527 (as of t54s). Included in place; single translation unit. */
@@ -184,6 +185,13 @@ static void gh_dsk_preattach(const std::string & sp) {
 /* zz5 M13 (#4972): 로드 뒤 보드 재연결·바깥 설정 재적용용 전방선언(정의는 아래 gh_apply_volume/gh_apply_settings) */
 extern "C" void fmboard_bind(void);
 static void gh_apply_volume(const ui::Settings & s);
+/* K-348: 메뉴에서 바꾼 값은 0.6초 안에 settings.ini 에 적는다(전에는 게임 시작·정상 종료 때만 → 「저장함」 이 떠도 앱이 정리되면 사라짐). */
+static void gh_set_flush(ui::Ui & U) {
+    static unsigned t0 = 0; if (!U.dirty || gApp.headless) { t0 = 0; return; }
+    const unsigned now = SDL_GetTicks(); if (!t0) { t0 = now ? now : 1; return; }
+    if (now - t0 < 600u) return;
+    t0 = 0; ui::settings_save(U, gApp.cfgpath); U.dirty = false; U.save_now = false; gh_log("K348 settings flush scr=%d", (int)U.scr);
+}
 static void gh_apply_settings(const ui::Settings & s, bool vol);
 static bool gh_do_load(const std::string & path) {
     gh_state_diag("before-load");
@@ -291,7 +299,21 @@ static void gh_apply_volume(const ui::Settings & s) {
     adpcm_setvol(nv); adpcm_update(adpcm); pcm86gen_setvol(nv);
     if (s.bgm != last_b || s.se != last_s || s.vo != last_v) { last_b = s.bgm; last_s = s.se; last_v = s.vo; gh_log("VOLUME parts: bgm=%d -> fm/ssg/rhythm=%u(+CD-DA) | se=%d(%u) -> spk | vo=%d -> adpcm/pcm86=%u | ch fm/ssg/ssgv/rhy/adp/p86/cd=%d,%d,%d,%d,%d,%d,%d | PC-98 ch=%p(1.0) SPKR=%p", s.bgm, nb, s.se, ns, s.vo, nv, s.vol_fm, s.vol_ssg, s.vol_ssgv, s.vol_rhy, s.vol_adp, s.vol_p86, s.vol_cd, (void *)m, (void *)MIXER_FindChannel("SPKR")); }
 }
+#if defined(__ANDROID__)
+static void gh_dual_want(int on) {   /* K-339: 보조 화면 조작판을 띄울지를 자바(KhActivity.khDualWant)로. 값이 바뀔 때만 */
+    static int last_ = -1; if (last_ == on) return;
+    JNIEnv * env = (JNIEnv *)SDL_AndroidGetJNIEnv(); jobject act = (jobject)SDL_AndroidGetActivity(); if (!env || !act) return;
+    jclass ac = env->GetObjectClass(act); jmethodID m = ac ? env->GetMethodID(ac, "khDualWant", "(Z)V") : NULL;
+    if (!m) { env->ExceptionClear(); gh_log("K339 khDualWant 없음"); } else { env->CallVoidMethod(act, m, on ? JNI_TRUE : JNI_FALSE); if (env->ExceptionCheck()) env->ExceptionClear(); const bool off_ = last_ == 1 && !on; last_ = on; gh_log("K339 dualscr=%d", on);
+        if (on && gApp.osd == gApp.note && !gApp.note.empty()) { gApp.note_until = 0; gh_osd("", 0); }   /* 듀얼로 되돌리면 안내를 바로 지움 */
+        if (off_) { gApp.note = T("패드가 안 먹으면 위 화면을 누르거나, 초점 모드를 위 화면에 잠그세요."); gApp.note_until = SDL_GetTicks() + 6000u; gh_osd(gApp.note, 6000); } }   /* K-340: 싱글로 바꾼 그때만 안내(켤 때는 안 뜸) */
+    if (ac) env->DeleteLocalRef(ac); env->DeleteLocalRef(act);
+}
+#endif
 static void gh_apply_settings(const ui::Settings & s, bool vol) {
+#if defined(__ANDROID__)
+    gh_dual_want(gApp.ui_.g.dualscr);   /* K-339: 전역 값만 */
+#endif
 #ifdef KH_USE_FLUIDSYNTH
     kh_midi_fx_set(s.midi_reverb, s.midi_chorus);   /* K-109: 메뉴에서도 값 바꾸자마자 열린 신스에 (boot_tick과 무관). 게임 시작·음원 전환·곡 전환은 Begin 때 저장값이 다시 걸린다 */
 #endif
@@ -300,7 +322,7 @@ static void gh_apply_settings(const ui::Settings & s, bool vol) {
     kbov::g_ov_size = s.ovsize; kbov::g_ov_alpha = s.ovalpha; kbov::g_ov_auto = s.ovauto != 0; kbov::g_dirty = true; gApp.vpos = s.vpos; gApp.vofs = s.vofs; kbov::g_topctl = s.topctl; kbov::g_padlayout = s.padlayout; kbov::g_padmode = s.padmode; kbov::g_kbswap = s.kbswap; kbov::g_cpage = s.cpage;
     if (kbov::g_k39_used) kbov::k39_apply();   /* K-039: 배치 버튼을 쓴 뒤엔 설정 다시 읽기(볼륨 등)도 세션의 k39 배치를 유지(저장 없음) */
 #if defined(__ANDROID__)
-    { static int ai_last_ = -1; if (ai_last_ != s.appicon) { ai_last_ = s.appicon; kha_set_icon_c(s.appicon); } }   /* v076c 3852 */
+    { static int ai_last_ = -1; const int ai_ = gApp.ui_.g.appicon; if (ai_last_ != ai_) { ai_last_ = ai_; kha_set_icon_c(ai_); } }   /* v076c 3852 */
 #endif   /* t848 · v076c #3841 */
     gApp.bosd_on = s.bosd != 0; gApp.fps_on = s.fpsd != 0; kbov::g_btn_on = kbov::g_cli_btn >= 0 ? kbov::g_cli_btn != 0 : s.kbbtn != 0; kbov::g_ov_on = kbov::g_cli_ov >= 0 ? kbov::g_cli_ov != 0 : s.ovbtn != 0; vpad::g_mode = vpad::g_cli >= 0 ? vpad::g_cli : s.padbtn; gh_tmouse_eff = s.tmouse; gApp.kbshader = gApp.cli_kbsh >= 0 ? gApp.cli_kbsh : (s.kbshader != 0 ? 1 : 0);
     gApp.fit = gApp.menu43 ? (s.menu_ar == 1 ? (int)FIT_43 : (int)FIT_1610) : s.ratio;   /* K-103: 시작 메뉴 화면비도 메뉴 화면비(menu_ar) 따름. 게임 화면 비율(ratio)은 게임 시작 때만 적용 */ { bool fxany = s.scan > 0 || s.mask > 0 || s.bleed > 0 || s.glow > 0 || s.curve > 0 || s.phos != 0; gApp.shader = fxany ? SH_CRT : (s.shader == 2 ? SH_NEAREST : SH_SHARP); gApp.nearv = (s.shader == 2) ? 1.0f : 0.0f; gApp.sharpv = 0.0f;   /* t856: sharper 삭제 */   /* t48c: 효과가 하나라도 켜져 있으면 효과 셰이더(밑 그림은 uNear), 아니면 sharp/nearest 셰이더 */

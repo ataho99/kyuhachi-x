@@ -80,6 +80,7 @@ struct Env {   /* 호스트(또는 하니스)가 채우는 입출력 */
     std::function<int()> padkind;   /* 0 그 밖 1 Xbox 2 PlayStation 3 Retroid(닌텐도 배치) */
     std::function<bool(int, const std::string &, const std::string &, std::vector<FileItem> &)> exelist;   /* 2b: (작품, 디스크 이름·경로, 이미지 안 폴더, 목록 = 하위 폴더 + 실행 파일) */
     std::function<std::string(int, const std::string &)> diag;   /* 정리안 §7: 진단 (op 0 진동 시험 · 2 컨트롤러 정보 · 3 전체 로그, 사용자 응답) → 본문 */ std::function<std::string(const std::string &)> diag_save;   /* 진단 로그 파일 저장 → 경로(실패 = 빈 문자열) */
+    std::function<int(int, std::string *, bool)> special;   /* K-342: 특별 설정 (작품, 설명 받을 곳, 잊기) → -1 없음 0 안 씀 1 씀 2 안 고름 */
     std::function<std::string()> diag_logpath;   /* v076zz14: 지금 쓰는 로그 파일 경로(진단 화면 한 줄 표시용, 실패 = 빈 문자열) */
     std::function<std::vector<std::string>()> padkeys; std::function<int(int, int, long long, std::string &)> cheat;   /* kx-cheat: (op, idx, value, io) -> result; see app/kh_cheat.h */   /* 고를 수 있는 키 이름(저장용, 소문자) */
 };
@@ -99,6 +100,7 @@ struct UiGame {
     std::string orig, dbhit;   /* r018: 원판 제목(변형 판정) · DB 일치한 작품 이름 */
     std::string stemc;   /* #L6: 이름 줄기 점수 후보(game.ini stem_cand= 그대로: 「gid~이름~일치수 | …」, 비면 없음) - 자동으로 못 정한 작품에서 사람이 고른다 */
     std::string nkgid, bootst, bootconf;   /* #L5: gamedb_nk G id(제목 키+디스크 수가 하나로 정해질 때만) · 기동 상태(OK/SYS/HDI/NOSYS/FAIL/UNK/NA) · 신뢰(자동/눈). 비면 미확인 */
+    std::string patch_by;   /* K-346: 패치 만든 이(추가 DB patch_by) */
     std::string nk_ko_title, nk_ko_desc;   /* K-023: gamedb_nk G행 한글 제목·소개(앱 언어 한국어일 때만 표시, 없으면 기존대로) */
     /* t39 */
     std::string lang, short_t, dir, imgdir, variant_of, fgroup, gfont, defent;   /* lang ko|jp|빈값(미분류) · short= · 폴더 · 이미지 폴더 · 변형이면 기반 id · 글꼴 묶음(전용=custom) · 전용 글꼴 이름 · 기본 항목 */

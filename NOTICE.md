@@ -4,17 +4,19 @@ Kyuhachi X is distributed under GPL-2.0 (see `LICENSE`). It bundles or links the
 
 | Component | License | Where |
 |---|---|---|
-| DOSBox-X (parts, modified) | GPL-2.0 | `core_patches/`, `core_added/`, pinned in `third_party/DOSBOX_X.lock` |
+| DOSBox-X (parts, modified) | GPL-2.0 | `core_patches/`, `core_added/`, `core_mirror/` (includes the CD image code and the Neko Project II sound code that DOSBox-X carries), pinned in `third_party/DOSBOX_X.lock` |
 | SDL2 | zlib | linked |
 | zlib | zlib | linked |
 | libpng | libpng | linked |
 | FluidSynth (SoundFont synthesizer, © FluidSynth project contributors, https://www.fluidsynth.org) | LGPL-2.1 | statically linked; full text: `licenses/FluidSynth_LICENSE_LGPL-2.1.txt`, authors: `licenses/FluidSynth_AUTHORS.txt` |
 | munt libmt32emu 2.8.6 (Roland MT-32/CM-32L emulation library, © munt project contributors) | LGPL-2.1 | `../third_party/munt` (read only, statically linked; full text below in `LICENSE`. Control/PCM ROMs are the user's own and are never bundled) |
-| MidiConverters rcp2mid.c / mmd2mid.c / midi_funcs.h (© Valley Bell, https://github.com/ValleyBell/MidiConverters) — K-090 ported to memory-input/SMF-memory-output in `src/midi/kh_rcpm.h` (no file I/O, no exit, no globals, bounds-checked; original headers kept) | GPL-2.0 (same as this program; full text in `LICENSE`) | upstream copy used for reference only (read and ported, not built as is) |
+| MidiConverters rcp2mid.c / mmd2mid.c / midi_funcs.h (© Valley Bell, https://github.com/ValleyBell/MidiConverters) — K-090 ported to memory-input/SMF-memory-output in `src/midi/kh_rcpm.h` (no file I/O, no exit, no globals, bounds-checked; original headers kept) | GPL-2.0 (same as this program; full text in `LICENSE`) | ported code: `src/midi/kh_rcpm.h` |
 | Neodgm (NeoDunggeunmo), © 2017-2021 Eunbin Jeong (Dalgona.) | SIL OFL 1.1 | source: `legacy/work_t52i/OFL_neodgm.txt` |
 | built-in bitmap font (derived from Neodgm by the Kyuhachi team, embedded in the program as `src/gensei_embed.h`) | SIL OFL 1.1 | built in |
-| Galmuri (menu font sheets `res/fonts/menu/galmuri14.bmp`, `galmuri14b.bmp`, rasterized by the Kyuhachi team; https://github.com/quiple/galmuri) | SIL OFL 1.1 | `res/fonts/menu/LICENSE_Galmuri_OFL.md` |
+| Galmuri (menu font sheets `res/fonts/menu/galmuri14.bmp`, `galmuri14b.bmp`, and on Android `galmuri11.bmp`, `galmuri11bold.bmp`, `galmurimono11.bmp`, rasterized by the Kyuhachi team; https://github.com/quiple/galmuri) | SIL OFL 1.1 | `res/fonts/menu/LICENSE_Galmuri_OFL.md` |
 | M-Galmuri (menu font sheets `res/fonts/menu/mg*.bmp` and game font `res/fonts/kr_mg15.bmp`, rasterized by the Kyuhachi team; https://github.com/MonadABXY/mgalmuri-font) | SIL OFL 1.1 | `res/fonts/menu/OFL_MGalmuri.txt`, `README_MGalmuri.md` |
+| MaruMinya (Android game fonts `fonts/jp_maruminya.bmp` from x12y12pxMaruMinya by hicc, `fonts/kr_maruminya.bmp` from x12y12pxMaruMinyaHangul by quiple, rasterized by the Kyuhachi team; https://github.com/hicchicc/x12y12pxMaruMinya, https://quiple.dev) | SIL OFL 1.1 | in the APK only; `licenses/MaruMinya_OFL-1.1.txt` |
+| `fonts/jp_default.bmp` (Android) | not identified | in the APK only; Japanese bitmap sheet in Anex86 layout, original author not identified |
 | Shinonome 16 dot Gothic (`shnmk16.bdf`, JIS X 0208), converted to `res/fonts/shinonome16_jp.fnt` | Public Domain | notice: `legacy/work_t52i/shinonome16_LICENSE.txt` |
 | SDL_GameControllerDB (`gamecontrollerdb.txt`) | zlib | notice: `legacy/work_t48e4/LICENSE_gamecontrollerdb.txt` |
 | Sharp-Shimmerless shader | CC0 | converted, built in |
@@ -26,4 +28,6 @@ Not distributed: game images, NEC BIOS / font ROMs, FREECG98, original game font
 - stb_image v2.32 (https://github.com/nothings/stb, Sean Barrett) — public domain / MIT. PNG decoding for user touch-marker images (src/ui/stb_image.h, unmodified).
 - stb_truetype v1.28 (https://github.com/nothings/stb, Sean Barrett) - public domain / MIT. Bakes the user's own TTF/OTF into bitmap fonts at runtime; fonts are read from the user's device and not bundled (src/text/stb_truetype.h, unmodified).
 
-소개 출처: 한줌팩 정리자 (K-022: 한줌팩-PC98 gamelist.xml 137개 한국어 소개·제목을 gamedb_nk.tsv에 파일명 매칭으로 반영)
+- gamedb_ko.ini: descriptions written for Kyuhachi X. Patch author names are credited in each entry (patch_by).
+
+한글 제목·제작사·발매일·장르 일부의 출처: 한줌팩 정리자

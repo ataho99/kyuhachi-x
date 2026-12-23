@@ -8,6 +8,7 @@
 #include <vector>
 #include <algorithm>
 namespace ui {
+/* K-297: 배경 효과 기본 켬(bgfx=1)으로 되살림 — K-293 시험 스위치·헬퍼 제거. 저장 키는 bgfx2(아래 로드/저장 참조). */
 /* ---- 설정 (전역 + 작품별 덮어쓰기) */
 struct Settings {
     int ratio = 0;      /* 0 4:3  1 16:10  2 정수배 */
@@ -39,7 +40,7 @@ struct Settings {
     int fpsd = 0; int cpucore = 1; int fmresp = 0; /* zz15: FM 보드 응답 0 자동 1 항상 ff 2 상태값 (개별 비트 48) */   /* v076y: 작품별 CPU 코어 0 호환 1 빠름(개별 비트 31, ini 키 cpucore_game). 전역 값은 android.ini cpucore_android(ov::g_cpucore) */
     int cpuspd = 0;   /* t665: 0 표준 1 빠름 2 매우빠름 3 최대 */       /* FPS / speed display 0 off 1 on (ini key fpsdisp) */
     int stk_l = 1, stk_r = 2, dz_l = 0, dz_r = 0, stk_sp = 2;   /* #624: stick role 0 off 1 d-pad 2 mouse (K-144: left default d-pad, right default mouse); deadzone level 0 default .. 3 largest; mouse speed 1 slow .. 3 fast */
-    int bgfx = 0, bgspd = 0, bgbri = 1;   /* K-277: 배경 효과 기본 꺼짐(임시, 나중에 연구) */   /* kx-bg: menu background effect (global only): 0 off 1 stars 2 twinkle 3 warp 4 noise 5-12 bars,sine,liss,tunnel,rain,speed,plasma,moire / speed / brightness */
+    int bgfx = 1, bgspd = 0, bgbri = 1;   /* K-297: 배경 효과 기본 켬(별)으로 되살림. kx-bg: menu background effect (global only): 0 off 1 stars 2 twinkle 3 warp 4 noise 5-12 bars,sine,liss,tunnel,rain,speed,plasma,moire / speed / brightness */
     int phos = 0;       /* t662 (#635): phosphor bundle: beam width (bits 0-1) | breathing << 4 | glow << 6 | persistence << 8 (3 bits, 0..5 = off/8/12/18/27/40 ms; #S1). Old files kept persistence in bits 2-3 (0..3 = off/40/90/160 ms) - phos_norm() moves it. 0 = all off */
     static int phos_norm(int v) {   /* #S1: clamp + move an old-format persistence (bits 2-3) to bits 8-10: old 40 -> 27 ms, old 90/160 -> 40 ms */
         v = v < 0 ? 0 : v > 2047 ? 2047 : v; int lg = (v >> 2) & 3;
@@ -71,6 +72,7 @@ struct Settings {
     int appicon = 0;      /* v076c #3852: 앱 아이콘 0 B(베이지·기본) 1 A(검정) — 안드로이드·전역 전용 */
     int padmode = 0;      /* v076k: 아래 화면 배치 전환 0 배치1 1 배치2(키보드 없음) — 안드로이드·전역 전용 (K-025: 1+kbswap 1 = 새 배치, 저장 키 그대로) */
     int kbswap = 0;       /* v076zq #4102-28/29: 키보드·트랙패드 위아래 0 키 위(트랙패드 아래, 기본) 1 트랙패드 위 */
+    int dualscr = 1;      /* K-339: 화면 구성 1 듀얼(기본, 보조 화면에 조작판) 0 싱글(보조 화면을 안 씀 — 다른 앱이 쓸 수 있음) — 안드로이드·전역 전용 */
     int padlayout = 0;    /* v076e: 아래 화면 배치 0 트랙패드 있음(기본) 1 없음 — 안드로이드·전역 전용 (ini 키 padlayout_ui) */
     int cpage = 0;        /* K-095: C 두 판 중 보이는 판 0=1판 1=2판 (전역, ini 키 cpage) */
     int padbtn = 2;     // virtual pad in the side bands: 0 off, 1 on, 2 auto (on with a touch screen and no real pad)
@@ -123,7 +125,7 @@ static void ini_put(FILE * f, const Settings & s) {
     fprintf(f, "menu_ar=%d\n", s.menu_ar);   /* K-103: 메뉴 화면비 0 16:10 / 1 4:3 (전역 전용, 기본 0) */
     fprintf(f, "sk_l=%d\nsk_r=%d\ndz_l=%d\ndz_r=%d\nsk_sp=%d\n", s.stk_l, s.stk_r, s.dz_l, s.dz_r, s.stk_sp);
     fprintf(f, "phos=%d\n", s.phos);
-    fprintf(f, "bgfx=%d\nbgspd=%d\nbgbri=%d\n", s.bgfx, s.bgspd, s.bgbri);
+    fprintf(f, "bgfx2=%d\nbgspd=%d\nbgbri=%d\n", s.bgfx, s.bgspd, s.bgbri);   /* K-297: 저장 키 bgfx2 (0.8.1 강제 0 저장값 이관) */
     fprintf(f, "dsnd=%d\ndvol=%d\n", s.dsnd, s.dvol);
     fprintf(f, "pwrseq=%d\nhddhum=%d\nhvol=%d\n", s.pwrseq, s.hddhum, s.hvol);   /* t667 */
     fprintf(f, "vibe_menu=%d\n", s.vibe);   /* t794 (K-001: settings.ini vibe_menu, android.ini vibe_android 와 구분) */
@@ -138,7 +140,7 @@ static void ini_put(FILE * f, const Settings & s) {
     fprintf(f, "ovpos_mode=%d\novpos_edge=%d\n", s.ovpos_mode, s.ovpos_edge);   /* E2R */
     fprintf(f, "ovpos_align=%d\novpos_free=%d\n", s.ovpos_align, s.ovpos_free);   /* E2R */
     fprintf(f, "ovsize=%d\novalpha=%d\novauto=%d\nvpos=%d\n", s.ovsize, s.ovalpha, s.ovauto, s.vpos);   /* t848 */
-    fprintf(f, "vofs=%d\ntopctl=%d\nappicon=%d\npadlayout_ui=%d\npadmode=%d\nkbswap=%d\n", s.vofs, s.topctl, s.appicon, s.padlayout, s.padmode, s.kbswap);   /* v076c (K-001: settings.ini padlayout_ui, android.ini padlayout_android 와 구분) */
+    fprintf(f, "vofs=%d\ntopctl=%d\nappicon=%d\npadlayout_ui=%d\npadmode=%d\nkbswap=%d\ndualscr=%d\n", s.vofs, s.topctl, s.appicon, s.padlayout, s.padmode, s.kbswap, s.dualscr);   /* v076c (K-001: settings.ini padlayout_ui, android.ini padlayout_android 와 구분) */
     fprintf(f, "cpage=%d\n", s.cpage);   /* K-095: C 판 상태 */
     fprintf(f, "touchbar=%d\n", s.touchbar);   /* t860 */
     fprintf(f, "touchmode=%d\n", s.touchmode); fprintf(f, "touchdir=%d\n", s.touchdir); fprintf(f, "touchdir2=%d\n", s.touchdir2); fprintf(f, "tstick=%d\n", s.tstick); fprintf(f, "tmmode=%d\n", s.tmmode); fprintf(f, "taccel=%d\n", s.taccel); fprintf(f, "tsens=%d\n", s.tsens); fprintf(f, "trclick=%d\n", s.trclick);   /* t862a/b */
@@ -233,7 +235,8 @@ static bool ini_set(Settings & s, const std::string & k, int v) {   if (k == "fm
 #endif
     }   /* K-066: 0 GM 1 MT-32. K-083: 2 CM-32L 추가, 기존 0/1 그대로. */
     if (k == "midi_reverb") { s.midi_reverb = v < 0 ? 0 : v > 3 ? 3 : v; return true; }   /* K-109 */   if (k == "midi_chorus") { s.midi_chorus = v < 0 ? 0 : v > 3 ? 3 : v; return true; }   /* K-109 */   if (k == "cpucore_game" || k == "cpucore") { s.cpucore = v ? 1 : 0; return true; }   /* K-001: cpucore = 옛 이름 호환 읽기 */
-    if (k == "bgfx") { (void)v; s.bgfx = 0; return true; }   /* K-277: 저장돼 있던 값도 임시로 꺼짐(나중에 연구해서 되살림) */
+    if (k == "bgfx") { return true; }   /* K-297: 0.8.1 강제 0 저장값은 무시(기본 켬으로 올리기 위한 이관) — 새 키 bgfx2만 읽음 */
+    if (k == "bgfx2") { s.bgfx = v < 0 ? 0 : v > 12 ? 12 : v; return true; }   /* K-297 */
     if (k == "bgspd") { s.bgspd = v < 0 ? 0 : v > 2 ? 2 : v; return true; }
     if (k == "bgbri") { s.bgbri = v < 0 ? 0 : v > 2 ? 2 : v; return true; }
     if (k == "phos") { s.phos = Settings::phos_norm(v); return true; }   /* t662 (#635), #S1: 옛 잔광 칸 이전 */
@@ -297,6 +300,7 @@ static bool ini_set(Settings & s, const std::string & k, int v) {   if (k == "fm
     if (k == "vofs") { s.vofs = v < -40 ? -40 : v > 40 ? 40 : v; return true; }   /* v076c #3841 */
     if (k == "topctl") { s.topctl = v < 0 ? -1 : v > 0 ? 1 : 0; return true; }   /* v076c #3851 */
     if (k == "appicon") { s.appicon = v ? 1 : 0; return true; }   /* v076c 3852 */
+    if (k == "dualscr") { s.dualscr = v ? 1 : 0; return true; }   /* K-339 */
     if (k == "padlayout_ui" || k == "padlayout") { s.padlayout = v ? 1 : 0; return true; }   /* K-001: padlayout = 옛 이름 호환 읽기(android padlayout_android 와 다름) */
     if (k == "kbswap") { s.kbswap = v ? 1 : 0; return true; }   /* v076zq */
     if (k == "padmode") { s.padmode = (v >= 1 && v <= 2) ? (int)v : 0; return true; }   /* v076k */   /* v076e */

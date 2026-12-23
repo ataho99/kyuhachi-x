@@ -1,8 +1,8 @@
 #!/bin/bash
 # S2: DOSBox-X 원본(DOSBOX_X.lock 의 sha256 과 일치해야 함)에 core_patches/*.patch 를 적용해 컴파일용 사본을 만든다.
-# 사용: tools/apply_core_patches.sh <출력폴더>   (환경변수 KH_DBX_SRC = 원본 src 폴더, 기본 /mnt/y/dbx_ws/ana/src/src)
+# 사용: tools/apply_core_patches.sh <출력폴더>   (환경변수 KH_DBX_SRC = 원본 src 폴더, 기본 $KH_DBX/src, tools/paths.sh)
 # 출력: bios_B.cpp (= ints/bios.cpp + 패치) · mixer_P.cpp (= hardware/mixer.cpp + 패치). 나머지 패치는 --check 만(미리 빌드한 obj 가 쓰는 파일).
-R=$(cd "$(dirname "$0")/.." && pwd); LOCK=$R/DOSBOX_X.lock; OUT=${1:?출력폴더}; ORIG=${KH_DBX_SRC:-/mnt/y/dbx_ws/ana/src/src}
+R=$(cd "$(dirname "$0")/.." && pwd); LOCK=$R/DOSBOX_X.lock; OUT=${1:?출력폴더}; [ -n "${KH_DBX_SRC:-}${KH_DBX:-}" ] || . "$R/tools/paths.sh"; ORIG=${KH_DBX_SRC:-$KH_DBX/src}
 [ -f "$LOCK" ] || { echo "apply_core: DOSBOX_X.lock 없음"; exit 2; }
 T=$(mktemp -d) || exit 2; trap 'rm -rf "$T"' EXIT
 bad=0; n=0

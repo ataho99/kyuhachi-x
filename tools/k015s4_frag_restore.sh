@@ -6,9 +6,7 @@
 K015S4_CACHE_SH="$W/tools/k015s4_midi_app_cache.sh"
 [ -f "$K015S4_CACHE_SH" ] || { echo "거부: s4 캐시 스크립트 없음 $K015S4_CACHE_SH"; exit 3; }
 . "$K015S4_CACHE_SH"
-# K-015-s6: 정본 실행도 허용 — 파이프라인의 $WB 우선, 재개/K-015a 존재로 검증.
-K015S4_WB="${WB:-$(cd "$W/../.." && pwd)}"
-[ -d "$K015S4_WB/../재개/K-015a" ] || { [ -d "$W/../재개/K-015a" ] && K015S4_WB="$W"; }
+K015S4_WB="${WB:-$W}"
 S4H=$(k015s4_midihashes "$W" "$K015S4_WB") || { echo "거부: s4 MIDI 해시 계산 실패"; exit 3; }
 K015S4_FH=$(echo "$S4H" | cut -d' ' -f1); K015S4_HH=$(echo "$S4H" | cut -d' ' -f2); K015S4_FR=$(echo "$S4H" | cut -d' ' -f3)
 S4HH=$(k015s4_midi_hdrhashes "$W" "$B" "$K015S4_WB") || { echo "거부: s4 MIDI 헤더 해시 실패"; exit 3; }

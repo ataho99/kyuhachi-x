@@ -3,9 +3,7 @@
 # K-053: K-039c의 저장 skip을 걷어내고 헤더 반영 키로 교체 (restore와 동일 키).
 [ -f "$W/tools/k015s4_midi_app_cache.sh" ] || { echo "거부: s4 캐시 스크립트 없음"; exit 3; }
 . "$W/tools/k015s4_midi_app_cache.sh"
-# K-015-s6: 정본 실행도 허용 — 파이프라인의 $WB 우선, 재개/K-015a 존재로 검증.
-K015S4_WB="${WB:-$(cd "$W/../.." && pwd)}"
-[ -d "$K015S4_WB/../재개/K-015a" ] || { [ -d "$W/../재개/K-015a" ] && K015S4_WB="$W"; }
+K015S4_WB="${WB:-$W}"
 S4H2=$(k015s4_midihashes "$W" "$K015S4_WB") || { echo "거부: s4 저장 해시 실패"; exit 3; }
 S4HH2=$(k015s4_midi_hdrhashes "$W" "$B" "$K015S4_WB") || { echo "거부: s4 저장 헤더 해시 실패"; exit 3; }
 K015S4_FKEY="$(echo "$S4H2" | cut -d' ' -f1)_$(echo "$S4HH2" | cut -d' ' -f1)_$(echo "$S4H2" | cut -d' ' -f3)"

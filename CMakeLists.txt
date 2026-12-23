@@ -25,7 +25,7 @@ set(ANA "Y:/dbx_ws/ana/src/vs")
 set(R4  "Y:/dbx_ws/r004b/src/src")
 
 # K-004: Android versionCode 단일 원천 (gradle이 읽음)
-set(KH_VERSION_CODE 173)   # K-121: versionCode 154
+set(KH_VERSION_CODE 174)   # K-121: versionCode 154
 # ---- 빌드 이름에서 만드는 헤더 (옛 빌드: kh_version.h · gensei_build_id.h)
 math(EXPR KH_VER_BUILD_N "${KH_VER_BUILD}")
 file(WRITE ${GEN}/kh_version.h.tmp "/* kh_version.h -- single source of the version (ASCII only: also read by rc.exe).
@@ -38,8 +38,8 @@ file(WRITE ${GEN}/kh_version.h.tmp "/* kh_version.h -- single source of the vers
 #define KH_VER_PATCH 1
 #define KH_VER_BUILD ${KH_VER_BUILD_N}
 #define KH_BUILD \"${KH_BUILD}\"
-#define KH_VER_BASE \"0.8.1\"   /* E1R: display base, no tag */
-#define KH_VERSION \"0.8.1\"   /* release: no build tag */
+#define KH_VER_BASE \"0.8.2\"   /* E1R: display base, no tag */
+#define KH_VERSION \"0.8.2\"   /* release: no build tag */
 #endif
 ")
 file(WRITE ${GEN}/gensei_build_id.h.tmp "#define GENSEI_BUILD_ID \"r024${KH_BUILD}\"\n")
@@ -78,7 +78,7 @@ function(kh_obj name file)   # 한 소스 = 한 OBJECT 타깃(링크 순서를 �
   add_library(${name} OBJECT ${file})
   target_compile_options(${name} PRIVATE ${KH_CL} ${ARGN})
 endfunction()
-kh_obj(kh_host      ${SRC}/gensei_host.cpp     /DGH_DOSKERNEL ${KH_FI})
+kh_obj(kh_host      ${SRC}/gensei_host.cpp     /bigobj /DGH_DOSKERNEL ${KH_FI})
 kh_obj(kh_bios      ${KH_BIOS_SRC})
 kh_obj(kh_savestate ${SRC}/pc98_savestate.cpp  ${KH_FI})
 kh_obj(kh_fmstate   ${SRC}/pc98_fm_state.cpp)
@@ -91,10 +91,14 @@ kh_obj(kh_pic       ${CMAKE_SOURCE_DIR}/core_mirror/hardware/pic_K119.cpp)   # K
 kh_obj(kh_fm        ${CMAKE_SOURCE_DIR}/core_mirror/hardware/pc98_fm_K127.cpp)   # K-127: INT D9h HLE switches/trace (pc98_fm.obj replaces)
 kh_obj(kh_cpu       ${CMAKE_SOURCE_DIR}/core_mirror/cpu_K128.cpp)   # K-128: INT D9h/21h hook (cpu.obj replaces)
 kh_obj(kh_io        ${CMAKE_SOURCE_DIR}/core_mirror/hardware/io_K119.cpp)   # K-119: io HOST IO (iohandler.obj replaces)
+kh_obj(kh_cdimg     ${CMAKE_SOURCE_DIR}/core_mirror/dos/cdrom_image_K316.cpp)   # K-316: cdrom_image.obj replaces (폴리 CD-DA 종료 뒤 0x42 에러 우회를 게스트 부팅에서도)
+enable_language(C)   # K-333: snd_pc98 원본이 C 라 C 로 컴파일(동작을 미리 구운 obj 와 같게)
+kh_obj(kh_adpc      ${CMAKE_SOURCE_DIR}/core_mirror/hardware/snd_pc98/sound/adpcmc_K333.c)   # K-333: YM2608 ADPCM D/A direct output (adpcmc.obj replaces)
+kh_obj(kh_adpg      ${CMAKE_SOURCE_DIR}/core_mirror/hardware/snd_pc98/sound/adpcmg_K333.c)   # K-333: same (adpcmg.obj replaces)
 foreach(t kh_host)
   target_include_directories(${t} PRIVATE ${KH_INC_BASE})
 endforeach()
-foreach(t kh_bios kh_savestate kh_fmstate kh_mixer kh_dlocal kh_p86io kh_ide kh_bd kh_pic kh_io kh_fm kh_cpu)
+foreach(t kh_bios kh_savestate kh_fmstate kh_mixer kh_dlocal kh_p86io kh_ide kh_bd kh_pic kh_io kh_fm kh_cpu kh_cdimg kh_adpc kh_adpg)
   target_include_directories(${t} PRIVATE ${KH_INC_BASE} ${KH_INC_CORE})
 endforeach()
 target_include_directories(kh_cpu PRIVATE ${ANA}/../src/cpu)
@@ -125,6 +129,10 @@ foreach(o ${KH_PRE_A})
     list(APPEND KH_PRE_A_K118 "$<TARGET_OBJECTS:kh_ide>")
   elseif(o MATCHES "bios_disk\\.obj$")
     list(APPEND KH_PRE_A_K118 "$<TARGET_OBJECTS:kh_bd>")
+  elseif(o MATCHES "adpcmc\\.obj$")
+    list(APPEND KH_PRE_A_K118 "$<TARGET_OBJECTS:kh_adpc>")
+  elseif(o MATCHES "adpcmg\\.obj$")
+    list(APPEND KH_PRE_A_K118 "$<TARGET_OBJECTS:kh_adpg>")
   elseif(o MATCHES "iohandler\\.obj$")
     list(APPEND KH_PRE_A_K118 "$<TARGET_OBJECTS:kh_io>")
   else()
@@ -147,6 +155,8 @@ set(KH_PRE_D_K062D "")
 foreach(o ${KH_PRE_D})
   if(o MATCHES "drive_local\\.obj$")
     list(APPEND KH_PRE_D_K062D "$<TARGET_OBJECTS:kh_dlocal>")
+  elseif(o MATCHES "cdrom_image\\.obj$")
+    list(APPEND KH_PRE_D_K062D "$<TARGET_OBJECTS:kh_cdimg>")
   else()
     list(APPEND KH_PRE_D_K062D "${o}")
   endif()

@@ -303,7 +303,7 @@ static void barv(Canvas & c, int x, int y, int w, double v, const char * l, cons
 /* 선택지 나열: 현재값 반전. 반환 = 끝 x */
 struct ChHit { int x, y, w, h, idx, n, cur; };   /* #638: option rects of the last drawn frame (touch) */
 static std::vector<ChHit> g_chit;
-static int g_tap_half = 0; static long long g_tap_ms = 0;   /* kx-touch: 값 줄 탭 - 오른쪽 절반 +1 / 왼쪽 절반 -1 (○ 로 들어온 탭 한 번만, 0.4초 안에서만 유효) */
+static int g_tap_half = 0; static long long g_tap_ms = 0;   /* kx-touch: 값 줄 탭 - 오른쪽 절반 +1 / 왼쪽 절반 -1 / 이름 쪽 2(K-340) (○ 로 들어온 탭 한 번만, 0.4초 안에서만 유효) */
 static long long tap_now_ms() { return (long long)std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now().time_since_epoch()).count(); }
 static int choices(Canvas & c, int x, int y, const char * const * arr, int n, int cur, uint32_t fg, bool rowsel) {
     if (g_pbcap && g_pbcap->on && cur >= 0 && cur < n) g_pbcap->val[y] = arr[cur];
@@ -347,6 +347,21 @@ static void osd_draw(Canvas & c, const std::string & s0, bool right, int y = 8) 
     int w = tw(s) + 16, x = right ? c.w - w - 8 : 8;
     c.rect(x, y, w, 24, K); c.rect(x, y, w, 1, WH); c.rect(x, y + 23, w, 1, WH); c.rect(x, y, 1, 24, WH); c.rect(x + w - 1, y, 1, 24, WH);
     text(c, x + 8, y + 4, s, WH, K);
+}
+
+/* K-337: 메뉴 알림 상자 — 글이 화면 폭을 넘으면 …로 자르지 않고 줄을 바꾼다(빈칸에서, 빈칸이 없으면 글자에서). 한 줄이면 osd_draw 와 같은 꼴(높이 24). 공용 osd_draw 는 그대로 둔다. */
+static void note_draw(Canvas & c, const std::string & s0, int y) {
+    if (s0.empty() || !g_font_ok) return;
+    const int maxw = c.w - 32; std::vector<std::string> ln; std::string cur;
+    for (size_t i = 0; i < s0.size();) { size_t n = 1; while (i + n < s0.size() && ((unsigned char)s0[i + n] & 0xC0) == 0x80) n++;
+        if (s0[i] == '\n') { ln.push_back(cur); cur.clear(); i += n; continue; }
+        const size_t before = cur.size(); cur.append(s0, i, n); i += n;
+        if (tw(cur) > maxw && before > 0) { size_t sp = cur.rfind(' ', before); if (sp != std::string::npos && sp > 0) { ln.push_back(cur.substr(0, sp)); cur = cur.substr(sp + 1); } else { ln.push_back(cur.substr(0, before)); cur = cur.substr(before); } } }
+    if (!cur.empty() || ln.empty()) ln.push_back(cur);
+    int w = 0; for (auto & l : ln) { const int lw = tw(l) + 16; if (lw > w) w = lw; }
+    const int LH = 18, h = (int)ln.size() * LH + 6, x = 8; if (y + h > c.h - 2) y = c.h - 2 - h; if (y < 0) y = 0;
+    c.rect(x, y, w, h, K); c.rect(x, y, w, 1, WH); c.rect(x, y + h - 1, w, 1, WH); c.rect(x, y, 1, h, WH); c.rect(x + w - 1, y, 1, h, WH);
+    for (size_t i = 0; i < ln.size(); i++) text(c, x + 8, y + 4 + (int)i * LH, ln[i], WH, K);
 }
 
 /* ---- 아래 칸(B안 방식): 청록 칸 5+5 */

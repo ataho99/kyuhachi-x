@@ -447,6 +447,9 @@ void pc98_set_msw4_soundbios(void)
 }
 
 static CALLBACK_HandlerObject soundbios_callback;
+#if !defined(OSFREE)
+static void k128_cb_preinstall(void);   /* K314: AVSDRV HLE callback is allocated at init (same id in every process) so a resumed state does not point at a missing callback */
+#endif
 
 // for more information see chapter 13 of [https://ia801305.us.archive.org/8/items/PC9800TechnicalDataBookBIOS1992/PC-9800TechnicalDataBook_BIOS_1992_text.pdf]
 static Bitu SOUNDROM_INTD2_PC98_Handler(void) {
@@ -568,6 +571,9 @@ void PC98_FM_OnEnterPC98(Section *sec) {
         int irq;
 
         soundbios_callback.Uninstall();
+#if !defined(OSFREE)
+        k128_cb_preinstall();   /* K314 */
+#endif
 
         board = pc98_section->Get_string("pc-98 fm board");
         if (board == "off" || board == "false") {
@@ -1072,8 +1078,10 @@ static void avsdrv_check_size(SINT32 size)
    KH_P86LOG=1 : count and log both hook points even when KH_AVSHLE is off (positive control). Neither set = no effect. */
 #define K128_HANDLE 0x1a53
 static CALLBACK_HandlerObject k128_cb;
+static int k128_inst = 0;
+static void k128_cb_preinstall(void) { if (!k128_inst) { k128_cb.Install(&PC98_AVSDRV_PCM_Handler, CB_IRET, "KH AVSDRV HLE"); k128_inst = 1; } }   /* K314 */
 bool kh_avs_int_hook(uint8_t num) {
-	static int hle = -1, log = -1, inst = 0;
+	static int hle = -1, log = -1;
 	static unsigned n_d9 = 0, n_open = 0, n_other = 0;
 	hle = (g_avs_hle >= 0) ? g_avs_hle : k127_env("KH_AVSHLE", 1);   /* default on; acts only after an AVSDRV$$ open */
 	if (log < 0) log = k127_env("KH_P86LOG", 0);
@@ -1106,7 +1114,7 @@ bool kh_avs_int_hook(uint8_t num) {
 		return false;
 	}
 	/* point the guest vector at the core callback; the interrupt then proceeds (or is answered) normally */
-	if (!inst) { k128_cb.Install(&PC98_AVSDRV_PCM_Handler, CB_IRET, "KH AVSDRV HLE"); inst = 1; }
+	k128_cb_preinstall();
 	{
 		const uint32_t v = (uint32_t)k128_cb.Get_RealPointer();
 		if ((uint32_t)real_readd(0, 0xd9 * 4) != v) { real_writed(0, 0xd9 * 4, v); LOG_MSG("HOST AVSHOOK vector set %08X", (unsigned)v); }

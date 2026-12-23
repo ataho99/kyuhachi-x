@@ -727,6 +727,11 @@ inline Profile auto_profile(std::vector<ImgInfo> imgs, const std::string & id) {
             if (fd.size() > 1) for (auto * x : fd) p.swap.push_back(x->base);
             p.reason += " + " + khtr::fmt(fd.size() > 1 ? khtr::tr("FD %d개 (A 부착, 전부 교체 목록)") : khtr::tr("FD %d개 (A 부착)"), (int)fd.size());
         }
+        if (!cd.empty()) {   /* K312: HDD+CD 폴더(예: 폴리스너츠 hdi+ccd/img)도 CD 를 cd= 로 잡는다. CD 시트(.ccd/.cue)가 있으면 시트 우선(CD-DA 트랙 정보) */
+            std::sort(cd.begin(), cd.end(), [](ImgInfo * a, ImgInfo * b) { int pa = a->sheet ? -1 : cd_pri(*a), pb = b->sheet ? -1 : cd_pri(*b); if (pa != pb) return pa < pb; return a->base < b->base; });
+            p.kv["cd"] = cd[0]->base;
+            p.reason += " + " + std::string("CD → cd=") + ": " + cd[0]->base;
+        }
         return p;
     }
     if (!fd.empty()) {
@@ -852,7 +857,7 @@ inline bool apply_ini_section(Profile & p, const std::map<std::string, std::stri
     if (g.find("ignore") != g.end()) p.ignore = split_list(get("ignore"));
     if (!get("install_required").empty()) p.install_required = get("install_required") == "1";
     if (!get("note").empty()) p.note = get("note");
-    for (const char * k : { "slot_rule", "cd_ide", "cd", "bootkeys", "autoexec", "entry", "next", "next_label", "dosmode", "cycles", "font", "font_kind", "font_layout", "extra", "keys", "never_map", "mouse", "joystick", "sound", "order", "label_a", "label_b", "label_c", "label_d", "container_sha1", "demo", "label_demo", "company", "year", "genre", "patch", "devices", "auto", "grade", "judge", "metasrc", "srcdir", "nk_gid", "block", "jshort", "nk_flags", "nk_media", "boot_gid", "orig", "sig", "auto_note", "curated", "label", "hide", "kind", "tpl", "base", "game_lang", "variant_of", "variant_label", "install", "hdd_mb", "hdd_name", "font_file", "swap_first", "entry_order", "short", "font_group", "fav_note", "dosexe", "dosargs", "dosdev", "cdletter", "slowcpu", "evdiv", "linekey", "linegain" }) if (g.find(k) != g.end()) p.kv[k] = get(k);   /* K-037: boot_gid·orig — 목록 gid 찾기(#L5 2.5·3단계)용 */   /* K-049: kind=tool (도구 탭 분류) */
+    for (const char * k : { "slot_rule", "cd_ide", "cd_end_err", "cd", "bootkeys", "autoexec", "entry", "next", "next_label", "dosmode", "cycles", "font", "font_kind", "font_layout", "extra", "keys", "never_map", "mouse", "joystick", "sound", "order", "label_a", "label_b", "label_c", "label_d", "container_sha1", "demo", "label_demo", "company", "year", "genre", "patch", "devices", "auto", "grade", "judge", "metasrc", "srcdir", "nk_gid", "block", "jshort", "nk_flags", "nk_media", "boot_gid", "orig", "sig", "auto_note", "curated", "label", "hide", "kind", "tpl", "base", "game_lang", "variant_of", "variant_label", "install", "hdd_mb", "hdd_name", "font_file", "swap_first", "entry_order", "short", "font_group", "fav_note", "dosexe", "dosargs", "dosdev", "cdletter", "slowcpu", "evdiv", "linekey", "linegain", "special", "special_cycles", "special_segment_limits", "special_note", "special_note_en", "special_note_jp" }) if (g.find(k) != g.end()) p.kv[k] = get(k);   /* K-037: boot_gid·orig — 목록 gid 찾기(#L5 2.5·3단계)용 */   /* K-049: kind=tool (도구 탭 분류) */
     if (p.kv.find("game_lang") == p.kv.end() && g.find("lang") != g.end()) p.kv["game_lang"] = get("lang");   /* K-001: 옛 이름 호환 읽기 */
     { auto c = p.kv.find("cd"); if (c != p.kv.end() && c->second == "-") p.kv.erase(c); }
     return any;
@@ -918,7 +923,78 @@ struct SrcTrack {
         for (auto & k : ks) { auto a = last.find(k); p.kv["__val." + k] = a == last.end() ? std::string() : a->second; auto s = src.find(k); p.kv["__src." + k] = s == src.end() ? std::string("자동") : s->second; auto c = cov.find(k); if (c != cov.end()) p.kv["__cov." + k] = c->second; }
     }
 };
-/* 프로필 결정 — 우선순위: user.ini > 게임 폴더 game.ini(+entry) > DB(sha1) > 자동. 반환 시 p.src 에 출처. */
+/* ---------------------------------------------------------------- K-326: 추가 DB (db 폴더의 *.ini, 앱과 따로 갱신)
+ * 형식은 gamedb.ini 와 같은 [game:<이름>] 절. 이미지 sha1(media_*) 로 맞춘다. 파일 이름순으로 읽고, 같은 이미지를 둘이 적으면 뒤 파일의 (빈칸 아닌) 칸이 이긴다.
+ * 표시용 칸(제목·제작사·소개…)은 늘 쓰고, 실행 설정 칸은 그 절에 verified=1 이 있을 때만 쓴다. 호스트 경로·원시 설정(disk_*·cd·extra·autoexec…)은 받지 않는다. */
+struct XDb {
+    typedef std::map<std::string, std::string> KV;
+    struct Ent { KV meta, run, ov, pad; int sec = 0; };
+    std::vector<int> up;   /* 작품 묶음: 같은 이미지를 적은 절끼리는 한 묶음 */
+    int root(int i) const { while (up[(size_t)i] != i) i = up[(size_t)i]; return i; }
+    int group(const std::string & h) const { auto it = by.find(h); return it == by.end() || it->second.sec <= 0 ? 0 : root(it->second.sec); }   /* 0 = 모름 */
+    std::map<std::string, Ent> by; int files = 0, games = 0, bad = 0, verified = 0, bi_files = 0, bi_games = 0;   /* bi_ = 앱에 든 gamedb_ko.ini (K-347) */
+    void clear() { by.clear(); up.assign(1, 0); files = games = bad = verified = bi_files = bi_games = 0; }
+    static bool text_ok(const std::string & s, size_t cap) {   /* 바른 UTF-8 · 제어 문자 없음 */
+        if (s.empty() || s.size() > cap) return false;
+        for (size_t i = 0; i < s.size();) { const unsigned char c = (unsigned char)s[i]; int n;
+            if (c < 0x20 || c == 0x7F) return false; if (c < 0x80) n = 0; else if (c >= 0xC2 && c <= 0xDF) n = 1; else if (c >= 0xE0 && c <= 0xEF) n = 2; else if (c >= 0xF0 && c <= 0xF4) n = 3; else return false;
+            if (i + (size_t)n >= s.size() + (n ? 0 : 1)) return false;
+            for (int k = 1; k <= n; k++) if (((unsigned char)s[i + k] & 0xC0) != 0x80) return false; i += (size_t)n + 1; }
+        return true; }
+    static bool sha_ok(std::string & h) { if (h.size() != 40) return false; for (auto & c : h) { c = (char)tolower((unsigned char)c); if (!isxdigit((unsigned char)c)) return false; } return true; }
+    static void put(KV & d, const KV & s) { for (auto & kv : s) d[kv.first] = kv.second; }
+    bool load(const std::string & path) {
+        { FILE * f = fopen(path.c_str(), "rb"); if (!f) { bad++; return false; } fseek(f, 0, SEEK_END); const long n = ftell(f); fclose(f); if (n < 0 || n > (8L << 20)) { bad++; return false; } }
+        Ini ini; std::vector<std::string> order; if (!ini_load(path, ini, &order)) { bad++; return false; }
+        static const char * const MK[] = { "title", "title_en", "title_jp", "company", "year", "genre", "patch", "patch_by", "desc", "lang" };   /* K-346: patch_by = 패치 만든 이 */   /* K-329: lang = 패치 언어(ko/en/jp/cn) */
+        static const char * const RK[] = { "boot", "boot_drive", "keys", "bootkeys", "cycles", "font", "font_kind", "mouse", "joystick", "sound", "never_map", "slowcpu", "special_cycles", "special_segment_limits", "special_note", "special_note_en", "special_note_jp" };   /* K-342: special_* */
+        int got = 0;
+        for (auto & s : order) {
+            if (s.compare(0, 5, "game:") != 0) continue;
+            const KV & g = ini[s]; const std::string id = s.substr(5); Ent e;
+            for (auto k : MK) { auto it = g.find(k); if (it != g.end() && text_ok(it->second, strcmp(k, "desc") == 0 ? 6000 : 300)) e.meta[k] = it->second; }
+            { auto v = g.find("verified"); if (v != g.end() && v->second == "1") { verified++;
+                for (auto k : RK) { auto it = g.find(k); if (it == g.end() || !text_ok(it->second, 2000)) continue;
+                    if (strcmp(k, "font") == 0 && it->second.find_first_of("/\\:") != std::string::npos) continue; e.run[k] = it->second; }
+                auto o = ini.find("override:" + id); if (o != ini.end()) for (auto & kv : o->second) if (text_ok(kv.second, 300)) e.ov[kv.first] = kv.second;
+                auto p = ini.find("pad:" + id); if (p != ini.end()) for (auto & kv : p->second) if (text_ok(kv.second, 300)) e.pad[kv.first] = kv.second; } }
+            if (up.empty()) up.push_back(0);
+            const int sec = (int)up.size(); up.push_back(sec);
+            if (!e.meta.count("lang") && e.meta.count("patch") && e.meta.count("title")) { const std::string & t_ = e.meta["title"]; for (size_t q_ = 0; q_ + 2 < t_.size(); q_++) { const unsigned char c_ = (unsigned char)t_[q_]; if (c_ >= 0xEA && c_ <= 0xED) { e.meta["lang"] = "ko"; break; } } }   /* K-330: 패치판인데 제목이 한글이면 한글판 */
+            { auto l_ = e.meta.find("lang"); if (l_ != e.meta.end() && l_->second != "ko" && l_->second != "jp" && l_->second != "en" && l_->second != "cn") e.meta.erase(l_); }
+            int sh = 0;
+            for (auto & kv : g) if (kv.first.compare(0, 6, "media_") == 0) for (auto h : split_list(kv.second)) if (sha_ok(h)) { Ent & d = by[h]; if (d.sec <= 0) d.sec = sec; else { const int a = root(d.sec), b = root(sec); if (a != b) up[(size_t)std::max(a, b)] = std::min(a, b); } put(d.meta, e.meta); put(d.run, e.run); put(d.ov, e.ov); put(d.pad, e.pad); sh++; }
+            if (sh) got++;
+        }
+        files++; games += got; if (!got) bad++; return got > 0;
+    }
+    const Ent * find(const std::string & h) const { auto it = by.find(h); return it == by.end() ? NULL : &it->second; }
+};
+inline XDb & xdb() { static XDb x; return x; }
+/* 표시용 칸은 p.kv 의 「__x.」 로 넘긴다(목록 캐시에 같이 남음) */
+inline void xdb_meta(Profile & p, const XDb::Ent & e) { for (auto & kv : e.meta) p.kv["__x." + kv.first] = kv.second;
+    { auto l = e.meta.find("lang"); if (l != e.meta.end() && (l->second == "ko" || l->second == "jp") && !p.kv.count("game_lang") && !p.kv.count("lang")) p.kv["lang"] = l->second; } }   /* K-330: 언어(글꼴 기본)도 추가 DB 에서. game.ini·user.ini 의 game_lang 이 있으면 그쪽이 이긴다 */
+/* K-342: 특별 설정 — 앱이 말없이 맞춰 주던 게임(가이나록 R)과 추가 DB 의 special_* 를 한 곳에서 판정·적용한다.
+ * kv: __sp=1 특별 설정이 있는 게임 · __sp.on=1/0 · __sp.ask=1 아직 안 고름 · __sp.note(_en/_jp) 설명 글. 고른 값은 user.ini [game] special=1/0 (없으면 쓴다).
+ * 사용자가 같은 값을 직접 정해 두었으면(cycles·segment) 그것을 존중하고 특별 설정이 없는 게임으로 본다. */
+inline void special_apply(Profile & p, bool gy) {
+    if (p.kv.count("__sp")) return;
+    std::string cyc, note, ne, nj; bool seg = false;
+    if (gy) { seg = true; note = "메모리 검사를 느슨하게 합니다. 안 쓰면 게임 도중에 꺼질 수 있습니다."; }
+    else { auto g = [&](const char * k) { auto it = p.kv.find(k); return it == p.kv.end() ? std::string() : it->second; };
+        cyc = g("special_cycles"); seg = g("special_segment_limits") == "0"; note = g("special_note"); ne = g("special_note_en"); nj = g("special_note_jp");
+        for (char ch : cyc) if (ch < '0' || ch > '9') { cyc.clear(); break; } if (cyc.size() > 6) cyc.clear(); }
+    std::string ex = p.kv.count("extra") ? p.kv["extra"] : std::string(), exl = ex; for (auto & ch : exl) ch = (char)tolower((unsigned char)ch);
+    if (exl.find("segment") != std::string::npos) seg = false;
+    if (p.kv.count("cycles")) cyc.clear();
+    if (cyc.empty() && !seg) return;
+    auto sp = p.kv.find("special"); const bool ask = sp == p.kv.end() || (sp->second != "0" && sp->second != "1"), on = ask || sp->second == "1";
+    p.kv["__sp"] = "1"; p.kv["__sp.on"] = on ? "1" : "0"; if (ask) p.kv["__sp.ask"] = "1"; p.kv["__sp.note"] = note; p.kv["__sp.note_en"] = ne; p.kv["__sp.note_jp"] = nj;
+    if (!on) { p.reason += " + special off"; return; }
+    if (seg) { const std::string add = "[cpu]|segment limits=false"; p.kv["extra"] = ex.empty() ? add : ex + "|" + add; p.reason += gy ? " + guynarock-R segment limits=false" : " + special segment limits=false"; }
+    if (!cyc.empty()) { p.kv["cycles"] = cyc; p.reason += " + special cycles=" + cyc; }
+}
+/* 프로필 결정 — 우선순위: user.ini > 게임 폴더 game.ini(+entry) > 추가 DB(K-326) > DB(sha1) > 자동. 반환 시 p.src 에 출처. */
 inline Profile resolve(const std::string & dir, const std::vector<ImgInfo> & imgs, const std::vector<DbGame> & db, const std::string & id_hint) {
     Profile p = auto_profile(imgs, id_hint);
     SrcTrack st; g_ex_keys.clear(); st.step(p, "자동");   /* t48a (#614 ③) */
@@ -931,8 +1007,20 @@ inline Profile resolve(const std::string & dir, const std::vector<ImgInfo> & img
         q.reason = std::string(khtr::tr("DB 일치")) + ": " + d->id; p = q; st.step(p, "DB");
         p.dbhit_id = d->id; { auto tt = d->g.find("title"); p.dbhit_title = (tt == d->g.end() || tt->second.empty()) ? d->id : tt->second; }
     }
+    std::string xkeys;
+    for (auto & im : imgs) {   /* K-326: 추가 DB */
+        if (im.sha1.empty()) continue; const XDb::Ent * x = xdb().find(im.sha1); if (!x) continue;
+        xdb_meta(p, *x);
+        if (!p.kv.count("game_lang") && !p.kv.count("lang")) { std::string b_ = im.base; for (auto & ch : b_) ch = (char)tolower((unsigned char)ch);   /* K-330: 추가 DB 에 있는 작품인데 언어가 안 적혔으면 파일 이름의 한글판 표지로 */
+            for (const char * m_ : { "(kr", "[kr", "korea", "(k-v", "(k_v", "(k v", "\xed\x95\x9c\xea\xb8\x80" }) if (b_.find(m_) != std::string::npos) { p.kv["lang"] = "ko"; p.kv["__x.lang"] = "ko"; break; } }
+        if (!x->run.empty()) apply_ini_section(p, x->run);
+        { auto k = x->run.find("keys"); if (k != x->run.end()) xkeys = k->second; }
+        for (auto & kv : x->ov) p.ov[kv.first] = kv.second;
+        for (auto & kv : x->pad) p.pad[kv.first] = kv.second;
+        st.step(p, "추가 DB"); break;
+    }
     Ini gi; if (ini_load(dir + "/game.ini", gi) && gi.count("game")) {
-        { auto & g = gi["game"]; if (g.count("disk_a") || g.count("disk_b") || g.count("disk_c") || g.count("disk_d")) { for (auto & d : p.disk) d.clear(); p.swap.clear(); p.kv.erase("keys"); } }   // game.ini 가 디스크를 정하면 DB/자동 배치는 전부 버린다
+        { auto & g = gi["game"]; if (g.count("disk_a") || g.count("disk_b") || g.count("disk_c") || g.count("disk_d")) { for (auto & d : p.disk) d.clear(); p.swap.clear(); p.kv.erase("keys"); if (!xkeys.empty() && g["auto"] == "1") p.kv["keys"] = xkeys; } }   // game.ini 가 디스크를 정하면 DB/자동 배치는 전부 버린다. K-326: 자동 등록이 적은 디스크 줄이면 추가 DB 의 자동 키는 살린다
         apply_ini_section(p, gi["game"]); p.src = "game.ini"; p.reason = "game.ini";
         if (gi.count("override")) for (auto & kv : gi["override"]) p.ov[kv.first] = kv.second;
         if (gi.count("pad")) for (auto & kv : gi["pad"]) p.pad[kv.first] = kv.second;
@@ -978,34 +1066,31 @@ inline Profile resolve(const std::string & dir, const std::vector<ImgInfo> & img
         std::string nl = nm; for (auto & ch : nl) ch = (char)tolower((unsigned char)ch);
         std::string sr0 = p.kv.count("srcdir") ? p.kv["srcdir"] : std::string(), srl = sr0;
         for (auto & ch : srl) ch = (char)tolower((unsigned char)ch);
-        if (nl.find("guynarock") != std::string::npos || srl.find("guynarock") != std::string::npos) {
-            auto it = p.kv.find("extra");
-            std::string ex = it == p.kv.end() ? std::string() : it->second, exl = ex;
-            for (auto & ch : exl) ch = (char)tolower((unsigned char)ch);
-            if (exl.find("segment") == std::string::npos) {
-                const std::string add = "[cpu]|segment limits=false";
-                p.kv["extra"] = ex.empty() ? add : ex + "|" + add;
-                p.reason += " + guynarock-R segment limits=false";
-            }
-        }
-        /* K-203 (#17): 브란마커 한글판 — CD 연결 첫 음성 뒤 멈춤. cycles=fixed 3000 에서는
-         * 음성 스트리밍(CD 읽기→A46C 공급→재생 파이프라인)을 게스트가 못 따라가 A468 대기에
-         * 갇힌다. 실기(486급) 속도에 맞춘다. 사용자가 정한 cycles 가 있으면 존중. */
-        bool bm_ = false;   /* 폴더 이름이 달라도 원판 이미지 이름으로 판정(영문·한글) */
-        { auto has_ = [](const std::string & v) { return v.find("branmarker") != std::string::npos || v.find("eimmy") != std::string::npos || v.find("\xeb\xb8\x8c\xeb\x9e\x80\xeb\xa7\x88\xec\xbb\xa4") != std::string::npos; };
-          bm_ = has_(nl) || has_(srl); for (auto & im : imgs) { std::string b_ = im.base; for (auto & ch : b_) ch = (char)tolower((unsigned char)ch); if (has_(b_) || im.sha1 == "229dd74869dc84ca97f59a7582ee174a6c7017e6") bm_ = true; } }
-        if (bm_) {
-            if (!p.kv.count("cycles")) {
-                p.kv["cycles"] = "20000";
-                p.reason += " + branmarker cycles=20000";
-            }
-        }
+        /* K-328: 폴더 이름을 바꿔도 걸리게 이미지 파일 이름(영문·한글)으로도 판정 */
+        auto gy_ = [](const std::string & v) { return v.find("guynarock") != std::string::npos || v.find("\xea\xb0\x80\xec\x9d\xb4\xeb\x82\x98\xeb\xa1\x9d") != std::string::npos; };
+        bool gyh_ = gy_(nl) || gy_(srl); for (auto & im : imgs) { std::string b_ = im.base; for (auto & ch : b_) ch = (char)tolower((unsigned char)ch); if (gy_(b_)) gyh_ = true; }
+        { auto c_ = p.kv.find("cd"); if (c_ != p.kv.end()) { std::string b_ = c_->second; for (auto & ch : b_) ch = (char)tolower((unsigned char)ch); if (gy_(b_)) gyh_ = true; } }
+        /* K-343: 브란마커·에이미의 cycles=20000 을 뺌. 음성 스트리밍이 멈추지 않는 최소가 4050(K-212)인데 기본 속도가 0.8.0 부터 4500 이라 없어도 끝까지 이어짐(두 게임 켬·끔 비교, 재개/K-326/spwin.sh).
+         * 켜 두면 느린 기기에서 오히려 실시간을 못 따라갔다. 이름이 닮은 브란마커 2 에도 까닭 없이 걸렸다. */
+        special_apply(p, gyh_);
     }
     auto fix = [&](std::string & v) { if (v.size() == 40) for (auto & im : imgs) if (im.sha1 == v) { v = im.base; break; } };
     for (int i = 0; i < 4; i++) fix(p.disk[i]);
     for (auto & v : p.swap) fix(v);
     for (auto & v : p.ignore) fix(v);
     { auto it = p.kv.find("demo"); if (it != p.kv.end()) fix(it->second); }
+    /* K-332: DB 가 적은 디스크 해시가 이 작품 파일에 없을 때(패치가 새로 나와 그 디스크만 바뀐 경우) - 해시 글자를 파일 이름으로 열려다 실패해 꺼졌다.
+     * 못 푼 칸이 하나이고, DB 가 가리키지 않은 이미지도 하나뿐이면 그 이미지가 그 칸이다. 그 밖(둘 이상)은 손대지 않는다. */
+    {
+        auto hex40 = [](const std::string & v) { if (v.size() != 40) return false; for (char c : v) if (!isxdigit((unsigned char)c)) return false; return true; };
+        int un = -1, nun = 0; for (int i = 0; i < 4; i++) if (hex40(p.disk[i])) { un = i; nun++; }
+        if (nun == 1) {
+            std::set<std::string> used; for (int i = 0; i < 4; i++) used.insert(p.disk[i]); for (auto & v : p.swap) used.insert(v); for (auto & v : p.ignore) used.insert(v);
+            { auto it = p.kv.find("demo"); if (it != p.kv.end()) used.insert(it->second); }
+            const ImgInfo * one = NULL; int nfree = 0; for (auto & im : imgs) if (!used.count(im.base)) { one = &im; nfree++; }
+            if (nfree == 1 && one) { p.reason += " + disk " + std::string(1, (char)('A' + un)) + " = " + one->base + " (DB 해시와 다른 판)"; p.disk[un] = one->base; }
+        }
+    }
     /* t39 (#290): 글꼴 기본값은 목록 구분을 따른다 — 항목의 font= > font_kind= > 목록 기본(한글판 = 번들 한글, 원판 = jp). lang 이 없으면 한글 증거(패치 표기·제목의 「한글」)로 판정 */
     {
         bool hf = p.kv.count("font") && !p.kv["font"].empty(), hk = p.kv.count("font_kind") && !p.kv["font_kind"].empty();

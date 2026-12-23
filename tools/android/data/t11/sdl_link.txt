@@ -1,0 +1,1 @@
+-Wl,--no-as-needed -L$T7LIB -lSDL2 -Wl,--as-needed

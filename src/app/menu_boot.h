@@ -300,7 +300,7 @@ static bool gh_dos_seq2(void) {
                 ov::text(c, 8, 16, std::string("NEC PC-9800 " "\xE3\x82\xB7\xE3\x83\xAA\xE3\x83\xBC\xE3\x82\xBA" " " "\xE3\x83\x91\xE3\x83\xBC\xE3\x82\xBD\xE3\x83\x8A\xE3\x83\xAB" " " "\xE3\x82\xB3\xE3\x83\xB3\xE3\x83\x94\xE3\x83\xA5\xE3\x83\xBC\xE3\x82\xBF"), wh, ov::K);
                 ov::text(c, 8, 48, std::string("\xE3\x83\x9E\xE3\x82\xA4\xE3\x82\xAF\xE3\x83\xAD\xE3\x82\xBD\xE3\x83\x95\xE3\x83\x88" " MS-DOS " "\xE3\x83\x90\xE3\x83\xBC\xE3\x82\xB8\xE3\x83\xA7\xE3\x83\xB3" " 6.20"), wh, ov::K);
                 ov::text(c, 8, 64, std::string("Copyright (C) 1981,1994 Microsoft Corp. / NEC Corporation"), wh, ov::K);
-                int cr = 5; if (t >= t_xms) { ov::text(c, 24, 6 * 16, std::string("HIMEM: XMS" "\xE3\x83\x87\xE3\x83\x90\xE3\x82\xA4\xE3\x82\xB9\xE3\x83\x89\xE3\x83\xA9\xE3\x82\xA4\xE3\x83\x90" " Ver 2.03W " "\xE3\x81\x8C\xE4\xBD\xBF\xE7\x94\xA8\xE5\x8F\xAF\xE8\x83\xBD\xE3\x81\xA7\xE3\x81\x99"), wh, ov::K); ov::text(c, 24, 7 * 16, std::string(x2), wh, ov::K); cr = 8; }
+                int cr = 5; if (t >= t_xms) { ov::text(c, 24, 6 * 16, std::string("HIMEM: XMS" "\xE3\x83\x87\xE3\x83\x90\xE3\x82\xA4\xE3\x82\xB9\xE3\x83\x89\xE3\x83\xA9\xE3\x82\xA4\xE3\x83\x90" " Ver 2.03W " "\xE3\x81\x8C\xE4\xBD\xBF\xE7\x94\xA8\xE5\x8F\xAF\xE8\x83\xBD\xE3\x81\xA7\xE3\x81\x99"), wh, ov::K); ov::text(c, 24, 7 * 16, std::string(x2), wh, ov::K); cr = 9; }   /* 메모리 안내와 A> 사이 한 줄 비움 */
                 if (t >= t_type0) { int n = (int)((t - t_type0) / t_ch); if (n > 8) n = 8; if (n > typed) { typed = n; gh_vibe(4, 60); gh_key_tick(false); } std::string pr = std::string("A>") + std::string("KYUHACHI", (size_t)n); ov::text(c, 8, cr * 16, pr, wh, ov::K); if (t >= t_enter) { if (!ent) { ent = true; gh_vibe(10, 100); gh_key_tick(true); } } else if (((t / 300u) & 1u) == 0u) c.rect(8 + (int)pr.size() * 8, cr * 16, 8, 16, wh); } else if (((t / 380u) & 1u) == 0u) c.rect(8, cr * 16, 8, 16, wh);   /* t802: KYUHACHI 타이핑 */
             }
         }
@@ -467,7 +467,7 @@ static void gh_menu_run(void) {
             if (done) break;
         }
         const double f2_ = now_();
-        gh_wm_poll();
+        gh_wm_poll(); gh_set_flush(U);   /* K-348 */
         const double f3_ = now_();
         const bool snapscr = (U.scr == ui::S_CONF && U.tmini) || U.scr == ui::S_GAME || U.scr == ui::S_KEYS || U.scr == ui::S_QUIT || U.scr == ui::S_SWAP || U.scr == ui::S_SWAPI;
         gh_stem_step(); U.fs_now = gh_fs_now(); U.ts_ms = (int)SDL_GetTicks();

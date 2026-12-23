@@ -1,5 +1,55 @@
 # Changelog
 
+## v0.8.2
+
+### New
+- **Extra game database**: put `.ini` files in a `db` folder (inside your game folder, next to the app, or in `Kyuhachi/db` on Android) to add titles, makers and descriptions without updating the app. Games are matched by image content, not file name. Your own titles and settings always win. Add game > Refresh list re-reads it. Format and a generator script: `docs/EXTRA_DB.md` (Korean), `docs/EXTRA_DB.en.md` (English).
+- **Built-in database of 275 Korean-patched games**: title, maker, year, genre, patch version, patch author and a short description appear without any extra file. Files in your `db` folder and your own edits still win.
+- **Patch author and version under the title** in the information box (main menu and Select game), so different patches of the same game can be told apart.
+- **Dual or single screen** (Android, dual-screen devices): Settings > Screen > Screens. Single leaves the bottom screen free for another app, such as a guide. Default is Dual, as before. It is also in the in-game menu. If the pad stops responding after you use the bottom app, tap the top screen; on the AYN Thor you can also lock Focus Mode to the top screen.
+- **Special settings prompt**: a game that needs a special setting (Guynarock R, or any game marked in an extra database) asks once, at its first start, whether to use it. Change it later in This game > This-game settings > System > Special settings; the row is there only for such games.
+- A `_sha1.tsv` file in the game folder is used, when present, to skip hashing images on first registration.
+
+### Changed
+- (Android) The built-in game database is now replaced when the app is updated. Until now the copy from the first install was kept forever. If you had edited it, your file is kept as `.old`.
+- Long game descriptions scroll up line by line instead of being cut off after three lines.
+- The animated background effect on the lower screen is back and on by default (Settings > Screen). During play it now runs at the upper screen's frame rate and costs about as much CPU as with the effect off. Installs where 0.8.1 had switched it off get the new default.
+- Branmarker and Eimmy to Yobanaide are no longer forced to 20000 cycles. That was needed when the default was 3000; at the current default of 4500 their voices play through, and slower devices keep full speed.
+- The app icon setting now applies to all games instead of per game.
+
+### Fixed
+- Dual-screen devices slowing down with the background effect on: the whole on-screen keyboard was redrawn and uploaded every time the effect moved (#5, #18). Measurements: discussion #20.
+- The lower-screen background was drawn upside down (rain was falling upwards).
+- CD music in games that use a .ccd image: from the second music track on, nothing or the wrong part was played.
+- Policenauts stopping at the logo when booted from its hard disk image.
+- Games with a hard disk image and a CD image added automatically started without the CD.
+- The app closing right after resuming a saved state in some games that use the PC-98 sound driver.
+- (Android) Built-in files were unpacked 20 times on every start; now once, so the app opens a little sooner.
+- With an extra game database, different games whose names differ only by a trailing number are no longer merged into one entry. Entries merged earlier are separated on Refresh list; the first game keeps its saves.
+- A stray `.cmd` file in a folder shared by many games made every game in that folder take the title, description and disks of the first image, and made the list very slow to build.
+- Setting the game folder from inside the app now reads that folder's extra database right away.
+- Building a long list now shows its progress, and is much faster when many games share one folder.
+- The extra database is also read from a folder added with "Pick folder", not only from the game folder.
+- Games that the extra database marks as Korean patches are set to Korean automatically (language badge and font), so they no longer have to be set one by one.
+- Guynarock R closing after about 44 seconds when its folder had been renamed.
+- (Android) Folders added with "Pick folder" in an earlier version now have their extra database read at start, without picking them again.
+- A language given by the extra database now wins over the guess made from the image file name, which could mistake parts of a title for a language code.
+- Titles from the built-in table that showed a company name in front of the real title.
+- Brackets and quotes such as 《》『』 were blank in menus and descriptions, and the last row of the Add game menu was drawn outside its box.
+- Games that play sound effects through the direct D/A mode of the YM2608 ADPCM unit froze at the first such effect (Kuro no Danshou stopped at its first sound effect, original and patched alike). That mode is now emulated: the "ready" flag is raised at the rate set by the prescaler registers and the written values are played. The position inside such an effect is not kept in a save state.
+- Policenauts: the Konami logo took about 31 seconds to move on to the title (about 8 on other emulators). When CD music finished, the drive answered position queries with an error whose length did not match the request, so the CD driver waited out a 10-second timeout twice. It now answers the way a drive does: the position just past the end, in the next track. Logo to title is now about 9 seconds, and the end of the opening moves on at once.
+- A damaged or cut-short disk image, a first disk with no boot information, or no boot disk at all used to show a notice and close the app. These now end the same way as an image that cannot be opened: (Android) back to the menu with a notice that says which case it was.
+- Opening an image file directly (from a file manager or a frontend) read the full settings of every registered game, one by one, to find which game the file belongs to. With a few hundred games this was a black screen of 8 to 19 seconds on Android. Only games that list that file are read now.
+- The menu notice box cut long text with an ellipsis, so a long file name (or the file name after a long message) could not be read. It now wraps onto more lines.
+- (Android) Settings: tapping some value rows (Scope, voice and per-channel volume, Bottom layout, App icon, On-screen controls, menu style and aspect) left the page instead of changing the value. They now change like the other rows.
+- (Android) Settings on the bottom screen: tapping ◀ moved the value forward on some rows. Only the area around the arrows changes the value now; tapping the name just selects the row.
+- Settings > Screen with touch: leaving the page with the back arrow (or the system back gesture) put every value back, although "Saved" had been shown. The values you picked now stay. On a gamepad or keyboard, Cancel still reverts them as its help line says.
+- Changed settings were written to disk only when a game started or the app was closed normally, so they were lost if Android cleared the app first. They are now written within a second.
+- Square screens (about 1:1): the Position and V-shift rows in Settings > Screen were shown only at 16:10. They now appear for 4:3 too, as the 0.8.1 notes said.
+- (Android) In-game system settings: CPU core and App icon showed no value in the "This game" scope.
+- (Android) When a game's disk image could not be opened, the app simply closed. It now returns to the menu and shows which file could not be opened. An empty (0-byte) image counts as one that cannot be opened instead of booting to a black screen.
+- A game whose built-in settings name a start disk that your copy does not have (for example a newer patch release) could start with the wrong disk and close at once. When exactly one image of the game is left unassigned, it is now used for that slot.
+
 ## v0.8.1
 
 ### Changed

@@ -45,7 +45,7 @@ inline bool load(const std::string & path, Db & db) {
         std::vector<std::string> t = tabs(ln);
         if (t[0] == "#GENSEI-NKDB") { for (auto & x : t) { if (x.compare(0, 3, "nk=") == 0) db.ver_nk = x.substr(3); if (x.compare(0, 6, "tosec=") == 0) db.ver_tosec = x.substr(6); } continue; }
         if (t[0] == "G" && t.size() >= 10) {
-            Game g; g.gid = t[1]; g.title = t[2]; g.media = t[3]; g.year = t[4]; g.maker = t[5]; g.ysrc = t[6]; g.msrc = t[7]; g.flags = t[8]; g.ndisk = atoi(t[9].c_str()); if (t.size() > 10) g.bootseq = t[10];
+            Game g; g.gid = t[1]; g.title = t[2]; { size_t a_ = 0; while (a_ < g.title.size() && g.title[a_] == ' ') a_++; if (a_) g.title.erase(0, a_); static const char Z_[] = "ZUN, Amusement Makers ("; if (g.title.size() > sizeof Z_ && g.title.compare(0, sizeof Z_ - 1, Z_) == 0 && g.title.back() == ')') g.title = g.title.substr(sizeof Z_ - 1, g.title.size() - sizeof Z_); }   /* K-330: 표의 제목 앞 빈칸, 「제작사 (제목)」 꼴 13줄 */ g.media = t[3]; g.year = t[4]; g.maker = t[5]; g.ysrc = t[6]; g.msrc = t[7]; g.flags = t[8]; g.ndisk = atoi(t[9].c_str()); if (t.size() > 10) g.bootseq = t[10];
             {   /* K-023: G행 12~18칸 한글 7종(ko_title=… 꼴, 앞표지 뗌 — 옛 행(11칸)은 빈칸 그대로) */
                 static const char * const pre[7] = { "ko_title=", "ko_desc=", "ko_dev=", "ko_pub=", "ko_date=", "ko_genre=", "ko_src=" };
                 std::string * dst[7] = { &g.ko_title, &g.ko_desc, &g.ko_dev, &g.ko_pub, &g.ko_date, &g.ko_genre, &g.ko_src };

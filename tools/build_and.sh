@@ -2,8 +2,8 @@
 # build_and.sh -- K-015a 고정 안드 빌드 (쫄 판단 없이 cmd 한 줄).
 # 사용: bash build_and.sh <태그> [--expect-bogus]   (WSL에서 실행)
 #   <태그> 필수, 없으면 실패. 예: bash 작업본/tools/build_and.sh K015a
-# 고정: K-034b_and.sh 파이프라인을 그대로 부름(로직 동일, TAG 토큰만 치환한
-#   사본 재개/K-015a/and_<태그>.sh 생성 후 all 1회). VB=854, versionCode=153 (K-119).
+# 고정: tools/android/pipeline.sh 를 부름(TAG 토큰만 치환한 사본 $KH_OUT/and_<태그>.sh 생성 후 all 1회).
+#   바깥 재료 자리는 tools/paths.sh. VB=854, versionCode=153 (K-119).
 # ⑤libmain 새 컴파일 확인(.o mtime ≥ 시작시각·SKIP 0)·compare_zz19 ⑥요약 1파일.
 # --expect-bogus: 빌드를 다시 하지 않고 검사 단계만 돌며 intelligent 표식 문자열을
 #   틀린 값으로 지정 → 표식 0건 → exit 1 (지시 ⑦).
@@ -11,12 +11,12 @@
 set -u
 SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
 W="$(cd "$SCRIPT_DIR/.." && pwd)"
-# K-015-s2: 사본에서 실행 — W=사본(소스·목록·산출), 정본은 읽기전용 참조+증거(새 태그만).
-# K-015-s6: 정본에서도 동작 — WB는 재개/K-015a 존재로 검증, 없으면 W 자체가 정본.
-WB="$(cd "$W/../.." && pwd)"
-[ -d "$WB/../재개/K-015a" ] || { [ -d "$W/../재개/K-015a" ] && WB="$W"; }
-R15="$WB/../재개/K-015a"
-R34="$WB/../재개/K-034b"
+WB="$W"
+. "$SCRIPT_DIR/paths.sh"
+mkdir -p "$KH_OUT" || exit 2
+R15="$(cd "$KH_OUT" && pwd)"
+R34="$W/tools/android"
+for _k in KH_DBX KH_SDL2 KH_SDL2_LIBDIR KH_PNG KH_ZLIB KH_SDK KH_NDK; do [ -d "${!_k}" ] || { echo "거부: $_k 폴더 없음 (${!_k}) - docs/BUILD.md 와 tools/paths.sh 를 볼 것"; exit 2; }; done
 export K015S2_W="$W" K015S2_SRCS="${K015S2_SRCS:-$W/tools/common_srcs.tsv}"
 VB=854
 TAG=""
@@ -29,7 +29,7 @@ for a in "$@"; do
   esac
 done
 [ -z "$TAG" ] && { echo "사용: bash build_and.sh <태그> [--expect-bogus]"; exit 2; }
-PIPE_SRC="$R34/K034b_and.sh"
+PIPE_SRC="$R34/pipeline.sh"
 PIPE="$R15/and_${TAG}.sh"
 B="$W/build/${TAG}_and"
 LIB="$B/libmain.so"
@@ -61,12 +61,12 @@ if [ "$BOGUS" = "1" ]; then
   [ -s "$LIB" ] || fail "bogus 대상 libmain 없음 $LIB" 1
   [ -s "$APK" ] || fail "bogus 대상 APK 없음 $APK" 1
 else
-  echo "-- 파이프라인 사본 (K034b_and.sh 그대로, TAG 토큰만 치환)"
+  echo "-- 파이프라인 사본 (tools/android/pipeline.sh, TAG 토큰만 치환)"
   [ -f "$PIPE_SRC" ] || fail "파이프라인 원본 없음 $PIPE_SRC" 2
   [ -e "$B" ] && fail "기존 산출물 있음(덮어쓰기 금지) $B" 2
   [ -e "$APK" ] && fail "기존 APK 있음(덮어쓰기 금지) $APK" 2
   for h in mixfinal_patch.py apply_0014.py make_fluidcopy.py; do
-    [ -f "$R15/$h" ] || cp "$R34/$h" "$R15/$h"
+    cmp -s "$R34/$h" "$R15/$h" || cp "$R34/$h" "$R15/$h"
   done
   sed -e "s/K034b/${TAG}/g" -e "s/^VB=850\$/VB=${VB}/" "$PIPE_SRC" > "$PIPE"
   grep -q "^TAG=${TAG}$" "$PIPE" || fail "파이프라인 TAG 치환 실패" 2
@@ -109,13 +109,10 @@ def rep(old, new, n=1):
     s = s.replace(old, new)
 head = open(w + "/tools/k015s2_frag_head.sh", encoding="utf-8").read()
 prep = open(w + "/tools/k015s2_frag_prep.sh", encoding="utf-8").read()
-rep('W="$(cd "$SCRIPT_DIR/../../작업본" && pwd)"',
-    'W="$(cd "$SCRIPT_DIR/../../작업본" && pwd)"\n' + head.rstrip("\n"))
-rep('OLDAND="$W/../../../build/and"', 'OLDAND="$WB/../../../build/and"')
+rep('W="${K015S2_W:?tools/build_and.sh 로 부를 것}"',
+    'W="${K015S2_W:?tools/build_and.sh 로 부를 것}"\n' + head.rstrip("\n"))
 rep('FLUID_SRC="$W/../third_party/fluidsynth"', 'FLUID_SRC="$WB/../third_party/fluidsynth"')
 rep('-DGCEM_INCLUDE_DIR="$W/third_party/gcem"', '-DGCEM_INCLUDE_DIR="$WB/third_party/gcem"')
-rep('K14E_STAGED="$W/build/K014e_and/build/andstage/app/src/main/assets/kha"',
-    'K14E_STAGED="$WB/build/K014e_and/build/andstage/app/src/main/assets/kha"')
 old_t10 = ('# K-014c t10 추가 목록: t137 all_t10 첫토큰에서 제외 25종을 뺀 67종\n'
     r'''awk '{print $1}' "$T137/all_t10.lst" | grep -a -v -e "vs/freetype/" -e "vs/libpng/" -e "vs/zlib/" -e "vs/sdlnet/SDLnet\.c$" -e "misc/ethernet\.cpp$" -e "serialport/softmodem\.cpp$" -e "hardware/mpu401\.cpp$" -e "fluidsynth/fluid_seq\.c$" -e "mic_input_win32\.cpp$" -e "sdl2/src/timer/SDL_timer\.c$" | sort > "$B/t10add.list"'''
     + '\nwc -l "$B/t10add.list"')
@@ -294,6 +291,7 @@ old = 'cp "$W/android/template/app/src/main/assets/kha/gamedb_nk.tsv" "$B/build/
 assert s.count(old) == 1, "gamedb_nk anchor x1 아님"
 new = ('# K-087: gamedb.ini는 템플릿에서 직접 (andstage 구 사본 대체, 구 K-073 심 승격)\n'
  'cp "$W/android/template/app/src/main/assets/kha/gamedb.ini" "$B/build/andstage/app/src/main/assets/kha/gamedb.ini"\n'
+ 'cp "$W/android/template/app/src/main/assets/kha/gamedb_ko.ini" "$B/build/andstage/app/src/main/assets/kha/gamedb_ko.ini"   # K-347\n'
  'echo "gamedb staged $(md5sum "$B/build/andstage/app/src/main/assets/kha/gamedb.ini" | cut -c1-8) WB-template $(md5sum "$W/android/template/app/src/main/assets/kha/gamedb.ini" | cut -c1-8)"\n'
  + old)
 s = s.replace(old, new)
@@ -301,6 +299,27 @@ open(p, "w", encoding="utf-8", newline="").write(s)
 print("shim K087 gamedb ok")
 PYEOF8
   [ "$?" = "0" ] || fail "K087 gamedb 심 실패" 2
+  echo "-- K-348 cdrom_image(K-316)·adpcm(K-333) 미러 심 (libcore 캐시 뒤에 덮어써 캐시와 상관없이 들어감)"
+  python3 -I - "$PIPE" <<'PYEOFK348'
+import sys
+p = sys.argv[1]
+s = open(p, encoding="utf-8").read()
+a = '  echo "K015s3 libcore cache MISS key=$K015S3_KEY saved"\nfi\n'
+assert s.count(a) == 1, "libcore cache anchor x1 아님"
+blk = r'''echo "-- K-316 cdrom_image mirror (폴리 CD-DA 종료 뒤 0x42 에러 우회, TOC 식별)";
+timeout 1200 $CXX28 -std=c++17 -x c++ -c -fPIC -O3 -w -ferror-limit=0 -D_M_ARM64 $CORE_DEF $INC_BASE -I$ANA/src/dos "$W/core_mirror/dos/cdrom_image_K316.cpp" -o "$B/obj/cdrom_image.cpp.o" > "$B/log/cdrom_image.cpp.log" 2>&1; echo "${TAG:-K348} cdrom_image rc=$?";
+grep -a -q "KH CDDA end-err workaround active" "$B/obj/cdrom_image.cpp.o" && grep -a -q "KH CCD skip reset active" "$B/obj/cdrom_image.cpp.o" || { echo "거부: ${TAG:-K348} cdrom_image 미러 obj 아님(skip reset 표식 없음)"; exit 3; };
+if [ -f "$W/core_mirror/hardware/snd_pc98/sound/adpcmc_K333.c" ]; then   # K-333: 작업 사본에 미러가 있을 때만(옛 사본은 그대로)
+echo "-- K-333 adpcm mirrors (libcore 캐시 저장 뒤에 덮어씀)";
+for n in adpcmc adpcmg; do timeout 600 $CC28 -x c -c -fPIC -O3 -w -ferror-limit=0 -D_M_ARM64 $CORE_DEF $INC_BASE $SNDINC "$W/core_mirror/hardware/snd_pc98/sound/${n}_K333.c" -o "$B/obj/$n.c.o" > "$B/log/${n}_K333.log" 2>&1; echo "K333 $n rc=$?"; done
+grep -a -q kh_adpcm_da_acc "$B/obj/adpcmc.c.o" && grep -a -q kh_adpcm_da_acc "$B/obj/adpcmg.c.o" || { echo "거부: K333 adpcm 미러 obj 아님"; head -5 "$B/log/adpcmc_K333.log" "$B/log/adpcmg_K333.log"; exit 3; }
+fi
+'''
+s = s.replace(a, a + blk)
+open(p, "w", encoding="utf-8", newline="").write(s)
+print("shim K348 mirrors ok")
+PYEOFK348
+  [ "$?" = "0" ] || fail "K348 미러 심 실패" 2
   echo "-- K-093b E_Exit swap 심 (core_gen 패치 사본을 목록에 교체, 0021)"
   python3 -I - "$PIPE" <<'PYEOF9'
 import sys
@@ -388,28 +407,6 @@ open(p, "w", encoding="utf-8", newline="").write(s)
 print("shim K164 version ok", base, patch)
 PYEOFK164
 [ "$?" = "0" ] || fail "K164 version 심 실패" 2
-  echo "-- K087 andstage 템플릿 확보 (build 제외 복사 시 템플릿 없음 → K-078 all 실패 재발 방지)"
-  if [ ! -f "$W/build/andstage/gradlew" ]; then
-    REF87="$W/../작업본/build/andstage"
-    [ -f "$REF87/gradlew" ] || fail "andstage 템플릿 참조 없음 $REF87" 2
-    mkdir -p "$W/build"
-    cp -r "$REF87" "$W/build/andstage" || fail "andstage 템플릿 복사 실패" 2
-    echo "andstage template copied from $REF87"
-  else
-    echo "andstage template ok (기존 유지)"
-  fi
-  echo "-- K087 K014e fill 확보 (9개 파일 compare 게이트: fonts 6 + gamedb_nk_boot/stem + library_meta)"
-  FILL14="$W/build/K014e_and/build/andstage/app/src/main/assets/kha/library_meta.tsv"
-  if [ ! -s "$FILL14" ]; then
-    REF14="$W/../작업본/build/K014e_and"
-    [ -s "$REF14/build/andstage/app/src/main/assets/kha/library_meta.tsv" ] || fail "K014e fill 참조 없음 $REF14" 2
-    [ -e "$W/build/K014e_and" ] && fail "K014e fill 목적지 잔존 ($W/build/K014e_and) — 수동 정리 필요" 2
-    mkdir -p "$W/build"
-    cp -r "$REF14" "$W/build/K014e_and" || fail "K014e fill 복사 실패" 2
-    echo "K014e fill copied from $REF14"
-  else
-    echo "K014e fill ok (기존 유지)"
-  fi
   echo "-- K055 fluid prebuilt 심 (해시 고정 + K055MARK)"
   python3 -I "$W/tools/k015s5_patch_fluid.py" "$PIPE" "$W"
   [ "$?" = "0" ] || fail "K055 fluid 심 실패" 2
@@ -478,7 +475,7 @@ PYEOFK164
 fi
 
 echo "-- versionCode 153 확인 (설치 금지)"
-AAPT=$(ls /home/gfcraig/android-sdk/build-tools/*/aapt2 2>/dev/null | tail -1)
+AAPT=$(ls "$KH_SDK"/build-tools/*/aapt2 2>/dev/null | tail -1)
 [ -n "$AAPT" ] || fail "aapt2 없음" 2
 VCODE=$("$AAPT" dump badging "$APK" 2>/dev/null | grep -a -o "versionCode='[0-9]*'" | head -1)
 echo "apk $VCODE"
@@ -522,8 +519,7 @@ echo "== stderr-guard rc=$RC_STDERR"
 [ "$RC_STDERR" = "0" ] || fail "가드 밖 stderr/stdout 직접 호출 있음" 1
 
 echo "-- ⑤ compare_zz19"
-  bash "$R34/compare_K034b.sh" "$APK" 2>&1 | tr -d '\r'
-  RC_CMP=${PIPESTATUS[0]}
+  RC_CMP=0; if [ -n "$KH_COMPARE" ]; then bash "$KH_COMPARE" "$APK" 2>&1 | tr -d '\r'; RC_CMP=${PIPESTATUS[0]}; else echo "compare 생략(KH_COMPARE 없음)"; fi
   echo "== compare rc=$RC_CMP"
   [ "$RC_CMP" = "0" ] || fail "compare rc=$RC_CMP" 1
 fi

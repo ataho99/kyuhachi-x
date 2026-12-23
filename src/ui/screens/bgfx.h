@@ -3,6 +3,7 @@
  * Global only (g.bgfx / g.bgspd / g.bgbri), saved with the global settings; the effect itself is drawn by bgx::draw().
  * Rows 0..12 = the effects: the cursor row is shown live behind the menu (preview), OK picks it (marked with *).
  * Rows 13 / 14 = speed / brightness (left/right or OK to change). */
+static const int k297_hide_fx[] = { 3, 7, 8, 9, 10 };   /* K-297: 설정 목록에서 숨길 종류 번호 (K-296 판정: 판B/판A 둘 다 안 맞는 것) — 목록 배선은 측정 확정 뒤 */
 static inline const char * bgx_fxkey(int i) {
     static const char * const K[bgx::NFX] = { "bg_fx0", "bg_fx1", "bg_fx2", "bg_fx3", "bg_fx4", "bg_fx5", "bg_fx6", "bg_fx7", "bg_fx8",
         "bg_fx9", "bg_fx10", "bg_fx11", "bg_fx12" };

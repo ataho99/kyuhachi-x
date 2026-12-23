@@ -161,11 +161,14 @@ inline void Ui::info_pane(Canvas & c, const UiGame * gm, int gi) {
     if (!gm) { const int y0_ = fl_ ? 60 : 34; text(c, X, y0_, phr_("(고른 작품 없음)"), GY, K); text(c, X, fl_ ? 110 : 100, phr_("작품 선택에서 작품을 고르면"), GY, K); text(c, X, fl_ ? 130 : 120, phr_("여기에 정보가 나옵니다."), GY, K); return; }
     const bool blk = !blk_cur().empty(); const std::string bk = kh_jtr(blk_cur());
     const bool hasJp_ = gm && !gm->title_jp.empty() && gm->title_jp != gm->title;
-    const bool k103sq_ = (this->g.menu_ar == 1); const int TOPY = fl_ ? 46 : 32, CAPY = fl_ ? (hasJp_ ? 104 : 97) : (hasJp_ ? 80 : 70), RT_ = k103sq_ ? 192 : 160, CH = std::min((fl_ ? 236 : 230) - CAPY, 36800 / RT_ + TOPY - CAPY), CW = CH * RT_ / 100;   /* 음원 줄 삭제로 캡처 아래 끝을 더 내림(비율 유지: 16:10 1.6 · 4:3판 1.92, 4:3판은 폭 368 안으로 높이 제한) */ { const int NH = CAPY + CH - TOPY, NW = CW * NH / CH; info_cap(c, gm, 256 + (368 - NW) / 2, TOPY, NW, NH); if (gm) { const int bx_ = 256 + (368 - NW) / 2, by_ = CAPY + CH - (hasJp_ ? 38 : 20); c.darken(bx_, by_, bx_ + NW, CAPY + CH); c.darken(bx_, by_, bx_ + NW, CAPY + CH);
+    std::string pt_; if (gm && (!gm->patch_by.empty() || !gm->patch.empty())) pt_ = std::string(phr_("패치")) + ": " + gm->patch_by + (gm->patch_by.empty() || gm->patch.empty() ? "" : " ") + gm->patch;   /* K-346: 제목 아래 한 줄 — 패치 만든 이·판(같은 게임의 다른 패치판을 가린다) */
+    const int dn_ = (hasJp_ ? 18 : 0) + (pt_.empty() ? 0 : 18);   /* 제목 아래에 놓이는 줄만큼 제목을 올린다 */
+    const bool k103sq_ = (this->g.menu_ar == 1); const int TOPY = fl_ ? 46 : 32, CAPY = fl_ ? (hasJp_ ? 104 : 97) : (hasJp_ ? 80 : 70), RT_ = k103sq_ ? 192 : 160, CH = std::min((fl_ ? 236 : 230) - CAPY, 36800 / RT_ + TOPY - CAPY), CW = CH * RT_ / 100;   /* 음원 줄 삭제로 캡처 아래 끝을 더 내림(비율 유지: 16:10 1.6 · 4:3판 1.92, 4:3판은 폭 368 안으로 높이 제한) */ { const int NH = CAPY + CH - TOPY, NW = CW * NH / CH; info_cap(c, gm, 256 + (368 - NW) / 2, TOPY, NW, NH); if (gm) { const int bx_ = 256 + (368 - NW) / 2, by_ = CAPY + CH - 20 - dn_; c.darken(bx_, by_, bx_ + NW, CAPY + CH); c.darken(bx_, by_, bx_ + NW, CAPY + CH);
         const int sv_ = (gi >= 0 && gi < MAXG) ? effective(gi).midi_path : this->g.midi_path; const unsigned cs_ = (gi >= 0 && gi < MAXG) ? effective(gi).ch_seen : 0u;   /* 음원 배지(캡처 우상단): 기본 FM, 게임이 MIDI 통로를 연 적이 있으면(ch_seen bit7) 「♪」 + 쓰는 재료 */
         const std::string bd_ = (cs_ & 0x80u) ? std::string("\xE2\x99\xAA ") + midi_res_short(env, sv_) : std::string("FM"); const int bw_ = tw(bd_) + 10, bxx_ = bx_ + NW - bw_ - 3, byy_ = TOPY + 3;
         c.rect(bxx_ - 1, byy_ - 1, bw_ + 2, 20, CY); c.rect(bxx_, byy_, bw_, 18, K); text(c, bxx_ + 5, byy_ + 1, bd_, CY, K); } }   /* 캡처: 제목 높이부터 (아래 끝 그대로) */
-    info_title(c, g, blk, X, W, false, CAPY + CH - (hasJp_ ? 36 : 18));   /* 제목은 캡처 아래쪽, 발매사 줄 바로 위에 */   /* K-102: box smaller (16:10 kept, canvas ~1.92) + title gap. K-103: 4:3판 211x110·173x90(눌리면 화면 16:10), 16:10 정본 176x110·144x90(직행 화면 16:10). */
+    info_title(c, g, blk, X, W, false, CAPY + CH - 18 - dn_);
+    if (!pt_.empty()) { const std::string s_ = fit(pt_, W); const int px_ = X + (W - tw(s_)) / 2, py_ = CAPY + CH - 18; for (int oy_ = -1; oy_ <= 1; oy_++) for (int ox_ = -1; ox_ <= 1; ox_++) if (ox_ || oy_) text(c, px_ + ox_, py_ + oy_, s_, K, NOBG); text(c, px_, py_, s_, WH, NOBG); }   /* 제목은 캡처 아래쪽, 발매사 줄 바로 위에 */   /* K-102: box smaller (16:10 kept, canvas ~1.92) + title gap. K-103: 4:3판 211x110·173x90(눌리면 화면 16:10), 16:10 정본 176x110·144x90(직행 화면 16:10). */
     auto jw = [](const std::string & s) { size_t p = s.find(" ("), q = s.find(" · "), m = p < q ? p : q; return m == std::string::npos ? s : s.substr(0, m); };
     struct Cell { std::string lab, v; uint32_t col; };
     std::string ev; uint32_t evc = WH; bool multi = false;
@@ -194,6 +197,6 @@ inline bool Ui::desc_box(Canvas & c, const UiGame * gm, const std::string & fall
         if (phr_lang_cur == 0 && !gm->nk_ko_desc.empty() && gm->intro[0].empty() && gm->intro[1].empty() && gm->intro[2].empty()) flow = gm->nk_ko_desc;   /* K-023: 한글 소개(앱 언어 한국어·DB 한글 있음·기존 소개 없음일 때만, 없으면 기존대로) */
         else for (int q = 0; q < 3; q++) if (!gm->intro[q].empty()) { if (!flow.empty()) flow += " "; flow += gm->intro[q]; } }
     const bool has = !flow.empty();
-    desc(c, 304, 72, { has ? flow : fallback }, has ? 0 : -1, keys.c_str());
+    desc(c, 304, 72, { has ? flow : fallback }, has ? 0 : -1, keys.c_str(), true);
     return has;
 }

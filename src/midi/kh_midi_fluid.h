@@ -132,5 +132,8 @@ int kh_fluid_all_notes_off(int chan);
 
 /* fluid_synth_system_reset() on the open synth. */
 int kh_fluid_system_reset(void);
+void kh_fluid_log_programs(const char *tag); /* K-240 */
+/* K-244: 신스 렌더 계측 — 마지막 take 이후 호출 수·프레임 수·합계 us·최대 us, 읽으면 0 으로 */
+void kh_fluid_perf_take(unsigned long long *calls, unsigned long long *frames, unsigned long long *us, unsigned long long *maxus);
 
 #endif /* KH_USE_FLUIDSYNTH */

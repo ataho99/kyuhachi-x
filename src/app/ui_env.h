@@ -410,6 +410,7 @@ static void gh_ui_env_setup(void) {
         char b[65536]; size_t m = fread(b, 1, sizeof b, f); fclose(f); return std::string(b, m); };
     E.del = [](int g, const std::string & name, bool reset) { return prof::delete_entry(gApp.ui_.games[g].dir, name, reset); };
     E.setkey = [](int g, const std::string & k, const std::string & v) { return prof::set_game_key(gApp.ui_.games[g].dir, k, v); };
+    E.special = [](int g, std::string * n, bool drop) { return g >= 0 && g < (int)gApp.ui_.games.size() ? gh_special(gApp.ui_.games[g].id, n, drop) : -1; };   /* K-342 */
     E.pad_get = [](int g, std::map<std::string, std::string> & m) { m.clear(); if (g >= 0 && g < (int)gApp.ui_.games.size()) prof::get_pad_keys(gApp.ui_.games[g].dir, m); };   /* t48e (#646): 이 작품 user.ini [pad] btn_* */
     E.pad_set = [](int g, const std::string & k, const std::string & v) { if (g < 0 || g >= (int)gApp.ui_.games.size()) return false; bool ok = prof::set_pad_key(gApp.ui_.games[g].dir, k, v); gh_log("pad_set: %s [pad] %s=%s -> %s", gApp.ui_.games[g].dir.c_str(), k.c_str(), v.c_str(), ok ? "OK" : "FAIL"); return ok; };
     E.touch_get = [](int g, std::map<std::string, std::string> & m) { m.clear(); if (g >= 0 && g < (int)gApp.ui_.games.size()) prof::get_touch_keys(gApp.ui_.games[g].dir, m); };   /* t859-K: 이 작품 user.ini [touch] btn_touch_* */
@@ -640,6 +641,16 @@ static bool gh_has_hangul(const std::string & s) { for (size_t i = 0; i + 2 < s.
 static bool gh_all_ascii(const std::string & s) { for (unsigned char c : s) if (c >= 0x80) return false; return true; }
 static void gh_nk_load_once(void);
 static void gh_retitle_pick(void);   /* K-187: 아래 정의 */
+/* K-326: 추가 DB 의 표시용 칸을 목록 한 줄에 얹는다. 사람이 고친 game.ini(__xhand) 는 제목을 그대로 두고 빈칸만 채운다. title_user 는 gh_retitle_pick 이 따로 지킨다 */
+static void gh_list_progress(int done, int total);   /* K-329: 아래 정의 */
+static void gh_xdb_row(ui::UiGame & g, const std::map<std::string, std::string> & kv) {
+    auto v = [&](const char * k) -> std::string { auto it = kv.find(std::string("__x.") + k); return it == kv.end() ? std::string() : it->second; };
+    const bool hand = kv.count("__xhand") != 0; auto set = [&](std::string & d, const std::string & s) { if (!s.empty() && (!hand || d.empty())) d = s; };
+    if (!hand) { set(g.title_ko, v("title")); set(g.title_en, v("title_en")); set(g.title_jp, v("title_jp")); if (!v("title").empty()) g.short_ko.clear(); }
+    { const std::string l = v("lang"); if (l == "ko" || l == "en" || l == "jp" || l == "cn") g.plang = l; }   /* K-331: 추가 DB 가 아는 언어는 파일 이름 짐작보다 앞선다 */   /* K-329: 패치 언어 표시 */
+    set(g.company, v("company")); set(g.year, v("year")); set(g.genre, v("genre")); set(g.patch, v("patch")); set(g.patch_by, v("patch_by")); set(g.nk_ko_desc, v("desc"));
+    if (!v("desc").empty() && g.nk_ko_desc == v("desc")) for (int q = 0; q < 3; q++) g.intro[q].clear();   /* K-347: 앱의 옛 짧은 소개(library_meta)보다 이 소개가 먼저 */
+}
 /* 기동 상태표 id → gamedb_nk 행 번호 */
 static void gh_retitle_gather_one(ui::UiGame & g, const std::unordered_map<std::string, int> & gix) {
     if (g.title_fb.empty()) {   /* 처음 한 번: 후보 모으기 */
@@ -703,9 +714,10 @@ static void gh_lang_apply_now(ui::Ui & U) {
 static aw::ListCache g_lc; static std::string g_lc_exe_; static bool g_lc_ok_ = false;   /* K-187: 캐시 적재 성공(전역키 일치) 여부 */
 static void lc_globals_(std::map<std::string, std::string> & g) {
     g["build"] = KH_VERSION;
-    g["k187"] = "1";   /* K-187: 표시 필드 추가(NK/libmeta 없이 복원) — 구 캐시는 1회 전수 뒤 갱신 */
+    g["k187"] = "2";   /* K-187: 표시 필드 추가(NK/libmeta 없이 복원) — 구 캐시는 1회 전수 뒤 갱신 */
     { char b[16]; snprintf(b, sizeof b, "%d", phr_lang_cur); g["lang"] = b; }
     g["gamedb.ini"] = aw::ListCache::fkey(gApp.exedir + "\\gamedb.ini");
+    g["xdb"] = gh_xdb_key();   /* K-326: 추가 DB 파일이 바뀌면 목록을 다시 만든다 */
     g["gamedb_nk.tsv"] = aw::ListCache::fkey(gApp.nkdb_path.empty() ? gApp.exedir + "\\gamedb_nk.tsv" : gApp.nkdb_path);
     g["gamedb_nk_boot.tsv"] = aw::ListCache::fkey_nomt(gApp.exedir + "\\gamedb_nk_boot.tsv");   /* K-038d2: 매 부팅 재기록 → mtime 제외 */
     g["gamedb_nk_stem.tsv"] = aw::ListCache::fkey_nomt(gApp.exedir + "\\gamedb_nk_stem.tsv");   /* K-038d2: 매 부팅 재기록 → mtime 제외 */
@@ -822,7 +834,9 @@ static void gh_ui_init_games(void) {
         if (gApp.shacache.path.empty()) { const unsigned sc0_ = SDL_GetTicks(); gApp.shacache.load(gApp.exedir + "\\sha_cache.tsv"); gh_log("K187 sha cache preload %ums hits=%u", SDL_GetTicks() - sc0_, (unsigned)gApp.shacache.m.size()); }   /* MISS(새 작품) 때 바로 쓰게 */
         g_k187_deferred_nk = !gApp.nk_.loaded;
     } else g_k187_deferred_nk = false;
+    int k329_i_ = 0;
     for (auto & d : subs) {
+        if (!k187_fast_ && subs.size() > 20) gh_list_progress(k329_i_++, (int)subs.size());   /* K-329 */
         if (k187_fast_) {   /* K-187: 키 계산 없이 id만 대조. 새 항목·dirty만 MISS(아래 전수 코드로 그대로), 나머지는 캐시 복원 */
             lc_seen_.insert(d);
             auto frit = g_lc.r.find(d);
@@ -834,7 +848,7 @@ static void gh_ui_init_games(void) {
                 E eh; eh.order = atoi(rgs("order").c_str());
                 eh.g.id = d; eh.g.title = rgs("title"); eh.g.src = rgs("src"); eh.g.ov = rgm("ov");
                 eh.g.title_db = rgs("title_db"); eh.g.title_user = rgs("title_user");
-                eh.g.title_fb = rgs("title_fb"); eh.g.title_ko = rgs("title_ko"); eh.g.title_en = rgs("title_en"); eh.g.title_jp = rgs("title_jp");
+                eh.g.title_fb = rgs("title_fb"); eh.g.title_ko = rgs("title_ko"); eh.g.title_en = rgs("title_en"); eh.g.title_jp = rgs("title_jp"); eh.g.nk_ko_title = rgs("nk_ko_title"); eh.g.nk_ko_desc = rgs("nk_ko_desc");   /* K-326: 두 번째 켤 때부터 게임 소개가 사라지던 것 */
                 for (int qi = 0; qi < 3; qi++) { auto it = rc.s.find(qi == 0 ? "c_intro0" : qi == 1 ? "c_intro1" : "c_intro2"); eh.g.intro[qi] = it == rc.s.end() ? std::string() : it->second; }
                 eh.g.dir = gApp.exedir + "\\games\\" + d; eh.g.imgdir = rgs("imgdir");
                 eh.g.lang = rgs("lang"); eh.g.short_t = rgs("short_t"); eh.g.short_ko = rgs("short_ko");
@@ -853,7 +867,7 @@ static void gh_ui_init_games(void) {
                 {   /* K-187: NK/libmeta/stem 없이 복원 — 표시값은 캐시(c_*) 그대로 */
                     bool autoreg = ckv.count("auto") && ckv["auto"] == "1"; eh.g.autoreg = autoreg;
                     eh.g.nkgid = rgs("nkgid"); eh.g.bootst = rgs("c_bootst"); eh.g.bootconf = rgs("c_bootconf");
-                    eh.g.company = rgs("c_company"); eh.g.year = rgs("c_year"); eh.g.genre = rgs("c_genre"); eh.g.patch = rgs("c_patch"); eh.g.devices = rgs("c_devices");
+                    eh.g.company = rgs("c_company"); eh.g.year = rgs("c_year"); eh.g.genre = rgs("c_genre"); eh.g.patch = rgs("c_patch"); eh.g.patch_by = rgs("c_patchby"); eh.g.devices = rgs("c_devices");
                     eh.g.has_demo = rgs("c_demo") == "1";
                     std::string gr = rgs("c_grade"); eh.g.grade = gr.empty() ? '-' : gr[0];
                     eh.g.judge = rgs("c_judge"); eh.g.jshort = rgs("c_jshort"); eh.g.metasrc = rgs("c_metsrc");
@@ -984,6 +998,7 @@ static void gh_ui_init_games(void) {
                               auto gk2 = gkx.find(gid); if (gk2 != gkx.end()) { const nk::Game & kg = gApp.nk_.g[(size_t)gk2->second];
                                   if (!kg.ko_title.empty()) eh.g.nk_ko_title = kg.ko_title; if (!kg.ko_desc.empty()) eh.g.nk_ko_desc = kg.ko_desc; } }
                       } }
+              gh_xdb_row(eh.g, ckv);   /* K-326 */
               if (eh.g.year.empty()) {   /* t851 (B) */
                   for (const char * k2 : { "orig", "files", "srcdir" }) { const std::string v = ckvs(k2); for (size_t q = 0; q + 6 <= v.size() && eh.g.year.empty(); q++) if (v[q] == '(' && v[q + 5] == ')' && (v.compare(q + 1, 2, "19") == 0 || v.compare(q + 1, 2, "20") == 0) && isdigit((unsigned char)v[q + 3]) && isdigit((unsigned char)v[q + 4])) eh.g.year = v.substr(q + 1, 4); if (!eh.g.year.empty()) break; } }
               }   /* r017 */
@@ -1056,6 +1071,7 @@ static void gh_ui_init_games(void) {
                           auto gk2 = gkx.find(gid); if (gk2 != gkx.end()) { const nk::Game & kg = gApp.nk_.g[(size_t)gk2->second];
                               if (!kg.ko_title.empty()) e.g.nk_ko_title = kg.ko_title; if (!kg.ko_desc.empty()) e.g.nk_ko_desc = kg.ko_desc; } }
                   } }
+          gh_xdb_row(e.g, p.kv);   /* K-326 */
           if (e.g.year.empty()) {   /* t851 (B): 연도를 못 얻었으면 원판·파일 이름 안의 「(1995)」 꼴에서 */
               for (const char * k2 : { "orig", "files", "srcdir" }) { const std::string v = kvs(k2); for (size_t q = 0; q + 6 <= v.size() && e.g.year.empty(); q++) if (v[q] == '(' && v[q + 5] == ')' && (v.compare(q + 1, 2, "19") == 0 || v.compare(q + 1, 2, "20") == 0) && isdigit((unsigned char)v[q + 3]) && isdigit((unsigned char)v[q + 4])) e.g.year = v.substr(q + 1, 4); if (!e.g.year.empty()) break; } }
               prof::Profile q; q.install_required = p.install_required; q.reason = p.reason; q.disk.assign(4, std::string()); for (int i = 0; i < 4; i++) if (p.disk[i]) q.disk[i] = p.disk[i];
@@ -1167,12 +1183,12 @@ static void gh_ui_init_games(void) {
             rc.m["kv"] = kit->second; rc.m["ov"] = G.ov;
             {   /* K-187: NK/libmeta 없이 복원할 표시값 최종본 */
                 rc.s["nkgid"] = G.nkgid; rc.s["c_bootst"] = G.bootst; rc.s["c_bootconf"] = G.bootconf;
-                rc.s["c_company"] = G.company; rc.s["c_year"] = G.year; rc.s["c_genre"] = G.genre; rc.s["c_patch"] = G.patch; rc.s["c_devices"] = G.devices;
+                rc.s["c_company"] = G.company; rc.s["c_year"] = G.year; rc.s["c_genre"] = G.genre; rc.s["c_patch"] = G.patch; rc.s["c_patchby"] = G.patch_by; rc.s["c_devices"] = G.devices;
                 rc.s["c_demo"] = G.has_demo ? "1" : "0";
                 rc.s["c_grade"] = G.grade ? std::string(1, G.grade) : std::string();
                 rc.s["c_judge"] = G.judge; rc.s["c_jshort"] = G.jshort; rc.s["c_metsrc"] = G.metasrc;
                 rc.s["c_orig"] = G.orig; rc.s["c_dbhit"] = G.dbhit; rc.s["c_stemc"] = G.stemc;
-                rc.s["title_fb"] = G.title_fb; rc.s["title_ko"] = G.title_ko; rc.s["title_en"] = G.title_en; rc.s["title_jp"] = G.title_jp;
+                rc.s["title_fb"] = G.title_fb; rc.s["title_ko"] = G.title_ko; rc.s["title_en"] = G.title_en; rc.s["title_jp"] = G.title_jp; rc.s["nk_ko_title"] = G.nk_ko_title; rc.s["nk_ko_desc"] = G.nk_ko_desc;
                 rc.s["c_intro0"] = G.intro[0]; rc.s["c_intro1"] = G.intro[1]; rc.s["c_intro2"] = G.intro[2];
             }
             g_lc.r[id] = rc; g_lc.dirty = true;
@@ -1188,6 +1204,17 @@ static void gh_ui_init_games(void) {
         const std::string mk_ = gApp.exedir + "\\unclass_notice.txt";
         if (nun > 0 && !plat::exists(mk_)) { FILE * nf_ = fopen(mk_.c_str(), "wb"); if (nf_) { fputs("1\n", nf_); fclose(nf_); }
             gApp.note = std::string(phr_("분류가 확실하지 않은 작품")) + " " + std::to_string(nun) + " " + phr_("(미분류 탭으로 옮김)"); gApp.note_until = SDL_GetTicks() + 8000u; }
+    }
+    {   /* K-332b: 지난번 시작이 디스크를 못 열어 끝났으면 그 까닭을 한 번 보여 준다 */
+        const std::string be_ = gApp.exedir + "\\boot_error.txt";
+        if (FILE * bf_ = fopen(be_.c_str(), "rb")) { char ln_[512] = { 0 }; if (!fgets(ln_, sizeof ln_, bf_)) ln_[0] = 0; fclose(bf_); plat::remove_file(be_);   /* K-332d: remove() 는 토르에서 역슬래시 경로를 못 지워 알림이 켤 때마다 다시 떴다 */
+            std::string nm_ = prof::trim(ln_);
+            bool hex40_ = nm_.size() == 40; for (size_t hi_ = 0; hex40_ && hi_ < nm_.size(); hi_++) if (!isxdigit((unsigned char)nm_[hi_])) hex40_ = false;   /* K-332c: 내장 설정의 디스크를 폴더에서 못 찾은 경우 — 이름 자리에 해시가 남아 있다 */
+            std::string kind_; if (!nm_.empty() && nm_[0] == '!') { size_t cp_ = nm_.find(':'); if (cp_ != std::string::npos) { kind_ = nm_.substr(1, cp_ - 1); nm_ = nm_.substr(cp_ + 1); hex40_ = false; } }   /* K-337: 「!종류:이름」 */
+            if (kind_ == "bad") gApp.note = std::string(phr_("디스크 파일이 손상됐거나 잘렸을 수 있어 시작하지 못했습니다")) + (nm_.empty() ? std::string() : ": " + aw::acp_to_u8(nm_));
+            else if (kind_ == "empty") gApp.note = std::string(phr_("첫 디스크에 부팅 정보가 없어 시작하지 못했습니다 (부팅 디스크가 아닐 수 있습니다)")) + (nm_.empty() ? std::string() : ": " + aw::acp_to_u8(nm_));
+            else if (kind_ == "none") gApp.note = std::string(phr_("부팅할 디스크가 연결되어 있지 않아 시작하지 못했습니다"));
+            else gApp.note = hex40_ ? std::string(phr_("이 게임의 시작 디스크를 폴더에서 찾지 못해 시작하지 못했습니다")) : std::string(phr_("디스크 파일을 열 수 없어 시작하지 못했습니다")) + ": " + aw::acp_to_u8(nm_); gApp.note_until = SDL_GetTicks() + 12000u; gh_log("BOOTERR note: %s", nm_.c_str()); }
     }
     {   /* K-181 #10: 게임이 하나도 없으면 도구를 게임처럼 잡지 않는다. 자리 표시(안내) 행을 맨 앞에 두고 cur를 그리로. 도구 탭의 도구는 그대로. */
         int nreal_ = 0; for (auto & gm_ : gApp.ui_.games) if (!gm_.istool && !gm_.id.empty()) nreal_++;
@@ -1327,6 +1354,16 @@ static void gh_reload_games(void) {   /* 목록을 다시 만들고 보던 작�
     }
     if (!gApp.headless) for (size_t i = 0; i < gApp.ui_.games.size(); i++) gh_refresh_game_slots((int)i);
 }
+/* K-329: 목록을 처음부터 만드는 동안(수백 작품이면 몇 초) 몇 번째인지 보여 준다. 창이 뜨기 전(켤 때)에는 그리지 않는다 */
+static void gh_list_progress(int done, int total) {
+    static unsigned last = 0; const unsigned now = SDL_GetTicks();
+    if (gApp.headless || !gApp.use_gl || !gApp.win || (done != 0 && now - last < 120u && done + 1 < total)) return;
+    last = now; SDL_PumpEvents();
+    static uint32_t pb[640 * 400]; ov::Canvas pc = { pb, 640, 400 }; pc.rect(0, 0, 640, 400, ov::K);
+    const std::string fm_ = phr_("목록 만드는 중 %d/%d"); char h[160]; snprintf(h, sizeof h, fm_.c_str(), done + 1, total);
+    ov::osd_draw(pc, std::string(h), false, 185);
+    gh_publish(pb, 640, 400);
+}
 /* K-154: 검색 중 화면 - 몇 번째 작품인지 보여 주고 이벤트를 돌려 「멈춘 것」처럼 보이지 않게 한다 */
 static void gh_search_progress(int done, int total, const std::string & name) {
     static unsigned last = 0; const unsigned now = SDL_GetTicks(); SDL_PumpEvents();
@@ -1352,6 +1389,7 @@ static aw::Summary gh_add_works(const std::vector<aw::Work> & ws, const char * w
 /* 게임 폴더: 켤 때마다 훑어 새 작품만 자동 등록 */
 static int gh_scan_gamefolder(const char * why, bool force = true) {
     kha_lib_init();   /* t137 */
+    if (force) { gh_db_load_once(); gh_xdb_load(); { const std::string k = gh_xdb_key(); if (g_lc.g["xdb"] != k) { g_lc.r.clear(); g_lc.g["xdb"] = k; g_lc.dirty = true; } } }   /* K-330: 손으로 부른 훑기(지정·다시 검색·갱신)는 추가 DB 부터 다시 읽는다 */
     if (gApp.ui_.gamefolder.empty()) return 0;
     std::string dir = aw::u8_to_acp(gApp.ui_.gamefolder); if (!aw::dir_exists(dir)) { gh_log("GAMEFOLDER %s: 폴더 없음 (%s)", why, dir.c_str()); if (!gApp.ui_.add_log.empty()) gApp.ui_.add_log.clear(); gApp.ui_.add_log.push_back(phr_("게임 폴더를 찾을 수 없습니다")); return 0; }
     std::string k187_cur, k187_kpath;   /* K-187: 부팅 때 1회 목록으로 변화 감지 */
@@ -1377,13 +1415,28 @@ static int gh_scan_gamefolder(const char * why, bool force = true) {
 static int gh_k187_refresh_all(const char * why) {
     g_k187_force_full = true;
     const unsigned r0_ = SDL_GetTicks();
+    gh_db_load_once(); gh_xdb_load();   /* K-326: 추가 DB 폴더를 다시 읽는다. 바뀌었으면 목록 캐시의 옛 줄을 버린다 */
+    { const std::string k = gh_xdb_key(); if (g_lc.g["xdb"] != k) { g_lc.r.clear(); g_lc.g["xdb"] = k; g_lc.dirty = true; } }
     int added = gh_scan_gamefolder(why, true);
     gh_reload_games();   /* 전수 (위에서 강제) */
     int n = 0; for (auto & g : gApp.ui_.games) if (!g.istool && !g.id.empty()) n++;
     char b[200]; snprintf(b, sizeof b, phr_("목록 갱신: 전체 %d작품 · 새로 %d"), n, added);
     gApp.ui_.add_log.clear(); gApp.ui_.add_log.push_back(why); gApp.ui_.add_log.push_back(b);
+    snprintf(b, sizeof b, phr_("추가 DB: 파일 %d개 · %d작품"), prof::xdb().files - prof::xdb().bi_files, prof::xdb().games - prof::xdb().bi_games); gApp.ui_.add_log.push_back(b);   /* K-326 · K-347: 앱에 든 것은 빼고 센다 */
+    if (prof::xdb().bad) { snprintf(b, sizeof b, phr_("읽지 못한 추가 DB: %d개"), prof::xdb().bad); gApp.ui_.add_log.push_back(b); }
     gh_log("K187 refresh-all %ums: games=%d added=%d", SDL_GetTicks() - r0_, n, added);
     return added;
+}
+/* K-330: 폴더 고르기의 실제 일 - 넣는 폴더의 추가 DB·_sha1.tsv 를 등록 전에 읽고(적어 둠) 등록한다. 시험 명령 addfolder: 도 같은 길 */
+/* K-330: 이미지 파일 고르기의 실제 일(시험 명령 addfiles: 도 같은 길) - 고른 파일이 든 폴더의 추가 DB 를 등록 전에 읽는다 */
+static aw::Summary gh_add_files_do(const std::vector<std::string> & fs) {
+    if (!fs.empty()) { gh_xdb_remember(aw::dir_of(fs[0])); gh_db_load_once(); gh_xdb_load(); { const std::string k = gh_xdb_key(); if (g_lc.g["xdb"] != k) { g_lc.r.clear(); g_lc.g["xdb"] = k; g_lc.dirty = true; } } }
+    std::vector<aw::Work> ws; aw::from_files(fs, ws); return gh_add_works(ws, phr_("파일 추가"), true);
+}
+static aw::Summary gh_add_folder_do(const std::string & d) {
+    kha_lib_add(d); gh_xdb_remember(d); gh_db_load_once(); gh_xdb_load();
+    { const std::string k = gh_xdb_key(); if (g_lc.g["xdb"] != k) { g_lc.r.clear(); g_lc.g["xdb"] = k; g_lc.dirty = true; } }
+    std::vector<aw::Work> ws; aw::collect(d, 3, ws, true, true); return gh_add_works(ws, phr_("폴더 추가"), true);
 }
 /* K-187: 「이 게임 갱신」 — 기록된 srcdir를 다시 모아 등록한다(이름이 바뀌었어도 같은 폴더면 따라감). 성공하면 목록을 전수(해당 1작품만 MISS)로. */
 static int gh_k187_refresh_one(const std::string & id) {
@@ -1438,6 +1491,7 @@ static int gh_k187_preexec(const std::string & id) {
 }
 /* K-184 #9: 프론트엔드 실행 요청(raw) → 등록 게임 매칭(기존 --gamefile 3순위와 같은 규칙).
  * pl = 소문자·'/' 구분 경로, stem = 파일 줄기, par = 부모 폴더명. out_mp = 통과 번호(1 id·2 디스크·3 폴더). */
+static int g_k338_prof_ = 0;   /* K-338: 맞대느라 프로필을 읽은 등록 수(로그용) */
 static bool gh_fe_matchreg(const std::string & pl, const std::string & stem, const std::string & par, std::string & out_id, int & out_mp) {
     out_id.clear(); out_mp = 0; if (gApp.ui_.games.empty()) return false;
     auto lc = [](std::string t) { for (size_t i = 0; i < t.size(); i++) t[i] = (char)tolower((unsigned char)t[i]); return t; };
@@ -1450,7 +1504,10 @@ static bool gh_fe_matchreg(const std::string & pl, const std::string & stem, con
         const ui::UiGame & g = gApp.ui_.games[gi]; if (g.id.empty()) continue;
         std::vector<std::string> cand;
         { auto ff = gApp.fdfiles.find(g.id); if (ff != gApp.fdfiles.end()) cand = ff->second; }
-        { decltype(gApp.prof_) pq; if (gh_profile(g.id, pq, true)) for (int di = 0; di < 4; di++) if (pq.disk[di] && pq.disk[di][0]) cand.push_back(std::string(pq.disk[di])); }
+        bool kh_maybe = true;   /* K-338: 등록마다 프로필을 다 읽지 않는다(토르 264개에 8.6초~19초). game.ini 글에 files= 줄이 있고 거기에 이 파일 이름이 없으면 그 등록은 건너뜀 — 목록에 없는 파일이면 한 건도 안 읽음 */
+        { std::string kh_gi = gApp.exedir + "\\games\\" + g.id + "\\game.ini"; if (FILE * kh_f = fopen(kh_gi.c_str(), "rb")) { std::string kh_tx; char kh_b[4096]; size_t kh_n; while ((kh_n = fread(kh_b, 1, sizeof kh_b, kh_f)) > 0) kh_tx.append(kh_b, kh_n); fclose(kh_f);
+            kh_tx = lc(kh_tx); if (kh_tx.find("\nfiles=") != std::string::npos && !stem.empty()) kh_maybe = kh_tx.find(stem) != std::string::npos || kh_tx.find(lc(aw::acp_to_u8(stem))) != std::string::npos || kh_tx.find(lc(aw::u8_to_acp(stem))) != std::string::npos; } }
+        if (kh_maybe) { g_k338_prof_++; decltype(gApp.prof_) pq; if (gh_profile(g.id, pq, true)) for (int di = 0; di < 4; di++) if (pq.disk[di] && pq.disk[di][0]) cand.push_back(std::string(pq.disk[di])); }
         for (size_t fi = 0; fi < cand.size(); fi++) {
             std::string f = cand[fi]; size_t fs = f.find_last_of("\\/");
             std::string fb = (fs == std::string::npos) ? f : f.substr(fs + 1); size_t fd = fb.find_last_of('.');
@@ -1619,9 +1676,11 @@ static void gh_add_action(int arg) {
     ui::Ui & U = gApp.ui_;
     if (arg == 8) { gh_import_sounds_pick(); return; }   /* K-156 */
     if (arg == 5) { U.scr = ui::S_ADD; U.sel = 0; gh_k187_refresh_all(phr_("목록 갱신")); return; }   /* K-187: 목록 갱신(첫 줄) */
-    if (arg == 0) { std::vector<std::string> fs; if (!gh_pick_files(fs)) return; std::vector<aw::Work> ws; aw::from_files(fs, ws); aw::Summary S = gh_add_works(ws, phr_("파일 추가"), true); if (S.added) { g_k187_force_full = true; gh_reload_games(); U.add_new = S.added_ids; U.add_new_why = S.added_why; U.open_lang(U.add_new, U.add_new_why, ui::S_ADD); } }
-    else if (arg == 1) { std::string d; if (!gh_pick_folder(phr_("추가할 작품 폴더를 고르세요"), d)) return; kha_lib_add(d); std::vector<aw::Work> ws; aw::collect(d, 3, ws, true, true); aw::Summary S = gh_add_works(ws, phr_("폴더 추가"), true); if (S.added) { g_k187_force_full = true; gh_reload_games(); U.add_new = S.added_ids; U.add_new_why = S.added_why; U.open_lang(U.add_new, U.add_new_why, ui::S_ADD); } }
-    else if (arg == 2) { std::string d; if (!gh_pick_folder(phr_("「게임 폴더」를 고르세요 - 켤 때마다 새 작품을 찾아 등록합니다"), d)) return; U.gamefolder = aw::acp_to_u8(d); ui::settings_save(U, gApp.cfgpath); gh_scan_gamefolder(phr_("게임 폴더 지정"));
+    if (arg == 0) { std::vector<std::string> fs; if (!gh_pick_files(fs)) return; aw::Summary S = gh_add_files_do(fs); if (S.added) { g_k187_force_full = true; gh_reload_games(); U.add_new = S.added_ids; U.add_new_why = S.added_why; U.open_lang(U.add_new, U.add_new_why, ui::S_ADD); } }
+    else if (arg == 1) { std::string d; if (!gh_pick_folder(phr_("추가할 작품 폴더를 고르세요"), d)) return; aw::Summary S = gh_add_folder_do(d); if (S.added) { g_k187_force_full = true; gh_reload_games(); U.add_new = S.added_ids; U.add_new_why = S.added_why; U.open_lang(U.add_new, U.add_new_why, ui::S_ADD); } }
+    else if (arg == 2) { std::string d; if (!gh_pick_folder(phr_("「게임 폴더」를 고르세요 - 켤 때마다 새 작품을 찾아 등록합니다"), d)) return; U.gamefolder = aw::acp_to_u8(d); ui::settings_save(U, gApp.cfgpath);
+        gh_db_load_once(); gh_xdb_load(); { const std::string k = gh_xdb_key(); if (g_lc.g["xdb"] != k) { g_lc.r.clear(); g_lc.g["xdb"] = k; g_lc.dirty = true; } }   /* K-329: 새 게임 폴더의 추가 DB·_sha1.tsv 를 훑기 전에 읽는다 */
+        gh_scan_gamefolder(phr_("게임 폴더 지정"));
 #if defined(__ANDROID__)
     gh_android_savedir();
     if (U.games.size() == 1 && U.games[0].id.empty()) { U.add_log = { fpt(14), fpt(15) }; U.scr = ui::S_ADD; }   /* t55e: empty folder notice */
@@ -1787,6 +1846,13 @@ static void gh_touch_feed(const SDL_Event & e) {
                 else if (U.scr == ui::S_SHIM && ov::g_pause_full) { U.sel = t.i; d = 0; }   /* v076zu 4102-46: 메뉴 꾸밈 새 틀 = 줄 번호 직접 지정 */
                 else if ((U.scr == ui::S_CONF || U.scr == ui::S_SCREEN) && ov::g_pause_full && !(U.scr == ui::S_SCREEN && (U.phos_pg || U.bgfx_pg))) { U.sel = t.i; d = 0; }   /* v076zt ⓐ: 아래 화면 설정 = 줄 번호는 목록 전체 기준(top 포함) — 키를 세지 않고 직접 지정 */   /* v076zs D: 아래 화면 일시정지 메뉴는 ↓ 이 격자 한 줄씩 움직여 평면 번호 차이와 안 맞는다 — 번호를 직접 지정 */
                 for (; d > 0; d--) gh_touch_key(SDLK_DOWN); for (; d < 0; d++) gh_touch_key(SDLK_UP);
+                if (t.ra1 > 0) {   /* K-340: 화살표가 그려진 줄 — 화살표 둘레 = 진짜 ◀▶ 키, 그 밖(이름 쪽) = 줄만 고르고 ○ 기능이 따로 있는 줄만 ○ */
+                    const int az_ = (vx >= t.la0 && vx < t.la1) ? -1 : (vx >= t.ra0 && vx < t.ra1) ? 1 : 0;
+                    ov::g_tap_half = 0; gh_log("TOUCH row %d zone %d (L %d-%d R %d-%d)", t.i, az_, t.la0, t.la1, t.ra0, t.ra1);
+                    if (az_) { gh_touch_key(az_ > 0 ? SDLK_RIGHT : SDLK_LEFT); return; }
+                    if (U.scr == ui::S_SHIM) { U.dirty = true; return; }
+                    if (U.scr == ui::S_CONF || U.scr == ui::S_SCREEN) { ov::g_tap_half = 2; ov::g_tap_ms = ov::tap_now_ms(); }
+                    gh_touch_key(SDLK_RETURN); return; }
                 ov::g_tap_half = (U.scr == ui::S_CONF || U.scr == ui::S_SCREEN) ? ((vx >= t.x + t.w / 2) ? 1 : -1) : 0; ov::g_tap_ms = ov::tap_now_ms();   /* kx-touch: 값 줄 절반 탭 */
                 gh_touch_key((U.scr == ui::S_SHIM && ov::g_pause_full) ? ((vx >= t.x + t.w / 2) ? SDLK_RIGHT : SDLK_LEFT) : SDLK_RETURN); return; } }   /* v076zu: 메뉴 꾸밈 값 줄은 탭 절반으로 ◀▶ */
         gh_log("TOUCH tap v=(%d,%d) no row (ignored)", vx, vy);
@@ -1870,7 +1936,7 @@ static ui::UKey gh_ev2uk_raw(const SDL_Event & e, bool * anykey) {
     using namespace ui;
     if (anykey) *anykey = (e.type == SDL_KEYDOWN && !e.key.repeat) || e.type == SDL_CONTROLLERBUTTONDOWN || e.type == SDL_MOUSEBUTTONDOWN;
     if ((e.type == SDL_KEYDOWN && e.key.windowID != 7777) || e.type == SDL_CONTROLLERBUTTONDOWN || (e.type == SDL_CONTROLLERAXISMOTION && (e.caxis.value > 16000 || e.caxis.value < -16000))) ov::g_curvis = true;   /* v076zn: 키·패드·스틱 입력 = 커서 보임(손가락이 만든 키 windowID 7777 은 제외) */
-    { int nd = -1; if (e.type == SDL_KEYDOWN && !e.key.repeat) nd = (e.key.windowID == 7777) ? -1 : 1; if (nd == 1) { /* v076zd #4047-27: 안드로이드에 패드가 붙어 있으면 안내줄은 항상 패드 이름(adb·블루투스 키 입력으로 바뀌지 않음) */
+    { int nd = -1; if (e.type == SDL_KEYDOWN && !e.key.repeat) nd = (e.key.windowID == 7777 || (e.key.keysym.sym == SDLK_AC_BACK && ov::g_helpdev == 2)) ? -1 : 1; /* K-348: 손으로 쓰는 중의 시스템 뒤로 = 입력 장치 그대로 */ if (nd == 1) { /* v076zd #4047-27: 안드로이드에 패드가 붙어 있으면 안내줄은 항상 패드 이름(adb·블루투스 키 입력으로 바뀌지 않음) */
 #ifdef __ANDROID__
           if (SDL_NumJoysticks() > 0) nd = 0;   /* v076zs C: 패드가 붙어 있으면 키 입력도 「패드 조작」 — 터치(=2) 뒤 패드로 돌아오면 ← 화살표가 꺼지게 */
 #endif

@@ -79,3 +79,7 @@ soundfonts/
 /cache/
 /prebuilt/
 DOSBOX_X.lock.bak_*
+
+# local paths for tools/paths.sh
+/tools/paths.local.sh
+!/tools/android/icons/**/*.png

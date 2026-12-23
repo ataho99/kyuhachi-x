@@ -313,6 +313,34 @@ static void kha_ev_watch(const SDL_Event * e) {
     default: break;
     }
 }
+/* K-326: 앱에 든 기본 DB(gamedb.ini·gamedb_nk.tsv)는 앱이 새 판이면 교체한다. 지난번에 앱이 푼 내용(basedb_sha.tsv)과 다르면 사용자가 고친 것이므로 .old 로 남긴다(.old 가 있으면 날짜를 붙임).
+ * 기록이 없던 첫 번째는 고쳤는지 알 수 없어 늘 남긴다. */
+static void kha_basedb_update(const char * asset, const char * name) {
+    const std::string dst = gApp.exedir + "\\" + name, recf = gApp.exedir + "\\basedb_sha.tsv"; if (!plat::exists(dst)) return;
+    SDL_RWops * r = SDL_RWFromFile(asset, "rb"); if (!r) return; const Sint64 n = SDL_RWsize(r); if (n <= 0) { SDL_RWclose(r); return; }
+    std::string key = std::string(KH_VERSION) + ":" + std::to_string((long long)n); std::vector<char> b;
+    if (n < (1 << 20)) {   /* K-347: 작은 파일은 내용까지 본다 — 글자 수가 같은 고침(크기 그대로)을 놓치지 않게. 큰 목록(약 3MB)은 켤 때마다 읽지 않도록 크기만 */
+        b.resize((size_t)n); size_t got = 0; while (got < b.size()) { const size_t k = SDL_RWread(r, b.data() + got, 1, b.size() - got); if (!k) break; got += k; } if (got != b.size()) { SDL_RWclose(r); gh_log("base DB %s: asset read short, kept", name); return; }
+        key += ":" + aw::hex64(aw::fnv(std::string(b.data(), b.size())));
+    }
+    std::map<std::string, std::pair<std::string, std::string> > rec;
+    if (FILE * f = fopen(recf.c_str(), "rb")) { char ln[512]; while (fgets(ln, sizeof ln, f)) { std::string s = ln; while (!s.empty() && (s.back() == '\n' || s.back() == '\r')) s.pop_back(); const size_t a = s.find('\t'), b = a == std::string::npos ? a : s.find('\t', a + 1); if (b != std::string::npos) rec[s.substr(0, a)] = std::make_pair(s.substr(a + 1, b - a - 1), s.substr(b + 1)); } fclose(f); }
+    if (rec[name].first == key) { SDL_RWclose(r); return; }
+    if (b.empty()) { b.resize((size_t)n); size_t got = 0; while (got < b.size()) { const size_t k = SDL_RWread(r, b.data() + got, 1, b.size() - got); if (!k) break; got += k; } if (got != b.size()) { SDL_RWclose(r); gh_log("base DB %s: asset read short, kept", name); return; } } SDL_RWclose(r);
+    prof::Sha1 h; h.add((const uint8_t *)b.data(), b.size()); const std::string as = h.hex(), cur = prof::sha1_file(dst);
+    if (cur != as) {
+        if (cur != rec[name].second) {
+            std::string o = dst + ".old"; if (plat::exists(o)) { char d[24]; const time_t t = time(NULL); strftime(d, sizeof d, "-%Y%m%d", localtime(&t)); o += d; for (int i = 2; plat::exists(o) && i < 100; i++) o = dst + ".old" + d + "-" + std::to_string(i); }
+            if (std::rename(dst.c_str(), o.c_str()) != 0) { gh_log("base DB %s: cannot keep the previous file, not replaced", name); return; }
+            gh_log("base DB %s: previous file kept as %s", name, o.c_str());
+        }
+        const std::string tmp = dst + ".tmp"; FILE * f = fopen(tmp.c_str(), "wb"); const bool ok = f && fwrite(b.data(), 1, b.size(), f) == b.size(); if (f) fclose(f);
+        if (!ok) { std::remove(tmp.c_str()); gh_log("base DB %s: write failed", name); return; }
+        std::remove(dst.c_str()); if (std::rename(tmp.c_str(), dst.c_str()) != 0) { gh_log("base DB %s: replace failed", name); return; }
+        gh_log("base DB %s: replaced with the one in this app version (%s)", name, key.c_str());
+    }
+    rec[name] = std::make_pair(key, as); if (FILE * f = fopen(recf.c_str(), "wb")) { for (auto & kv : rec) fprintf(f, "%s\t%s\t%s\n", kv.first.c_str(), kv.second.first.c_str(), kv.second.second.c_str()); fclose(f); }
+}
 /* APK 에 든 기본 자원(글꼴·리듬 소리·셰이더·문구·게임 DB)을 앱 폴더로 한 번 풀어 둔다 — 이미 있는 파일은 건드리지 않는다. 사용자가 내부 저장소/Kyuhachi\fonts 에 넣은 글꼴이 먼저 쓰인다. */
 static void kha_seed_assets(void) {
     static const char * const T[][2] = {
@@ -341,11 +369,12 @@ static void kha_seed_assets(void) {
         { "kha/music/MIDI_출처.txt", "music\\MIDI_출처.txt" },
         { "kha/flags.ini", "res\\flags.ini" }, { "kha/gamecontrollerdb.txt", "res\\gamecontrollerdb.txt" },
         { "kha/strings_ko.txt", "strings_ko.txt" }, { "kha/strings_en.txt", "strings_en.txt" }, { "kha/strings_ja.txt", "strings_ja.txt" },
-        { "kha/gamedb.ini", "gamedb.ini" }, { "kha/gamedb_nk.tsv", "gamedb_nk.tsv" }, { "kha/gamedb_nk_boot.tsv", "gamedb_nk_boot.tsv" }, { "kha/gamedb_nk_stem.tsv", "gamedb_nk_stem.tsv" }, { "kha/library_meta.tsv", "library_meta.tsv" } };   /* v076zu #4102-48: 작품 제목·소개 표(앱 안 기본표) */   /* #L5: 기동 상태표(빌드 때 assets/kha 에 복사) */
+        { "kha/gamedb.ini", "gamedb.ini" }, { "kha/gamedb_nk.tsv", "gamedb_nk.tsv" }, { "kha/gamedb_ko.ini", "gamedb_ko.ini" }, { "kha/gamedb_nk_boot.tsv", "gamedb_nk_boot.tsv" }, { "kha/gamedb_nk_stem.tsv", "gamedb_nk_stem.tsv" }, { "kha/library_meta.tsv", "library_meta.tsv" } };   /* v076zu #4102-48: 작품 제목·소개 표(앱 안 기본표) */   /* #L5: 기동 상태표(빌드 때 assets/kha 에 복사) */
     /* K-171b: 앱 내장 풀기 대상(아래 T 표)은 앱 폴더 그대로 — khd::app_sub 으로만 짓는다 */
     plat::mkdir(gApp.exedir + "\\res"); plat::mkdir(khd::app_sub(gApp.exedir, "fonts")); plat::mkdir(khd::app_sub(gApp.exedir, "rhythm")); plat::mkdir(gApp.exedir + "\\res\\shaders"); plat::mkdir(khd::app_sub(gApp.exedir, "disk-noises")); plat::mkdir(gApp.exedir + "\\res\\fonts\\menu"); plat::mkdir(khd::app_sub(gApp.exedir, "music"));   /* K-109: music 폴더도 미리 만든다 */
     int made = 0, have = 0, miss = 0;
     for (auto & p : T) {
+        if (!strcmp(p[1], "gamedb.ini") || !strcmp(p[1], "gamedb_nk.tsv") || !strcmp(p[1], "gamedb_ko.ini")) kha_basedb_update(p[0], p[1]);   /* K-326 */
         std::string dst = gApp.exedir + "\\" + p[1]; if (plat::exists(dst) && strncmp(p[1], "strings_", 8) != 0 && strncmp(p[1], "gamedb_nk_boot", 14) != 0 && strncmp(p[1], "gamedb_nk_stem", 14) != 0 && strncmp(p[1], "library_meta", 12) != 0 && strncmp(p[1], "res\\shaders\\pc98_crt", 20) != 0 && strncmp(p[1], "res\\fonts\\menu\\", 15) != 0 && strncmp(p[1], "res\\fonts\\kr_mg15", 17) != 0) { have++; continue; }   /* 4: 문구 파일은 APK 것으로 매번 갱신(사용자 덮어쓰기는 strings.txt) */
         SDL_RWops * r = SDL_RWFromFile(p[0], "rb"); if (!r) { miss++; continue; }
         Sint64 n = SDL_RWsize(r); std::vector<char> b; if (n > 0) { b.resize((size_t)n); size_t got = SDL_RWread(r, b.data(), 1, (size_t)n); b.resize(got); } SDL_RWclose(r);

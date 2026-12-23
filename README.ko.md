@@ -7,7 +7,7 @@
 
 [![Downloads](https://img.shields.io/github/downloads/ataho99/kyuhachi-x/total?label=downloads)](https://github.com/ataho99/kyuhachi-x/releases)
 [![Latest](https://img.shields.io/github/downloads/ataho99/kyuhachi-x/latest/total?label=latest)](https://github.com/ataho99/kyuhachi-x/releases/latest)
-![version](https://img.shields.io/badge/version-v0.8.1-ff4d6d)
+![version](https://img.shields.io/badge/version-v0.8.2-ff4d6d)
 ![platform](https://img.shields.io/badge/platform-Windows%20%7C%20Android-0078d4)
 ![engine](https://img.shields.io/badge/engine-DOSBox--X%20core-6c5ce7)
 ![license](https://img.shields.io/badge/license-GPL--2.0-2ea44f)
@@ -16,7 +16,7 @@
 
 ![큐하치 X 작품 목록](docs/img/screenshot-list-ko.png)
 
-**[⬇ 최신 릴리스 받기 (`KyuhachiX-v0.8.1-windows.zip` · `KyuhachiX-v0.8.1-android.apk`)](https://github.com/ataho99/kyuhachi-x/releases/latest)**
+**[⬇ 최신 릴리스 받기 (`KyuhachiX-v0.8.2-windows.zip` · `KyuhachiX-v0.8.2-android.apk`)](https://github.com/ataho99/kyuhachi-x/releases/latest)**
 
 **[💖 후원](https://litt.ly/smash99)** · **[☕ Ko-fi](https://ko-fi.com/smash99)** — 도구 개발을 돕습니다. 게임 파일은 배포하지 않습니다.
 
@@ -33,6 +33,21 @@
 - **이어하기** — 빠른 저장·불러오기와 슬롯. 이어하기 뒤에 현재 소리·설정이 다시 적용됩니다.
 - **패드 우선** — 일본식 확인/취소, 전부 재설정 가능 ([조작](docs/controls.md)).
 - **픽셀 퍼펙트 화면** — 정수 배율, 화면비 모드, 선택형 CRT 셰이더.
+
+## v0.8.2 새 기능 — 어디에 있나
+
+| 기능 | 찾는 곳 |
+|---|---|
+| **한글판 275개의 제목·소개** 내장 | 작품 선택. 따로 할 일 없이 디스크 이미지를 보고 알아봅니다 |
+| **패치 만든 이와 버전** | 작품을 고르면 정보 칸의 제목 바로 아래에 나옵니다. 같은 게임의 다른 패치판을 가를 때 보세요 |
+| **듀얼 / 싱글 화면** (두 화면 기기) | 설정 > 화면 > 화면 구성. 싱글로 두면 아래 화면에 공략집 같은 다른 앱을 띄울 수 있습니다 |
+| **특별 설정** (필요한 게임만) | 그 게임을 처음 켤 때 한 번 묻습니다. 바꾸려면 이 작품 > 이 작품 설정 > 시스템 > 특별 설정 |
+| **정사각 화면에서 그림 위치** | 설정 > 화면 > 화면 위치 · 세로 이동. 1:1 에 가까운 화면이면 4:3 에서도 나옵니다 |
+| **내 게임 DB 넣기** | `db` 폴더에 `.ini` 파일을 넣고 작품 추가 > 목록 갱신 ([설명서](docs/EXTRA_DB.md)) |
+
+게임마다 왜 안 됐고 어떻게 고쳤는지는 [게임별 수정 기록](docs/GAME_FIXES.md)에 있습니다.
+
+AYN 토르에서 아래 화면을 만진 뒤 패드가 게임에 안 먹으면 위 화면을 한 번 누르거나, 「듀얼 스크린 제어」 앱의 초점 모드를 위쪽 화면에 잠그세요.
 
 ## 설치
 

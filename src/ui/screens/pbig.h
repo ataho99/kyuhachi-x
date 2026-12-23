@@ -47,7 +47,7 @@ static void pb_draw(Ui & U, Canvas & c, const std::vector<PBRow> & rows, int sel
         const uint32_t fg = on ? K : (w.dim ? GY : (w.col ? w.col : CY)), bg = on ? WH : K;
         if (on) c.pfill(X0, Y0, X0 + cw, Y0 + rh, WH);
         pb_ob(c, X0, Y0, cw, rh, on ? K : WH);
-        const int maxw = cw - 24;
+        const int maxw = cw - 24; int za0 = 0, za1 = 0, zb0 = 0, zb1 = 0; const int FG = 40;   /* K-340: ◀ ▶ 를 누르는 자리(실제 픽셀, 손가락 여유 FG). 그 밖 = 이름 쪽 */
         if (!w.b.empty() && w.tri && w.bar >= 0) {   /* v076zn: 슬라이더 줄 = 이름 ◀ ■■■□□ 70 ▶ (한 줄, 안 들어가면 이름 위·막대 아래) */
             const int NB = 10; int nn = 3; std::string a = w.a; const int th = 32, aw = 16 + 14, bw = 14, bg_ = 4, barw = NB * bw + (NB - 1) * bg_;
             const int numw = tw(w.b) * 2; const int right_ = 20 + 2 * aw + barw + 12 + numw;
@@ -59,7 +59,7 @@ static void pb_draw(Ui & U, Canvas & c, const std::vector<PBRow> & rows, int sel
             const int fillb = (int)(w.bar * NB + 0.5); const int bx0 = ax + aw;
             for (int q = 0; q < NB; q++) { const int bx = bx0 + q * (bw + bg_); if (q < fillb) c.pfill(bx, by + 4, bx + bw, by + th - 4, fg); else { c.pfill(bx, by + 4, bx + bw, by + 6, fg); c.pfill(bx, by + th - 6, bx + bw, by + th - 4, fg); c.pfill(bx, by + 4, bx + 2, by + th - 4, fg); c.pfill(bx + bw - 2, by + 4, bx + bw, by + th - 4, fg); } }
             const int nx = bx0 + barw + 12; pb_text(c, nx, by + (th - 32) / 2, w.b, 2, fg, bg);
-            pb_tri(c, nx + numw + 6, by, th, true, fg);
+            pb_tri(c, nx + numw + 6, by, th, true, fg); za0 = ax - FG; za1 = zb0 = (ax + nx + numw + 6 + th / 2) / 2; zb1 = X0 + cw;
         } else if (!w.b.empty() && w.tri) {   /* 값 칸: 한 줄 = 이름 ◀ 값 ▶ (#4078-2). 한 줄에 안 들어가면 이름 위·값 아래 */
             int nn = 3, nv = 3; std::string a = w.a, b = w.b; const int gap = 40;
             auto need_ = [&]() { return tw(a) * nn + tw(b) * nv + 2 * (16 * nv / 2 + 18) + gap + 40; };
@@ -67,12 +67,12 @@ static void pb_draw(Ui & U, Canvas & c, const std::vector<PBRow> & rows, int sel
             if (need_() <= cw) {
                 const int th = 16 * nv, ty = cy - th / 2, aw = 16 * nv / 2 + 18, vx = X0 + cw - 20 - (tw(b) * nv + 2 * aw);
                 pb_text(c, X0 + 20, cy - 8 * nn, a, nn, fg, bg);
-                pb_tri(c, vx, ty, th, false, fg); pb_text(c, vx + aw, ty, b, nv, fg, bg); pb_tri(c, vx + aw + tw(b) * nv + 18 - th / 2 + th / 2, ty, th, true, fg);
+                pb_tri(c, vx, ty, th, false, fg); pb_text(c, vx + aw, ty, b, nv, fg, bg); pb_tri(c, vx + aw + tw(b) * nv + 18 - th / 2 + th / 2, ty, th, true, fg); za0 = vx - FG; za1 = zb0 = vx + aw + tw(b) * nv / 2; zb1 = X0 + cw;
             } else {
                 int n1 = 3, n2 = 3; a = pb_fitn(w.a, n1, maxw); b = pb_fitn(w.b, n2, maxw - 2 * (16 * n2 + 24));
                 const int th = 16 * n1 + 8 + 16 * n2, ty0 = cy - th / 2; pb_text(c, cx - tw(a) * n1 / 2, ty0, a, n1, fg, bg);
                 const int vy = ty0 + 16 * n1 + 8, th2 = 16 * n2; pb_text(c, cx - tw(b) * n2 / 2, vy, b, n2, fg, bg);
-                pb_tri(c, X0 + 24, vy, th2, false, fg); pb_tri(c, X0 + cw - 24 - th2 / 2, vy, th2, true, fg);
+                pb_tri(c, X0 + 24, vy, th2, false, fg); pb_tri(c, X0 + cw - 24 - th2 / 2, vy, th2, true, fg); za0 = X0; za1 = X0 + 24 + th2 / 2 + FG; zb0 = X0 + cw - 24 - th2 / 2 - FG; zb1 = X0 + cw;
             }
         } else if (!w.b.empty()) {   /* 이름 + 작은 둘째 줄 */
             int nm = rh >= 80 ? 3 : (rh >= 60 ? 2 : 1), ns = nm == 3 ? 2 : 1; const std::string a = pb_fitn(w.a, nm, maxw), b = pb_fitn(w.b, ns, maxw);
@@ -82,7 +82,7 @@ static void pb_draw(Ui & U, Canvas & c, const std::vector<PBRow> & rows, int sel
             int nm = rh >= 80 ? 3 : (rh >= 60 ? 2 : 1); const std::string a = pb_fitn(w.a, nm, maxw);
             pb_text(c, cx - tw(a) * nm / 2, cy - 8 * nm, a, nm, fg, bg);
         }
-        if (touch && w.hit >= 0) { Ui::Hit ht = { (int)floorf((float)(X0 - RX) / c.k), (int)floorf((float)Y0 * 400.0f / (float)PHr), (int)ceilf((float)cw / c.k), (int)ceilf((float)rh * 400.0f / (float)PHr), w.hit, sel }; U.hits.push_back(ht); }
+        if (touch && w.hit >= 0) { Ui::Hit ht = { (int)floorf((float)(X0 - RX) / c.k), (int)floorf((float)Y0 * 400.0f / (float)PHr), (int)ceilf((float)cw / c.k), (int)ceilf((float)rh * 400.0f / (float)PHr), w.hit, sel }; if (zb1 > 0) { ht.la0 = (int)((float)(za0 - RX) / c.k); ht.la1 = (int)((float)(za1 - RX) / c.k); ht.ra0 = (int)((float)(zb0 - RX) / c.k); ht.ra1 = (int)ceilf((float)(zb1 - RX) / c.k); } U.hits.push_back(ht); }
     }
     for (size_t i = 0; i < fl.size(); i++) pb_text(c, RX + mg + 12, PHr - mg - footH + 10 + (int)i * 36, fl[i], 2, GY, NOBG);
 }

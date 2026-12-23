@@ -1,0 +1,505 @@
+symbol	kind	prefix	demangled
+DOSBoxTTFbi	data	추가-c2	-
+FT_Done_Face	func	FT_	FT_Done_Face
+FT_Done_FreeType	func	FT_	FT_Done_FreeType
+FT_Done_Glyph	func	FT_	FT_Done_Glyph
+FT_Get_Char_Index	func	FT_	FT_Get_Char_Index
+FT_Get_Glyph	func	FT_	FT_Get_Glyph
+FT_Get_Kerning	func	FT_	FT_Get_Kerning
+FT_Glyph_Stroke	func	FT_	FT_Glyph_Stroke
+FT_Glyph_To_Bitmap	func	FT_	FT_Glyph_To_Bitmap
+FT_Init_FreeType	func	FT_	FT_Init_FreeType
+FT_Library_Version	func	FT_	FT_Library_Version
+FT_Load_Glyph	func	FT_	FT_Load_Glyph
+FT_MulFix	func	FT_	FT_MulFix
+FT_New_Face	func	FT_	FT_New_Face
+FT_New_Memory_Face	func	FT_	FT_New_Memory_Face
+FT_Open_Face	func	FT_	FT_Open_Face
+FT_Outline_Transform	func	FT_	FT_Outline_Transform
+FT_Render_Glyph	func	FT_	FT_Render_Glyph
+FT_Set_Char_Size	func	FT_	FT_Set_Char_Size
+FT_Set_Charmap	func	FT_	FT_Set_Charmap
+FT_Set_Pixel_Sizes	func	FT_	FT_Set_Pixel_Sizes
+FT_Set_Transform	func	FT_	FT_Set_Transform
+FT_Stroker_Done	func	FT_	FT_Stroker_Done
+FT_Stroker_New	func	FT_	FT_Stroker_New
+FT_Stroker_Set	func	FT_	FT_Stroker_Set
+SDL_CDROMInit	func	SDL	SDL_CDROMInit
+SDL_CDROMQuit	func	SDL	SDL_CDROMQuit
+SDL_CreateThreadInternal	func	SDL	SDL_CreateThreadInternal
+TTF_FontAscent	func	추가-c2	-
+TTF_SizeUNICODE	func	추가-c2	-
+ZSTD_trace_decompress_begin	func	ZSTD	ZSTD_trace_decompress_begin
+ZSTD_trace_decompress_end	func	ZSTD	ZSTD_trace_decompress_end
+_Unwind_Resume	func	기타	_Unwind_Resume
+_Z10GFX_GetRGBhhh	func	추가-c2	-
+_Z10GetTTFFacev	func	추가-c2	-
+_Z10MAPPER_Runb	func	추가-c2	-
+_Z10VOGL_Resetv	func	VOODOO/VOGL	VOGL_Reset()
+_Z11GFX_GetSizeRiS_Rb	func	추가-c2	-
+_Z11MAPPER_Initv	func	추가-c2	-
+_Z11SERIAL_openPKcPP8_COMPORT	func	SERIAL/NET	SERIAL_open(char const*, _COMPORT**)
+_Z11setScanCodeP12Section_prop	func	기타	setScanCode(Section_prop*)
+_Z11show_promptv	func	추가-c2	-
+_Z11voodoo_initi	func	VOODOO/VOGL	voodoo_init(int)
+_Z12GFX_SetTitleiixb	func	추가-c2	-
+_Z12GFX_TearDownv	func	추가-c2	-
+_Z12GetNumScreenv	func	추가-c2	-
+_Z12Mouse_Selectiiiiiib	func	기타	Mouse_Select(int, int, int, int, int, int, bool)
+_Z12OpenGL_usingv	func	추가-c2	-
+_Z12ReloadMapperP12Section_propb	func	추가-c2	-
+_Z12SERIAL_closeP8_COMPORT	func	SERIAL/NET	SERIAL_close(_COMPORT*)
+_Z12SetBlinkRateP12Section_prop	func	추가-c2	-
+_Z12clear_screenv	func	추가-c2	-
+_Z12dos_ver_menub	func	추가-c2	-
+_Z12loadScanCodev	func	기타	loadScanCode()
+_Z12ttf_setlinesii	func	추가-c2	-
+_Z12voodoo_leavev	func	VOODOO/VOGL	voodoo_leave()
+_Z13GFX_EndUpdatePKt	func	추가-c2	-
+_Z13SERIAL_setDTRP8_COMPORTb	func	SERIAL/NET	SERIAL_setDTR(_COMPORT*, bool)
+_Z13SERIAL_setRTSP8_COMPORTb	func	SERIAL/NET	SERIAL_setRTS(_COMPORT*, bool)
+_Z13change_outputi	func	추가-c2	-
+_Z13resetFontSizev	func	추가-c2	-
+_Z13ttf_switch_onb	func	추가-c2	-
+_Z14AllocCallback2v	func	추가-c2	-
+_Z14Direct3D_usingv	func	추가-c2	-
+_Z14LocalPipe_OpenRKNSt6__ndk112basic_stringIcNS_11char_traitsIcEENS_9allocatorIcEEEEbj	func	SERIAL/NET	LocalPipe_Open(std::__ndk1::basic_string<char, std::__ndk1::char_traits<char>, std::__ndk1::allocator<char>> const&, bool, unsigned int)
+_Z14MIDI_Availablev	func	MIDI	MIDI_Available()
+_Z14MOUSE_IsLockedv	func	추가-c2	-
+_Z14Mouse_AutoLockb	func	추가-c2	-
+_Z14Mouse_IsLockedv	func	추가-c2	-
+_Z14VOGL_BeginModei	func	VOODOO/VOGL	VOGL_BeginMode(int)
+_Z14refreshExtCharv	func	추가-c2	-
+_Z14setAspectRatioP12Section_prop	func	추가-c2	-
+_Z14setTTFCodePagev	func	추가-c2	-
+_Z14ttf_switch_offb	func	추가-c2	-
+_Z14zipOutOpenFilePvPKcR12zip_fileinfob	func	추가-c2	-
+_Z15GFX_DrawSDLMenuR10DOSBoxMenuRNS_11displaylistE	func	추가-c2	-
+_Z15GFX_LogSDLStatev	func	추가-c2	-
+_Z15GFX_LosingFocusv	func	추가-c2	-
+_Z15GFX_ResetScreenv	func	추가-c2	-
+_Z15GFX_RestoreModev	func	추가-c2	-
+_Z15GFX_StartUpdateRPhRy	func	추가-c2	-
+_Z15MAPPER_AutoTypeRNSt6__ndk16vectorINS_12basic_stringIcNS_11char_traitsIcEENS_9allocatorIcEEEENS4_IS6_EEEEjjb	func	추가-c2	-
+_Z15MIDI_RawOutByteh	func	MIDI	MIDI_RawOutByte(unsigned char)
+_Z15RENDER_CallBack23GFX_CallBackFunctions_t	func	추가-c2	-
+_Z15SERIAL_sendcharP8_COMPORTc	func	SERIAL/NET	SERIAL_sendchar(_COMPORT*, char)
+_Z15SERIAL_setBREAKP8_COMPORTb	func	SERIAL/NET	SERIAL_setBREAK(_COMPORT*, bool)
+_Z15SetOutputSwitchPKc	func	추가-c2	-
+_Z15VOGL_Initializev	func	VOODOO/VOGL	VOGL_Initialize()
+_Z15voodoo_activatev	func	VOODOO/VOGL	voodoo_activate()
+_Z15voodoo_shutdownv	func	VOODOO/VOGL	voodoo_shutdown()
+_Z16GFX_CaptureMouseb	func	추가-c2	-
+_Z16GFX_CaptureMousev	func	추가-c2	-
+_Z16GFX_EndTextLinesb	func	추가-c2	-
+_Z16GFX_IsFullscreenv	func	추가-c2	-
+_Z16GFX_ReleaseMousev	func	추가-c2	-
+_Z16GFX_SDL_Overscanv	func	추가-c2	-
+_Z16GetGameState_Runv	func	추가-c2	-
+_Z16MIDI_ListHandlerP7ProgramPKc	func	MIDI	MIDI_ListHandler(Program*, char const*)
+_Z16POD_Load_SdlmainRNSt6__ndk113basic_istreamIcNS_11char_traitsIcEEEE	func	추가-c2	-
+_Z16POD_Save_SdlmainRNSt6__ndk113basic_ostreamIcNS_11char_traitsIcEEEE	func	추가-c2	-
+_Z16SetDisplayNumberi	func	추가-c2	-
+_Z16SetGameState_Runi	func	추가-c2	-
+_Z16VOGL_FlagFeaturej	func	VOODOO/VOGL	VOGL_FlagFeature(unsigned int)
+_Z16VOGL_SetDrawModeb	func	VOODOO/VOGL	VOGL_SetDrawMode(bool)
+_Z16VOGL_SetReadModeb	func	VOODOO/VOGL	VOGL_SetReadMode(bool)
+_Z16systemmessageboxPKcS0_S0_S0_i	func	추가-c2	-
+_Z16ttf_reset_colorsv	func	추가-c2	-
+_Z17GFX_GetSizeAndPosRiS_S_S_Rb	func	추가-c2	-
+_Z17GFX_SetResizeableb	func	추가-c2	-
+_Z17GetMaxWidthHeightPjS_	func	추가-c2	-
+_Z17MAPPER_CheckEventP9SDL_Event	func	추가-c2	-
+_Z17SERIAL_getextcharP8_COMPORT	func	SERIAL/NET	SERIAL_getextchar(_COMPORT*)
+_Z17SaveGameState_Runv	func	추가-c2	-
+_Z17VOGL_CheckFeaturej	func	VOODOO/VOGL	VOGL_CheckFeature(unsigned int)
+_Z17VOGL_SetAlphaModeijjjj	func	VOODOO/VOGL	VOGL_SetAlphaMode(int, unsigned int, unsigned int, unsigned int, unsigned int)
+_Z17VOGL_SetDepthModeii	func	VOODOO/VOGL	VOGL_SetDepthMode(int, int)
+_Z17sdl_wait_on_errorv	func	추가-c2	-
+_Z17voodoo_set_windowv	func	VOODOO/VOGL	voodoo_set_window()
+_Z17zipSetCurrentTimeR12zip_fileinfo	func	추가-c2	-
+_Z18CaptureMouseNotifyb	func	추가-c2	-
+_Z18GetDrawWidthHeightPjS_	func	추가-c2	-
+_Z18MAPPER_LosingFocusv	func	추가-c2	-
+_Z18SDL_GL_SwapBuffersv	func	추가-c2	-
+_Z19MODEM_ReadPhonebookRKNSt6__ndk112basic_stringIcNS_11char_traitsIcEENS_9allocatorIcEEEE	func	SERIAL/NET	MODEM_ReadPhonebook(std::__ndk1::basic_string<char, std::__ndk1::char_traits<char>, std::__ndk1::allocator<char>> const&)
+_Z19VOGL_ClearBeginModev	func	VOODOO/VOGL	VOGL_ClearBeginMode()
+_Z19update_dos_ems_menuv	func	추가-c2	-
+_Z19voodoo_vblank_flushv	func	VOODOO/VOGL	voodoo_vblank_flush()
+_Z20GFX_SetSDLWindowModett12SCREEN_TYPES	func	추가-c2	-
+_Z20GFX_SwitchFullScreenv	func	추가-c2	-
+_Z20KeyboardLayoutDetectv	func	추가-c2	-
+_Z20MODEM_ClearPhonebookv	func	SERIAL/NET	MODEM_ClearPhonebook()
+_Z20set_eventbutton_textPKcS0_	func	추가-c2	-
+_Z21GFX_ForceRedrawScreenv	func	추가-c2	-
+_Z21GFX_PreventFullscreenb	func	추가-c2	-
+_Z21MAPPER_ReleaseAllKeysv	func	추가-c2	-
+_Z21RENDER_SetForceUpdateb	func	추가-c2	-
+_Z21SDL_rect_cliptoscreenR8SDL_Rect	func	추가-c2	-
+_Z21SERIAL_getErrorStringPcm	func	SERIAL/NET	SERIAL_getErrorString(char*, unsigned long)
+_Z21SERIAL_getmodemstatusP8_COMPORT	func	SERIAL/NET	SERIAL_getmodemstatus(_COMPORT*)
+_Z21SetWindowTransparencyi	func	추가-c2	-
+_Z21VOGL_SetColorMaskModebb	func	VOODOO/VOGL	VOGL_SetColorMaskMode(bool, bool)
+_Z21VOGL_SetDepthMaskModeb	func	VOODOO/VOGL	VOGL_SetDepthMaskMode(bool)
+_Z22OpenEthernetConnectionNSt6__ndk112basic_stringIcNS_11char_traitsIcEENS_9allocatorIcEEEE	func	SERIAL/NET	OpenEthernetConnection(std::__ndk1::basic_string<char, std::__ndk1::char_traits<char>, std::__ndk1::allocator<char>>)
+_Z22UpdateKeyboardLEDStatey	func	추가-c2	-
+_Z22UpdateWindowDimensionsv	func	추가-c2	-
+_Z22update_bindbutton_textv	func	추가-c2	-
+_Z23GFX_ForceFullscreenExitv	func	추가-c2	-
+_Z23GFX_SetSDLSurfaceWindowtt	func	추가-c2	-
+_Z24GFX_GetPreventFullscreenv	func	추가-c2	-
+_Z24SERIAL_setCommParametersP8_COMPORTicii	func	SERIAL/NET	SERIAL_setCommParameters(_COMPORT*, int, char, int, int)
+_Z24voodoo_update_dimensionsv	func	VOODOO/VOGL	voodoo_update_dimensions()
+_Z25GFX_UpdateSDLCaptureStatev	func	추가-c2	-
+_Z25MAPPER_TriggerEventByNameRKNSt6__ndk112basic_stringIcNS_11char_traitsIcEENS_9allocatorIcEEEE	func	추가-c2	-
+_Z27GFX_LazyFullscreenRequestedv	func	추가-c2	-
+_Z27GFX_SwitchFullscreenNoResetv	func	추가-c2	-
+_Z28MIDI_GUI_OnSectionPropChangeP7Section	func	MIDI	MIDI_GUI_OnSectionPropChange(Section*)
+_Z31CPU_Core_Dyn_X86_SaveDHFPUStatev	func	기타	CPU_Core_Dyn_X86_SaveDHFPUState()
+_Z34CPU_Core_Dyn_X86_RestoreDHFPUStatev	func	기타	CPU_Core_Dyn_X86_RestoreDHFPUState()
+_Z8GFX_Stopv	func	추가-c2	-
+_Z8setlinesPKc	func	추가-c2	-
+_Z8toOutputPKc	func	추가-c2	-
+_Z8voodoo_rj	func	VOODOO/VOGL	voodoo_r(unsigned int)
+_Z8voodoo_wjjj	func	VOODOO/VOGL	voodoo_w(unsigned int, unsigned int, unsigned int)
+_Z9CheckQuitv	func	추가-c2	-
+_Z9MIDI_Initv	func	MIDI	MIDI_Init()
+_Z9TTF_usingv	func	추가-c2	-
+_Z9setColorsPKci	func	추가-c2	-
+_Z9setTTFMapb	func	추가-c2	-
+_Z9ttf_resetv	func	추가-c2	-
+_ZL9gh_msgboxPKc	func	추가-c2	-
+_ZN12CSerialModemC1EyP11CommandLine	func	기타	CSerialModem::CSerialModem(unsigned long long, CommandLine*)
+_ZN13Overlay_Drive11GetHostNameEPKc	func	추가-c2	-
+_ZN13Overlay_DriveC1EPKcS1_thtthRhRNSt6__ndk16vectorINS3_12basic_stringIcNS3_11char_traitsIcEENS3_9allocatorIcEEEENS8_ISA_EEEE	func	추가-c2	-
+_ZN14ncr8496_deviceC1ERK14machine_configPKcP8device_tj	func	기타	ncr8496_device::ncr8496_device(machine_config const&, char const*, device_t*, unsigned int)
+_ZN14saa1099_device6data_wEiih	func	saa1099	saa1099_device::data_w(int, int, unsigned char)
+_ZN14saa1099_device9LoadStateERNSt6__ndk113basic_istreamIcNS0_11char_traitsIcEEEE	func	saa1099	saa1099_device::LoadState(std::__ndk1::basic_istream<char, std::__ndk1::char_traits<char>>&)
+_ZN14saa1099_device9SaveStateERNSt6__ndk113basic_ostreamIcNS0_11char_traitsIcEEEE	func	saa1099	saa1099_device::SaveState(std::__ndk1::basic_ostream<char, std::__ndk1::char_traits<char>>&)
+_ZN14saa1099_device9control_wEiih	func	saa1099	saa1099_device::control_w(int, int, unsigned char)
+_ZN14saa1099_deviceC1ERK14machine_configPKcP8device_tj	func	saa1099	saa1099_device::saa1099_device(machine_config const&, char const*, device_t*, unsigned int)
+_ZN14sn76496_deviceC1ERK14machine_configPKcP8device_tj	func	sn76496	sn76496_device::sn76496_device(machine_config const&, char const*, device_t*, unsigned int)
+_ZN15NETClientSocket11FlushBufferEv	func	SERIAL/NET	NETClientSocket::FlushBuffer()
+_ZN15NETClientSocket16NETClientFactoryE12SocketTypesEPKct	func	SERIAL/NET	NETClientSocket::NETClientFactory(SocketTypesE, char const*, unsigned short)
+_ZN15NETClientSocket16SendByteBufferedEh	func	SERIAL/NET	NETClientSocket::SendByteBuffered(unsigned char)
+_ZN15NETClientSocket17SetSendBufferSizeEm	func	SERIAL/NET	NETClientSocket::SetSendBufferSize(unsigned long)
+_ZN15NETServerSocket16NETServerFactoryE12SocketTypesEtPKc	func	SERIAL/NET	NETServerSocket::NETServerFactory(SocketTypesE, unsigned short, char const*)
+_ZN19sn76496_base_device18convert_samplerateEi	func	sn76496	sn76496_base_device::convert_samplerate(int)
+_ZN19sn76496_base_device5writeEh	func	sn76496	sn76496_base_device::write(unsigned char)
+_ZN19sn76496_base_device9LoadStateERNSt6__ndk113basic_istreamIcNS0_11char_traitsIcEEEE	func	sn76496	sn76496_base_device::LoadState(std::__ndk1::basic_istream<char, std::__ndk1::char_traits<char>>&)
+_ZN19sn76496_base_device9SaveStateERNSt6__ndk113basic_ostreamIcNS0_11char_traitsIcEEEE	func	sn76496	sn76496_base_device::SaveState(std::__ndk1::basic_ostream<char, std::__ndk1::char_traits<char>>&)
+_ZN4SID213enable_filterEb	func	SID	SID2::enable_filter(bool)
+_ZN4SID214set_chip_modelE10chip_model	func	SID	SID2::set_chip_model(chip_model)
+_ZN4SID222enable_external_filterEb	func	SID	SID2::enable_external_filter(bool)
+_ZN4SID223set_sampling_parametersEd15sampling_methodddd	func	SID	SID2::set_sampling_parameters(double, sampling_method, double, double, double)
+_ZN4SID24readEj	func	SID	SID2::read(unsigned int)
+_ZN4SID25clockERiPsii	func	SID	SID2::clock(int&, short*, int, int)
+_ZN4SID25writeEjj	func	SID	SID2::write(unsigned int, unsigned int)
+_ZN4SID2C1Ev	func	SID	SID2::SID2()
+_ZN4SID2D1Ev	func	SID	SID2::~SID2()
+_ZN4xbrz5scaleEmPKjPjiiNS_11ColorFormatERKNS_9ScalerCfgEii	func	xBRZ	xbrz::scale(unsigned long, unsigned int const*, unsigned int*, int, int, xbrz::ColorFormat, xbrz::ScalerCfg const&, int, int)
+_ZN6CS423112SetMixerShimEb	func	CS4231	CS4231::SetMixerShim(bool)
+_ZN6CS423113SetDacChannelEP12MixerChannel	func	CS4231	CS4231::SetDacChannel(MixerChannel*)
+_ZN6CS423114SetPlaybackDMAEh	func	CS4231	CS4231::SetPlaybackDMA(unsigned char)
+_ZN6CS42315ResetEv	func	CS4231	CS4231::Reset()
+_ZN6CS42316SetAuxEj13CS4231AuxDest	func	CS4231	CS4231::SetAux(unsigned int, CS4231AuxDest)
+_ZN6CS42316SetIRQEh	func	CS4231	CS4231::SetIRQ(unsigned char)
+_ZN6CS42318GenerateEPsy	func	CS4231	CS4231::Generate(short*, unsigned long long)
+_ZN6CS42318ReadPortEh	func	CS4231	CS4231::ReadPort(unsigned char)
+_ZN6CS42319WritePortEhh	func	CS4231	CS4231::WritePort(unsigned char, unsigned char)
+_ZN6CS4231C1Ev	func	CS4231	CS4231::CS4231()
+_ZN6CS4231D1Ev	func	CS4231	CS4231::~CS4231()
+_ZN7MT32Emu10FileStream4openEPKc	func	MT32	MT32Emu::FileStream::open(char const*)
+_ZN7MT32Emu10FileStreamC1Ev	func	MT32	MT32Emu::FileStream::FileStream()
+_ZN7MT32Emu18LA32IntPartialPair10initTablesERKNS_6TablesE	func	MT32	MT32Emu::LA32IntPartialPair::initTables(MT32Emu::Tables const&)
+_ZN7MT32Emu18LA32IntPartialPair13nextOutSampleEv	func	MT32	MT32Emu::LA32IntPartialPair::nextOutSample()
+_ZN7MT32Emu18LA32IntPartialPair18generateNextSampleENS_15LA32PartialPair8PairTypeEjtj	func	MT32	MT32Emu::LA32IntPartialPair::generateNextSample(MT32Emu::LA32PartialPair::PairType, unsigned int, unsigned short, unsigned int)
+_ZN7MT32Emu19SampleRateConverter16getOutputSamplesEPfj	func	MT32	MT32Emu::SampleRateConverter::getOutputSamples(float*, unsigned int)
+_ZN7MT32Emu19SampleRateConverter16getOutputSamplesEPsj	func	MT32	MT32Emu::SampleRateConverter::getOutputSamples(short*, unsigned int)
+_ZN7MT32Emu19SampleRateConverter23getBestAnalogOutputModeEd	func	MT32	MT32Emu::SampleRateConverter::getBestAnalogOutputMode(double)
+_ZN7MT32Emu19SampleRateConverter28getSupportedOutputSampleRateEd	func	MT32	MT32Emu::SampleRateConverter::getSupportedOutputSampleRate(double)
+_ZN7MT32Emu19SampleRateConverterC1ERNS_5SynthEdNS_27SamplerateConversionQualityE	func	MT32	MT32Emu::SampleRateConverter::SampleRateConverter(MT32Emu::Synth&, double, MT32Emu::SamplerateConversionQuality)
+_ZN7MT32Emu19SampleRateConverterD1Ev	func	MT32	MT32Emu::SampleRateConverter::~SampleRateConverter()
+_ZN7MT32Emu20LA32FloatPartialPair10initTablesERKNS_6TablesE	func	MT32	MT32Emu::LA32FloatPartialPair::initTables(MT32Emu::Tables const&)
+_ZN7MT32Emu20LA32FloatPartialPair13nextOutSampleEv	func	MT32	MT32Emu::LA32FloatPartialPair::nextOutSample()
+_ZN7MT32Emu20LA32FloatPartialPair18generateNextSampleENS_15LA32PartialPair8PairTypeEjtj	func	MT32	MT32Emu::LA32FloatPartialPair::generateNextSample(MT32Emu::LA32PartialPair::PairType, unsigned int, unsigned short, unsigned int)
+_ZN7MT32Emu20MidiStreamParserImpl11parseStreamEPKhj	func	MT32	MT32Emu::MidiStreamParserImpl::parseStream(unsigned char const*, unsigned int)
+_ZN7MT32Emu20MidiStreamParserImpl19processShortMessageEj	func	MT32	MT32Emu::MidiStreamParserImpl::processShortMessage(unsigned int)
+_ZN7MT32Emu20MidiStreamParserImplD2Ev	func	MT32	MT32Emu::MidiStreamParserImpl::~MidiStreamParserImpl()
+_ZN7MT32Emu23DefaultMidiStreamParser10printDebugEPKc	func	MT32	MT32Emu::DefaultMidiStreamParser::printDebug(char const*)
+_ZN7MT32Emu23DefaultMidiStreamParser11handleSysexEPKhj	func	MT32	MT32Emu::DefaultMidiStreamParser::handleSysex(unsigned char const*, unsigned int)
+_ZN7MT32Emu23DefaultMidiStreamParser12setTimestampEj	func	MT32	MT32Emu::DefaultMidiStreamParser::setTimestamp(unsigned int)
+_ZN7MT32Emu23DefaultMidiStreamParser14resetTimestampEv	func	MT32	MT32Emu::DefaultMidiStreamParser::resetTimestamp()
+_ZN7MT32Emu23DefaultMidiStreamParser18handleShortMessageEj	func	MT32	MT32Emu::DefaultMidiStreamParser::handleShortMessage(unsigned int)
+_ZN7MT32Emu23DefaultMidiStreamParser27handleSystemRealtimeMessageEh	func	MT32	MT32Emu::DefaultMidiStreamParser::handleSystemRealtimeMessage(unsigned char)
+_ZN7MT32Emu23DefaultMidiStreamParserC1ERNS_5SynthEj	func	MT32	MT32Emu::DefaultMidiStreamParser::DefaultMidiStreamParser(MT32Emu::Synth&, unsigned int)
+_ZN7MT32Emu23DefaultMidiStreamParserC2ERNS_5SynthEj	func	MT32	MT32Emu::DefaultMidiStreamParser::DefaultMidiStreamParser(MT32Emu::Synth&, unsigned int)
+_ZN7MT32Emu3TVF10initTablesERKNS_6TablesE	func	MT32	MT32Emu::TVF::initTables(MT32Emu::Tables const&)
+_ZN7MT32Emu3TVF10startDecayEv	func	MT32	MT32Emu::TVF::startDecay()
+_ZN7MT32Emu3TVF15handleInterruptEv	func	MT32	MT32Emu::TVF::handleInterrupt()
+_ZN7MT32Emu3TVF5resetEPKNS_11TimbreParam12PartialParamEj	func	MT32	MT32Emu::TVF::reset(MT32Emu::TimbreParam::PartialParam const*, unsigned int)
+_ZN7MT32Emu3TVFC1EPKNS_7PartialEPNS_8LA32RampE	func	MT32	MT32Emu::TVF::TVF(MT32Emu::Partial const*, MT32Emu::LA32Ramp*)
+_ZN7MT32Emu3TVP10startDecayEv	func	MT32	MT32Emu::TVP::startDecay()
+_ZN7MT32Emu3TVP5resetEPKNS_4PartEPKNS_11TimbreParam12PartialParamE	func	MT32	MT32Emu::TVP::reset(MT32Emu::Part const*, MT32Emu::TimbreParam::PartialParam const*)
+_ZN7MT32Emu3TVP9nextPitchEv	func	MT32	MT32Emu::TVP::nextPitch()
+_ZN7MT32Emu3TVPC1EPKNS_7PartialE	func	MT32	MT32Emu::TVP::TVP(MT32Emu::Partial const*)
+_ZN7MT32Emu6Tables11getInstanceEv	func	MT32	MT32Emu::Tables::getInstance()
+_ZN7MT32Emu8LA32Ramp10initTablesERKNS_6TablesE	func	MT32	MT32Emu::LA32Ramp::initTables(MT32Emu::Tables const&)
+_ZN7MT32Emu8LA32Ramp14checkInterruptEv	func	MT32	MT32Emu::LA32Ramp::checkInterrupt()
+_ZN7MT32Emu8LA32Ramp5resetEv	func	MT32	MT32Emu::LA32Ramp::reset()
+_ZN7MT32Emu8LA32Ramp9nextValueEv	func	MT32	MT32Emu::LA32Ramp::nextValue()
+_ZN7MT32Emu8LA32Ramp9startRampEhh	func	MT32	MT32Emu::LA32Ramp::startRamp(unsigned char, unsigned char)
+_ZN7MT32Emu8LA32RampC1Ev	func	MT32	MT32Emu::LA32Ramp::LA32Ramp()
+_ZN7MT32Emu9ArrayFileC1EPKhm	func	MT32	MT32Emu::ArrayFile::ArrayFile(unsigned char const*, unsigned long)
+_ZN7MT32Emu9ArrayFileC1EPKhmRA41_Kc	func	MT32	MT32Emu::ArrayFile::ArrayFile(unsigned char const*, unsigned long, char const (&) [41])
+_ZN8GameLink2InEPNS_19sSharedMMapInput_R2EPNS_19sSharedMMapAudio_R1E	func	SERIAL/NET	GameLink::In(GameLink::sSharedMMapInput_R2*, GameLink::sSharedMMapAudio_R1*)
+_ZN8GameLink3OutEttdbPKcPKjPKhS5_	func	SERIAL/NET	GameLink::Out(unsigned short, unsigned short, double, bool, char const*, unsigned int const*, unsigned char const*, unsigned char const*)
+_ZN8GameLink4InitEb	func	SERIAL/NET	GameLink::Init(bool)
+_ZN8GameLink4TermEv	func	SERIAL/NET	GameLink::Term()
+_ZNK7MT32Emu18LA32IntPartialPair8isActiveENS_15LA32PartialPair8PairTypeE	func	MT32	MT32Emu::LA32IntPartialPair::isActive(MT32Emu::LA32PartialPair::PairType) const
+_ZNK7MT32Emu19SampleRateConverter29convertOutputToSynthTimestampEd	func	MT32	MT32Emu::SampleRateConverter::convertOutputToSynthTimestamp(double) const
+_ZNK7MT32Emu19SampleRateConverter29convertSynthToOutputTimestampEd	func	MT32	MT32Emu::SampleRateConverter::convertSynthToOutputTimestamp(double) const
+_ZNK7MT32Emu20LA32FloatPartialPair8isActiveENS_15LA32PartialPair8PairTypeE	func	MT32	MT32Emu::LA32FloatPartialPair::isActive(MT32Emu::LA32PartialPair::PairType) const
+_ZNK7MT32Emu3TVF13getBaseCutoffEv	func	MT32	MT32Emu::TVF::getBaseCutoff() const
+_ZNK7MT32Emu3TVP12getBasePitchEv	func	MT32	MT32Emu::TVP::getBasePitch() const
+_ZNK7MT32Emu8LA32Ramp14isBelowCurrentEh	func	MT32	MT32Emu::LA32Ramp::isBelowCurrent(unsigned char) const
+_ZTI13Overlay_Drive	data	추가-c2	-
+_ZTIN7MT32Emu23DefaultMidiStreamParserE	data	MT32	typeinfo for MT32Emu::DefaultMidiStreamParser
+_ZTVN7MT32Emu18LA32IntPartialPairE	data	MT32	vtable for MT32Emu::LA32IntPartialPair
+_ZTVN7MT32Emu20LA32FloatPartialPairE	data	MT32	vtable for MT32Emu::LA32FloatPartialPair
+_ZThn64_N7MT32Emu23DefaultMidiStreamParser10printDebugEPKc	func	MT32	non-virtual thunk to MT32Emu::DefaultMidiStreamParser::printDebug(char const*)
+_commit	func	추가-c2	-
+_fileno	func	추가-c2	-
+altBGR1	data	추가-c2	-
+aspect_ratio_x	data	추가-c2	-
+aspect_ratio_y	data	추가-c2	-
+auto_save_state	data	추가-c2	-
+autoboxdraw	data	추가-c2	-
+autofire	data	추가-c2	-
+blinkCursor	data	추가-c2	-
+boot_code_image_load_to	data	추가-c2	-
+boot_code_image_stack_sp	data	추가-c2	-
+boot_code_image_stack_ss	data	추가-c2	-
+boot_debug_break	data	추가-c2	-
+celt_decode_with_ec	func	audio-dec	celt_decode_with_ec
+celt_decoder_get_size	func	audio-dec	celt_decoder_get_size
+celt_decoder_init	func	audio-dec	celt_decoder_init
+char512	data	추가-c2	-
+checkcol	data	추가-c2	-
+clipboard_biospaste	data	추가-c2	-
+clipboard_dosapi	data	추가-c2	-
+colorChanged	data	추가-c2	-
+confres	data	추가-c2	-
+cpMap_AX	data	추가-c2	-
+curAttrChar	data	추가-c2	-
+currentWindowHeight	data	추가-c2	-
+currentWindowWidth	data	추가-c2	-
+custom_bios	data	추가-c2	-
+custom_bios_image	data	추가-c2	-
+custom_bios_image_offset	data	추가-c2	-
+custom_bios_image_size	data	추가-c2	-
+dbcs_sbcs	data	추가-c2	-
+dos_shell_running_program	data	추가-c2	-
+dotype	data	추가-c2	-
+drive_opts	data	추가-c2	-
+ec_dec_bit_logp	func	audio-dec	ec_dec_bit_logp
+ec_dec_init	func	audio-dec	ec_dec_init
+ec_dec_uint	func	audio-dec	ec_dec_uint
+enableime	data	추가-c2	-
+eurAscii	data	추가-c2	-
+fill_fopen64_filefunc	func	추가-c2	-
+fmtimer_get_nevent_flags	func	추가-c2	-
+fmtimer_set_nevent_flags	func	추가-c2	-
+force_load_state	data	추가-c2	-
+forceswk	data	추가-c2	-
+frames	data	추가-c2	-
+fseeko64	func	추가-c2	-
+ftello64	func	추가-c2	-
+fx	data	추가-c2	-
+fy	data	추가-c2	-
+g_pic_state_unknown_events	data	추가-c2	-
+get_left_channel	func	audio-dec	get_left_channel
+get_mono_channel	func	audio-dec	get_mono_channel
+get_right_channel	func	audio-dec	get_right_channel
+glActiveTexture	func	gl	glActiveTexture
+glAttachObjectARB	func	gl	glAttachObjectARB
+glBegin	func	gl	glBegin
+glBindTexture	func	gl	glBindTexture
+glBlendFunc	func	gl	glBlendFunc
+glCallList	func	gl	glCallList
+glClear	func	gl	glClear
+glClearColor	func	gl	glClearColor
+glClearDepth	func	gl	glClearDepth
+glClearStencil	func	gl	glClearStencil
+glColor3ub	func	gl	glColor3ub
+glColor4f	func	gl	glColor4f
+glColor4fv	func	gl	glColor4fv
+glColor4ub	func	gl	glColor4ub
+glCompileShaderARB	func	gl	glCompileShaderARB
+glCreateProgramObjectARB	func	gl	glCreateProgramObjectARB
+glCreateShaderObjectARB	func	gl	glCreateShaderObjectARB
+glDeleteObjectARB	func	gl	glDeleteObjectARB
+glDeleteTextures	func	gl	glDeleteTextures
+glDetachObjectARB	func	gl	glDetachObjectARB
+glDisable	func	gl	glDisable
+glDrawArrays	func	gl	glDrawArrays
+glEnable	func	gl	glEnable
+glEnd	func	gl	glEnd
+glEndList	func	gl	glEndList
+glFinish	func	gl	glFinish
+glFlush	func	gl	glFlush
+glGenTextures	func	gl	glGenTextures
+glGenerateMipmapEXT	func	gl	glGenerateMipmapEXT
+glGetAttribLocationARB	func	gl	glGetAttribLocationARB
+glGetError	func	gl	glGetError
+glGetInfoLogARB	func	gl	glGetInfoLogARB
+glGetIntegerv	func	gl	glGetIntegerv
+glGetObjectParameterivARB	func	gl	glGetObjectParameterivARB
+glGetString	func	gl	glGetString
+glGetUniformLocationARB	func	gl	glGetUniformLocationARB
+glHint	func	gl	glHint
+glLinkProgramARB	func	gl	glLinkProgramARB
+glLoadIdentity	func	gl	glLoadIdentity
+glMatrixMode	func	gl	glMatrixMode
+glMultiTexCoord4fv	func	gl	glMultiTexCoord4fv
+glNewList	func	gl	glNewList
+glOrtho	func	gl	glOrtho
+glPixelStorei	func	추가-c2	-
+glPopMatrix	func	gl	glPopMatrix
+glPushMatrix	func	gl	glPushMatrix
+glReadPixels	func	gl	glReadPixels
+glScaled	func	gl	glScaled
+glScissor	func	gl	glScissor
+glShadeModel	func	gl	glShadeModel
+glShaderSourceARB	func	gl	glShaderSourceARB
+glStencilFunc	func	gl	glStencilFunc
+glStencilOp	func	gl	glStencilOp
+glTexCoord2i	func	gl	glTexCoord2i
+glTexEnvi	func	gl	glTexEnvi
+glTexImage2D	func	gl	glTexImage2D
+glTexParameteri	func	gl	glTexParameteri
+glTexSubImage2D	func	gl	glTexSubImage2D
+glUniform1fARB	func	gl	glUniform1fARB
+glUniform1iARB	func	gl	glUniform1iARB
+glUniform4fARB	func	gl	glUniform4fARB
+glUseProgramObjectARB	func	gl	glUseProgramObjectARB
+glVertex2i	func	gl	glVertex2i
+glVertex3f	func	gl	glVertex3f
+glVertex3fv	func	gl	glVertex3fv
+glVertex3i	func	gl	glVertex3i
+glVertexAttrib1fARB	func	gl	glVertexAttrib1fARB
+glViewport	func	gl	glViewport
+halfwidthkana	data	추가-c2	-
+helpcmd	data	추가-c2	-
+hostkeyalt	data	추가-c2	-
+iconv	func	추가-c2	-
+iconv_close	func	추가-c2	-
+iconv_open	func	추가-c2	-
+initgl	data	추가-c2	-
+is_ttfswitched_on	data	추가-c2	-
+joy1axes	data	추가-c2	-
+joy2axes	data	추가-c2	-
+justChanged	data	추가-c2	-
+kana_input	data	추가-c2	-
+lastset	data	추가-c2	-
+lesssize	data	추가-c2	-
+load	data	기타	load
+loadstate_detail_current	data	추가-c2	-
+loadstate_detail_saved	data	추가-c2	-
+log_dev_con	data	추가-c2	-
+log_fileio	data	추가-c2	-
+log_int21	data	추가-c2	-
+maincp	data	추가-c2	-
+mbutton	data	추가-c2	-
+midi	data	기타	midi
+modifier	data	추가-c2	-
+mountfro	data	추가-c2	-
+mountiro	data	추가-c2	-
+mouse_end_x	data	추가-c2	-
+mouse_end_y	data	추가-c2	-
+mouse_start_x	data	추가-c2	-
+mouse_start_y	data	추가-c2	-
+mouselocked	data	추가-c2	-
+newAttrChar	data	추가-c2	-
+noremark_save_state	data	추가-c2	-
+notrysgf	data	추가-c2	-
+op_strncasecmp	func	audio-dec	op_strncasecmp
+opus_custom_decoder_ctl	func	audio-dec	opus_custom_decoder_ctl
+paste_speed	data	추가-c2	-
+pcm86io_get_lrclock	func	추가-c2	-
+pcm86io_set_lrclock	func	추가-c2	-
+png_do_expand_palette_rgb8_neon	func	png_	png_do_expand_palette_rgb8_neon
+png_do_expand_palette_rgba8_neon	func	png_	png_do_expand_palette_rgba8_neon
+png_init_filter_functions_neon	func	png_	png_init_filter_functions_neon
+png_riffle_palette_neon	func	png_	png_riffle_palette_neon
+printfont	data	추가-c2	-
+retrowave_init_linux_spi	func	RETRO	retrowave_init_linux_spi
+retrowave_init_posix_serialport	func	RETRO	retrowave_init_posix_serialport
+rtdelta	data	추가-c2	-
+rtl	data	추가-c2	-
+scalerSourceCacheBuffer	data	추가-c2	-
+scaler_menu_opts	data	추가-c2	-
+sdl	data	추가-c2	-
+selecol	data	추가-c2	-
+selerow	data	추가-c2	-
+selmark	data	추가-c2	-
+selscol	data	추가-c2	-
+selsrow	data	추가-c2	-
+sendkeymap	data	추가-c2	-
+sffile	data	기타	sffile
+showbold	data	추가-c2	-
+showital	data	추가-c2	-
+showline	data	추가-c2	-
+showsout	data	추가-c2	-
+silk_Decode	func	audio-dec	silk_Decode
+silk_Get_Decoder_Size	func	audio-dec	silk_Get_Decoder_Size
+silk_InitDecoder	func	audio-dec	silk_InitDecoder
+startup_state_capslock	data	추가-c2	-
+startup_state_numlock	data	추가-c2	-
+startup_state_scrlock	data	추가-c2	-
+statusdrive	data	추가-c2	-
+staycolors	data	추가-c2	-
+stderr	data	추가-c2	-
+stdout	data	추가-c2	-
+strPasteBuffer	data	추가-c2	-
+switch_output_from_ttf	data	추가-c2	-
+time_limit_ms	data	추가-c2	-
+tonoime	data	추가-c2	-
+tooutttf	data	추가-c2	-
+toscale	data	추가-c2	-
+transparency	data	추가-c2	-
+ttf	data	추가-c2	-
+ttf_dosv	data	추가-c2	-
+ttfswitch	data	추가-c2	-
+unzClose	func	추가-c2	-
+unzCloseCurrentFile	func	추가-c2	-
+unzGetCurrentFileInfo64	func	추가-c2	-
+unzLocateFile	func	추가-c2	-
+unzOpen2_64	func	추가-c2	-
+unzOpenCurrentFile	func	추가-c2	-
+unzReadCurrentFile	func	추가-c2	-
+use_save_file	data	추가-c2	-
+userResizeWindowHeight	data	추가-c2	-
+userResizeWindowWidth	data	추가-c2	-
+user_cursor_emulation	data	추가-c2	-
+user_cursor_locked	data	추가-c2	-
+user_cursor_sh	data	추가-c2	-
+user_cursor_sw	data	추가-c2	-
+user_cursor_x	data	추가-c2	-
+user_cursor_y	data	추가-c2	-
+usesystemcursor	data	추가-c2	-
+v	data	기타	v
+validate_layout	func	기타	validate_layout
+voodoo_reciplog	func	기타	voodoo_reciplog
+wheel_guest	data	추가-c2	-
+wheel_key	data	추가-c2	-
+winrun	data	추가-c2	-
+wpBG	data	추가-c2	-
+wpExtChar	data	추가-c2	-
+wpFG	data	추가-c2	-
+wpType	data	추가-c2	-
+wpVersion	data	추가-c2	-
+zipClose	func	추가-c2	-
+zipCloseFileInZip	func	추가-c2	-
+zipOpen2_64	func	추가-c2	-
+zipWriteInFileInZip	func	추가-c2	-

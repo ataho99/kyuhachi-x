@@ -834,11 +834,20 @@ static const char * k115_star_src =
     "varying vec2 vUV;\n#ifdef VERTEX\nattribute vec2 aPos;\nattribute vec2 aUV;\nvoid main(){ gl_Position = vec4(aPos, 0.0, 1.0); vUV = aUV; }\n#endif\n"
     "#ifdef FRAGMENT\nuniform sampler2D uTex;\nuniform vec2 uSrcSize;\nuniform vec2 uOutSize;\nvoid main(){\n"
     "  vec2 h = 0.5 * uSrcSize / uOutSize;\n"
-    "  vec2 s = vec2(vUV.x, 1.0 - vUV.y) * uSrcSize - h + vec2(0.0001);\n"
+    "  vec2 s = vUV * uSrcSize - h + vec2(0.0001);\n"   /* K-325: 1-v 로 뒤집혀 비가 거꾸로 올라갔다 */
     "  vec2 src = floor(s);\n"
     "  vec2 tuv = vec2((src.x + 0.5) / uSrcSize.x, (src.y + 0.5) / uSrcSize.y);\n"
     "  gl_FragColor = vec4(texture2D(uTex, tuv).rgb, 1.0);\n}\n#endif\n";
 
+/* K-325: 별층과 UI 층을 사각형 하나로 한 번에 칠한다(화면 전체를 두 번 칠하지 않게). 별 표본 식은 k115_star_src 와 같다. 실패하면 예전 두 번 칠하기. */
+static pf_ActTex k325_at = 0; static GProg k325_sp; static bool k325_sp_tried = false;
+static const char * k325_one_src =
+    "varying vec2 vUV;\n#ifdef VERTEX\nattribute vec2 aPos;\nattribute vec2 aUV;\nvoid main(){ gl_Position = vec4(aPos, 0.0, 1.0); vUV = aUV; }\n#endif\n"
+    "#ifdef FRAGMENT\nuniform sampler2D uTex;\nuniform sampler2D uGTex;\nuniform vec2 uSrcSize;\nuniform vec2 uOutSize;\nvoid main(){\n"
+    "  vec4 ui = texture2D(uGTex, vUV);\n"
+    "  vec2 src = floor(vUV * uSrcSize - 0.5 * uSrcSize / uOutSize + vec2(0.0001));\n"
+    "  vec3 st = texture2D(uTex, (src + vec2(0.5)) / uSrcSize).rgb;\n"
+    "  gl_FragColor = vec4(mix(st, ui.rgb, ui.a), 1.0);\n}\n#endif\n";
 static volatile bool g_star = false;
 static double k111_afx = 0, k111_ablit = 0, k111_acomp = 0, k111_afull = 0, k111_atex = 0, k111_aswap = 0;
 static double k111_amk = 0, k111_apre = 0, k111_adraw = 0, k111_afin = 0;   /* K-115: mk/st_pre/draw/fin 5초 평균용 누적 */
@@ -918,13 +927,13 @@ static void hook(void) {
     { static int pl_last_ = -1; const int pl_ = (kbov::g_padlayout * 2 + kbov::g_kbswap) * 4 + kbov::g_padmode; if (pl_last_ != pl_) { pl_last_ = pl_; g_dirty = true; } }
     { static int gr_ = -1; const int gr = k268_game_running() ? 1 : 0; if (gr_ != gr) { gr_ = gr; g_dirty = true; k111_ok = false; } }   /* K-276: 게임 중↔밖 바뀌면 다시 그림(별 있는 판↔없는 판) */
     { static int ia_ = -1; const int ia = gApp.boot_tick ? 0 : 1; if (ia_ != ia) { ia_ = ia; g_dirty = true; } }   /* v076l: 활성/비활성 바뀌면 다시 그림 */   /* v076e: 배치 바뀌면 다시 그림 */
-    /* K-111: launcher gate 500->50ms (match upper 20fps). game 33ms / bgfx==0 / menu paths unchanged. */
-    { static unsigned fxl_ = 0; const unsigned step_ = gApp.boot_tick ? 33u : 50u; if (gApp.ui_.g.bgfx > 0 && !k268_game_running() && now - fxl_ >= step_) { fxl_ = now; if (g_menu_on) g_dirty = true; else g_star = true; } }   /* K-268: 게임 중엔 별 갱신 안 함 */   /* K-097: 런처(boot 전)만 500ms(2fps)로 — 게임 중엔 33ms 그대로. v076p 효과 애니메이션 ~30fps (K-096 동치) */
-    if (!g_dirty && !g_star && (now - g_last_post < 1000u || (k268_game_running() && gApp.ui_.g.bgfx > 0))) return;   /* K-268: 게임 중(효과 켬)엔 1초 keepalive 재그리기도 안 함 — 바뀔 때(g_dirty)만 */
+    /* K-325: 별 틱 = 게임 중엔 위 화면 스왑마다(12ms 문턱 = 120Hz 패널에서도 60 상한), 런처는 위 화면 효과와 같은 50ms, 메뉴는 메뉴 스레드가 바뀔 때 알리므로 500ms. keepalive 없음(K-297). */
+    { static unsigned fxl_ = 0; const unsigned step_ = g_menu_on ? 500u : gApp.boot_tick ? 12u : 50u; if (gApp.ui_.g.bgfx > 0 && now - fxl_ >= step_) { fxl_ = now; if (g_menu_on) g_dirty = true; else g_star = true; } }
+    if (!g_dirty && !g_star) return;   /* K-297: keepalive 없음 — 바뀔 때(g_dirty/g_star)만 그리고 업로드·스왑 */
     bool k115_two_ = false; int k115_fh_ = 0; bool k115_ui_up_ = false; double fin_ = 0;   /* K-115: 2-텍스처 경로 상태 (tm_ 은 위 선언 재사용) */
     { const uint64_t mk0_ = SDL_GetPerformanceCounter(); if (!E.MakeCurrent(dpy, g_surf, g_surf, ctx)) { if (!g_err_once) { g_err_once = true; gh_log("KD eglMakeCurrent(아래) fail err=0x%x", E.GetError()); } return; } k111_amk += kms_(mk0_); }   /* K-115 mk: 아래 면 MakeCurrent */
     E.SwapInterval(dpy, 0);
-    const int fxm_ = k268_game_running() ? 0 : gApp.ui_.g.bgfx;   /* K-276: 게임 중엔 하단 배경 효과 「꺼짐」(별 없이 UI 만) — 멈춘 한 장이 아님 */
+    const int fxm_ = gApp.ui_.g.bgfx;   /* K-297: 게임 중에도 배경 효과 그대로 (K-276 게이트 제거) */
     const bool sized_ = (g_buf.size() != (size_t)g_sw * g_sh);
     if (g_menu_on) {
         if (g_dirty || sized_) { const uint64_t d0_ = SDL_GetPerformanceCounter(); calc_layout(g_lay, g_sw, g_sh, g_dens); draw_menu_panel(g_buf, g_lay); dm_ = kms_(d0_); if (dm_ > k111_admax) k111_admax = (unsigned)dm_; g_dirty = false; if (g_tex) { g_tw = 0; } }
@@ -934,10 +943,11 @@ static void hook(void) {
         g_star = false;
     } else {
         /* K-115: 별은 작은 텍스처로, UI 는 바뀔 때만. 매 프레임 L.WxL.H 합성+전체 업로드 없음. */
-        if (g_dirty || sized_) calc_layout(g_lay, g_sw, g_sh, g_dens);
+        const bool lsz_ = (g_lay.W != g_sw || g_lay.H != g_sh);   /* K-325: 이 경로는 g_buf 를 안 쓴다 — g_buf 크기(sized_)로 보면 메뉴를 한 번 열 때까지 늘 참이라 매번 UI 전체를 다시 그리고 올렸다 */
+        if (g_dirty || lsz_) calc_layout(g_lay, g_sw, g_sh, g_dens);
         g_inact = !gApp.boot_tick;
         const K111Key kk_ = k111_curkey(g_lay, g_dens);
-        if (g_dirty || sized_ || !k111_ok || (int)k111_ui.size() != g_lay.W * g_lay.H || !k111_keyeq(kk_, k111_key)) {
+        if (g_dirty || lsz_ || !k111_ok || (int)k111_ui.size() != g_lay.W * g_lay.H || !k111_keyeq(kk_, k111_key)) {
             const uint64_t d0_ = SDL_GetPerformanceCounter(); const double rb_ = k111_rebuild(g_lay);
             dm_ = rb_; if (rb_ > k111_admax) k111_admax = (unsigned)rb_;
             k111_afull += rb_; k111_anfull++; k111_miss++;
@@ -987,7 +997,16 @@ static void hook(void) {
             const double tu_ = kms_(t1_); tm_ += tu_; k111_atex += tu_;
         }
         glViewport(0, 0, g_sw, g_sh); glDisable(GL_BLEND);
-        if (gApp.prog_ov.ok) {   /* k115_sp.ok 는 위에서 보장 (실패면 k115_two_ 가 false) */
+        if (!k325_sp_tried) { k325_sp_tried = true; k325_at = (pf_ActTex)SDL_GL_GetProcAddress("glActiveTexture"); if (!k325_at || !gl_build(k325_one_src, k325_sp, false, "k325-one")) { k325_sp.ok = false; gh_log("K325 one-pass FAIL -> two-pass"); } else gh_log("K325 one-pass OK"); }
+        if (k325_sp.ok) {
+            k325_at(GLP_TEXTURE0 + 1); glBindTexture(GL_TEXTURE_2D, k115_tex_ui); k325_at(GLP_TEXTURE0); glBindTexture(GL_TEXTURE_2D, k115_tex_star);
+            F.UseProgram(k325_sp.p); if (k325_sp.uTex >= 0) F.Uniform1i(k325_sp.uTex, 0); if (k325_sp.uGTex >= 0) F.Uniform1i(k325_sp.uGTex, 1);
+            if (k325_sp.uSrc >= 0) F.Uniform2f(k325_sp.uSrc, 640.0f, (float)k115_fh_);
+            if (k325_sp.uOut >= 0) F.Uniform2f(k325_sp.uOut, (float)g_sw, (float)g_sh);
+            F.BindBuffer(GL_ARRAY_BUFFER, gApp.vbo); F.EnableVertexAttribArray(0); F.EnableVertexAttribArray(1);
+            F.VertexAttribPointer(0, 2, GL_FLOAT, 0, 16, (const void *)0); F.VertexAttribPointer(1, 2, GL_FLOAT, 0, 16, (const void *)8);
+            glDrawArrays(GL_TRIANGLE_STRIP, 0, 4); glBindTexture(GL_TEXTURE_2D, gApp.tex_gl);
+        } else if (gApp.prog_ov.ok) {   /* k115_sp.ok 는 위에서 보장 (실패면 k115_two_ 가 false) */
             glBindTexture(GL_TEXTURE_2D, k115_tex_star);   /* #5: the UI upload above left the UI texture bound */ F.UseProgram(k115_sp.p); if (k115_sp.uTex >= 0) F.Uniform1i(k115_sp.uTex, 0);
             if (k115_sp.uSrc >= 0) F.Uniform2f(k115_sp.uSrc, 640.0f, (float)k115_fh_);
             if (k115_sp.uOut >= 0) F.Uniform2f(k115_sp.uOut, (float)g_sw, (float)g_sh);

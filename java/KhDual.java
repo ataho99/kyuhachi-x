@@ -43,7 +43,26 @@ final class KhDual {
     private float dens = 2.625f;
     private int logn = 0;
 
-    KhDual(KhActivity a) { act = a; }
+    private volatile boolean want = true;   // K-339: false = 싱글(보조 화면을 안 씀)
+
+    KhDual(KhActivity a) { act = a; want = readWant(); }
+
+    // K-339: 네이티브가 설정을 읽기 전에 onResume 이 먼저 온다 -> 싱글인데 조작판이 잠깐 떠 다른 앱을 덮지 않게 settings.ini 를 직접 읽는다
+    private boolean readWant() {
+        try {
+            File dir = act.getExternalFilesDir(null);
+            if (dir == null) return true;
+            java.io.BufferedReader r = new java.io.BufferedReader(new java.io.FileReader(new File(dir, "settings.ini")));
+            try { String l; while ((l = r.readLine()) != null) { l = l.trim(); if (l.startsWith("dualscr=")) return !l.equals("dualscr=0"); } } finally { r.close(); }
+        } catch (Throwable t) { }
+        return true;
+    }
+
+    void setWant(boolean w) {
+        if (want == w) return;
+        want = w; log("K339 want=" + w);
+        h.post(new Runnable() { public void run() { if (registered) refresh(); } });
+    }
 
     void onResume() {
         try {
@@ -91,6 +110,7 @@ final class KhDual {
 
     private void refresh() {
         try {
+            if (!want) { dismiss(); return; }   // K-339
             Display t = findPresentationDisplay();
             if (t == null) {
                 if (pres != null) log("보조 화면 없음 -> 닫음");

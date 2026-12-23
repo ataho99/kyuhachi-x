@@ -1,0 +1,1693 @@
+diff --git a/include/control.h b/include/control.h
+index af660d7aea370376cfc379d570153f3e4deb0492..07200c170d1cbb594b77770abc6ec2ef4fd474db 100644
+--- a/include/control.h
++++ b/include/control.h
+@@ -59,6 +59,9 @@ public:
+ 
+     bool PrintConfig(char const * const configfilename,int everything=-1,bool norem=false) const;
+     bool ParseConfigFile(char const * const configfilename);
++    bool ParseConfigString(char const * const name, char const * const text); /* GENSEI */
++    bool ParseConfigStream(std::istream& in, char const * const configfilename); /* GENSEI */
++    std::string opt_gensei; /* GENSEI: embedded profile id (hukyou/kaitou/kitan/torimono) */
+     void ParseEnv(char ** envp);
+     bool SecureMode() const { return secure_mode; }
+     void SwitchToSecureMode() { secure_mode = true; }//can't be undone
+diff --git a/src/cpu/core_normal.cpp b/src/cpu/core_normal.cpp
+index e582cc06f38809f2ee8ee8d6f1922f3eba5b6ab5..76ce296e13618cf12edb29aacf339dfba9999917 100644
+--- a/src/cpu/core_normal.cpp
++++ b/src/cpu/core_normal.cpp
+@@ -163,6 +163,7 @@ static INLINE uint32_t Fetchd() {
+ 
+ #define EALookupTable (core.ea_table)
+ 
++extern "C" int kh_z13_gate; extern "C" void kh_ztr(unsigned c, unsigned ip);   /* zz13: */
+ Bits CPU_Core_Normal_Run(void) {
+ 	if (CPU_Cycles <= 0)
+ 		return CBRET_NONE;
+@@ -186,6 +187,7 @@ Bits CPU_Core_Normal_Run(void) {
+ #endif
+ #endif
+ 		cycle_count++;
++		if (kh_z13_gate) kh_ztr((unsigned)SegValue(cs), (unsigned)reg_eip);   /* zz13: */
+ restart_opcode:
+ 		switch (core.opcode_index+Fetchb()) {
+ 		#include "core_normal/prefix_none.h"
+diff --git a/src/cpu/core_normal_286.cpp b/src/cpu/core_normal_286.cpp
+index d8bad63ecfa2be2e5fbce208d254f522f1266202..233240aae84291c6497a0566b190ebc80c1997a7 100644
+--- a/src/cpu/core_normal_286.cpp
++++ b/src/cpu/core_normal_286.cpp
+@@ -180,6 +180,7 @@ static INLINE uint32_t Fetchd() {
+ 
+ #define EALookupTable (core.ea_table)
+ 
++extern "C" int kh_z13_gate; extern "C" void kh_ztr(unsigned c, unsigned ip);   /* zz13: */
+ Bits CPU_Core286_Normal_Run(void) {
+ 	if (CPU_Cycles <= 0)
+ 		return CBRET_NONE;
+@@ -202,6 +203,7 @@ Bits CPU_Core286_Normal_Run(void) {
+ #endif
+ #endif
+ 		cycle_count++;
++		if (kh_z13_gate) kh_ztr((unsigned)SegValue(cs), (unsigned)reg_eip);   /* zz13: */
+ restart_opcode:
+ 		switch (core.opcode_index+Fetchb()) {
+ 		#include "core_normal/prefix_none.h"
+diff --git a/src/cpu/core_normal_8086.cpp b/src/cpu/core_normal_8086.cpp
+index 43d9bf325640213caac34c37ff2bbc254dec22df..d68e61ef1c050e508c6c061babde1b96c659f49b 100644
+--- a/src/cpu/core_normal_8086.cpp
++++ b/src/cpu/core_normal_8086.cpp
+@@ -188,6 +188,7 @@ static INLINE uint32_t Fetchd() {
+ 
+ #define EALookupTable (core.ea_table)
+ 
++extern "C" int kh_z13_gate; extern "C" void kh_ztr(unsigned c, unsigned ip);   /* zz13: */
+ Bits CPU_Core8086_Normal_Run(void) {
+ 	if (CPU_Cycles <= 0)
+ 		return CBRET_NONE;
+@@ -210,6 +211,7 @@ Bits CPU_Core8086_Normal_Run(void) {
+ #endif
+ #endif
+ 		cycle_count++;
++		if (kh_z13_gate) kh_ztr((unsigned)SegValue(cs), (unsigned)reg_eip);   /* zz13: */
+ restart_opcode:
+ 		switch (core.opcode_index+Fetchb()) {
+ 		#include "core_normal/prefix_none.h"
+diff --git a/src/cpu/core_prefetch.cpp b/src/cpu/core_prefetch.cpp
+index ffe72e62d9608d38e1d3f3b087d691010130b018..8664b52d434f7da404d0f9199d6b48bd7e81837c 100644
+--- a/src/cpu/core_prefetch.cpp
++++ b/src/cpu/core_prefetch.cpp
+@@ -186,6 +186,7 @@ void CPU_Core_Prefetch_reset(void) {
+ #endif
+ }
+ 
++extern "C" int kh_z13_gate; extern "C" void kh_ztr(unsigned c, unsigned ip);   /* zz13: */
+ Bits CPU_Core_Prefetch_Run(void) {
+ 	bool invalidate_pq=false;
+ 
+@@ -221,6 +222,7 @@ Bits CPU_Core_Prefetch_Run(void) {
+ 		}
+ #endif
+ 		cycle_count++;
++		if (kh_z13_gate) kh_ztr((unsigned)SegValue(cs), (unsigned)reg_eip);   /* zz13: */
+ #endif
+ restart_opcode:
+ 		uint8_t next_opcode=Fetchb();
+diff --git a/src/cpu/core_prefetch_286.cpp b/src/cpu/core_prefetch_286.cpp
+index 52ebbf69ce0c52a42f81ebc70bac332b04ccd77e..55d8ec25909bccdd5261e88cee5001e2c481d81d 100644
+--- a/src/cpu/core_prefetch_286.cpp
++++ b/src/cpu/core_prefetch_286.cpp
+@@ -203,6 +203,7 @@ void CPU_Core286_Prefetch_reset(void) {
+ #endif
+ }
+ 
++extern "C" int kh_z13_gate; extern "C" void kh_ztr(unsigned c, unsigned ip);   /* zz13: */
+ Bits CPU_Core286_Prefetch_Run(void) {
+ 	bool invalidate_pq=false;
+ 
+@@ -233,6 +234,7 @@ Bits CPU_Core286_Prefetch_Run(void) {
+ 		}
+ #endif
+ 		cycle_count++;
++		if (kh_z13_gate) kh_ztr((unsigned)SegValue(cs), (unsigned)reg_eip);   /* zz13: */
+ #endif
+ restart_opcode:
+ 		uint8_t next_opcode=Fetchb();
+diff --git a/src/cpu/core_prefetch_8086.cpp b/src/cpu/core_prefetch_8086.cpp
+index c22eebbe851c2f4fc50ded0c2413b0efce9b25f0..09f2f3a7228643a0695e029ba0d78dca1f6770f3 100644
+--- a/src/cpu/core_prefetch_8086.cpp
++++ b/src/cpu/core_prefetch_8086.cpp
+@@ -212,6 +212,7 @@ void CPU_Core8086_Prefetch_reset(void) {
+ #endif
+ }
+ 
++extern "C" int kh_z13_gate; extern "C" void kh_ztr(unsigned c, unsigned ip);   /* zz13: */
+ Bits CPU_Core8086_Prefetch_Run(void) {
+ 	bool invalidate_pq=false;
+ 
+@@ -242,6 +243,7 @@ Bits CPU_Core8086_Prefetch_Run(void) {
+ 		}
+ #endif
+ 		cycle_count++;
++		if (kh_z13_gate) kh_ztr((unsigned)SegValue(cs), (unsigned)reg_eip);   /* zz13: */
+ #endif
+ restart_opcode:
+ 		uint8_t next_opcode=Fetchb();
+diff --git a/src/cpu/cpu.cpp b/src/cpu/cpu.cpp
+index 0ffd4619e70049a81b3e4035d92bc0593992d1b4..06a91d179b06877f9b35062ae83508a89ca27dde 100644
+--- a/src/cpu/cpu.cpp
++++ b/src/cpu/cpu.cpp
+@@ -1,3 +1,7 @@
++/* zz9: INTCNT — EVE 무음 진단. KH_ZZDIAG 기본 켬(iohandler.cpp 선례). 동작 불변. */
++#ifndef KH_ZZDIAG
++#define KH_ZZDIAG 1
++#endif
+ /*
+  *  Copyright (C) 2002-2021  The DOSBox Team
+  *
+@@ -755,7 +759,19 @@ bool CPU_PrepareException(Bitu which,Bitu error) {
+ 	return true;
+ }
+ 
++#ifdef KH_ZZDIAG /* zz10: CLI 지속시간 — CLI/STI 명령만 추적(POPF/IRET 복원은 못 봄: 샘플 시 IF=1 이면 닫힘 처리) */
++extern "C" int kh_probe_active(void);
++static double kh_cli_t0 = -1.0; static unsigned kh_cli_maxus = 0;
++static inline void kh_cli_note(int cli) {
++    if (!kh_probe_active()) return;
++    if (cli) { if (kh_cli_t0 < 0.0 && GETFLAG(IF)) kh_cli_t0 = (double)PIC_FullIndex(); }
++    else if (kh_cli_t0 >= 0.0) { double d = ((double)PIC_FullIndex() - kh_cli_t0) * 1000.0; kh_cli_t0 = -1.0; if (d > 0.0 && (unsigned)d > kh_cli_maxus) kh_cli_maxus = (unsigned)d; }
++}
++#endif
+ bool CPU_CLI(void) {
++#ifdef KH_ZZDIAG
++	kh_cli_note(1);   /* zz10: */
++#endif
+ 	if (cpu.pmode && ((!GETFLAG(VM) && (GETFLAG_IOPL<cpu.cpl)) || (GETFLAG(VM) && (GETFLAG_IOPL<3)))) {
+ 		return CPU_PrepareException(EXCEPTION_GP,0);
+ 	} else {
+@@ -765,6 +781,9 @@ bool CPU_CLI(void) {
+ }
+ 
+ bool CPU_STI(void) {
++#ifdef KH_ZZDIAG
++	kh_cli_note(0);   /* zz10: */
++#endif
+ 	if (cpu.pmode && ((!GETFLAG(VM) && (GETFLAG_IOPL<cpu.cpl)) || (GETFLAG(VM) && (GETFLAG_IOPL<3)))) {
+ 		return CPU_PrepareException(EXCEPTION_GP,0);
+ 	} else {
+@@ -1198,6 +1217,36 @@ void CPU_Exception(Bitu which,Bitu error ) {
+ 	}
+ }
+ 
++#ifdef KH_ZZDIAG /* zz9: INTCNT */
++extern "C" int kh_probe_active(void);
++extern "C" void kh_intcnt_emit(unsigned kind, unsigned ah, unsigned n);
++#include "pic.h"
++static unsigned kh_ic08 = 0, kh_ic60[256], kh_ic7f[256], kh_icoth = 0, kh_iclast = 0;
++static unsigned kh_icv[24];   /* zz11: INT 08~17h 진입 수 */
++static void kh_intcnt_dump(void) {
++    kh_intcnt_emit(0u, kh_ic08, kh_icoth);
++    for (unsigned a = 0; a < 256u; a++) if (kh_ic60[a]) kh_intcnt_emit(1u, a, kh_ic60[a]);
++    for (unsigned a = 0; a < 256u; a++) if (kh_ic7f[a]) kh_intcnt_emit(2u, a, kh_ic7f[a]);
++}
++static inline void kh_intcnt_note(Bitu num, unsigned ah) {
++    if (!kh_probe_active()) return;
++    if (num >= 8u && num < 0x20u) { if (num < 0x18u) kh_icv[num - 8u]++; }   /* zz11: */
++    if (num == 0x08u) kh_ic08++;
++    else if (num == 0x60u) kh_ic60[ah & 255u]++;
++    else if (num == 0x7fu) kh_ic7f[ah & 255u]++;
++    else { kh_icoth++; return; }
++    if ((unsigned)PIC_Ticks - kh_iclast >= 10000u) { kh_iclast = (unsigned)PIC_Ticks; kh_intcnt_dump(); }
++}
++#endif
++#ifdef KH_ZZDIAG /* zz10: 1초 타이머(iohandler.cpp)용 조회 함수 */
++extern "C" unsigned kh_ic08_get(void) { return kh_ic08; }
++extern "C" unsigned kh_icv_get(unsigned v) { return (v >= 8u && v < 0x18u) ? kh_icv[v - 8u] : 0u; }   /* zz11: */
++extern "C" unsigned kh_ic60_get(unsigned ah) { return kh_ic60[ah & 255u]; }   /* zz11: */
++extern "C" void kh_cli_get(unsigned *maxus, unsigned *openms) {
++    *maxus = kh_cli_maxus; kh_cli_maxus = 0; *openms = 0;
++    if (kh_cli_t0 >= 0.0) { if (GETFLAG(IF)) kh_cli_t0 = -1.0; else *openms = (unsigned)((double)PIC_FullIndex() - kh_cli_t0); }
++}
++#endif
+ uint8_t lastint;
+ void CPU_Interrupt(Bitu num,Bitu type,uint32_t oldeip) {
+     if (num == EXCEPTION_DB && (type&CPU_INT_EXCEPTION) == 0) {
+@@ -1205,6 +1254,9 @@ void CPU_Interrupt(Bitu num,Bitu type,uint32_t oldeip) {
+       return;
+     }
+ 	lastint=(uint8_t)num;
++#ifdef KH_ZZDIAG
++	kh_intcnt_note(num, (unsigned)reg_ah);   /* zz9 */
++#endif
+ 	FillFlags();
+ #if C_DEBUG
+ # if C_HEAVY_DEBUG
+diff --git a/src/dos/cdrom_image.cpp b/src/dos/cdrom_image.cpp
+index 64e728f19adf2fd85d59b5ac0976db0d5f819220..3d5652be404d0ed9d57ecbff1c6d589406b9698f 100644
+--- a/src/dos/cdrom_image.cpp
++++ b/src/dos/cdrom_image.cpp
+@@ -17,6 +17,7 @@
+  */
+ 
+ #include "cdrom.h"
++extern "C" void kh_ch_wr(int ch);   /* zz6 fix: 함수 안 extern "C" 불가 */
+ #include <cassert>
+ #include <cctype>
+ #include <chrono>
+@@ -873,6 +874,7 @@ void CDROM_Interface_Image::CDAudioCallBack(Bitu len)
+ 	// DOS program's desired playback duration in sectors. We simply
+ 	// decrement this counter each callback until we're done.
+ 	if (len == 0 || !player.isPlaying || player.isPaused) return;
++    { kh_ch_wr(6); }   /* M15c: CD-DA 재생 중 = 걸림 표시 (KH_CH_CD, PC-98 믹서 밖) */
+ 
+ 
+ 	// determine bytes per request (16-bit samples)
+diff --git a/src/gui/gensei_embedded.h b/src/gui/gensei_embedded.h
+new file mode 100644
+index 0000000000000000000000000000000000000000..b06fc5f5032bd2b897c9463e141f01eee329dd1d
+--- /dev/null
++++ b/src/gui/gensei_embedded.h
+@@ -0,0 +1,63 @@
++/* GENSEI: embedded PC-98 profiles (diagnostic build r002).
++ * Replaces external conf files: `dosbox-x.exe -gensei <id>` loads common + game profile from memory.
++ * Paths are relative to the current directory (bundle folder with img\, gensei_np2kai_font.bmp, pad map). */
++#ifndef GENSEI_EMBEDDED_H
++#define GENSEI_EMBEDDED_H
++
++#include <string>
++#include "control.h"
++
++static const char * const gensei_conf_common =
++    "[sdl]\n"
++    "fullscreen=false\n"
++    "windowresolution=1280x800\n"
++    "output=openglpp\n"
++    "mapperfile_sdl1=gensei_pad_full.map\n"
++    "[render]\n"
++    "scaler=none\n"
++    "aspect=false\n"
++    "[dosbox]\n"
++    "machine=pc98\n"
++    "captures=capture\n"
++    "[pc98]\n"
++    "pc-98 anex86 font=gensei_np2kai_font.bmp\n";
++
++static const char * const gensei_conf_hukyou =
++    "[autoexec]\n"
++    "imgmount a img\\hukyou_kr.fdi -t floppy\n"
++    "autotype -w 15 -p 2 enter enter enter\n"
++    "boot a:\n";
++
++static const char * const gensei_conf_kaitou =
++    "[autoexec]\n"
++    "imgmount a img\\kaitou_kr.fdi -t floppy\n"
++    "autotype -w 15 -p 2 enter enter enter\n"
++    "boot a:\n";
++
++static const char * const gensei_conf_kitan =
++    "[autoexec]\n"
++    "imgmount a img\\kitan-system.fdi -t floppy\n"
++    "imgmount 1 img\\kitan-data.fdi -fs none -t floppy\n"
++    "autotype -w 15 -p 2 space space enter\n"
++    "boot a:\n";
++
++static const char * const gensei_conf_torimono =
++    "[autoexec]\n"
++    "imgmount c img\\torimono_kr.hdi -t hdd\n"
++    "autotype -w 15 -p 2 enter enter enter\n"
++    "boot c:\n";
++
++/* returns false if the profile id is unknown */
++static inline bool gensei_apply(Config * c, const std::string & id) {
++    const char * game = NULL;
++    if (id == "hukyou") game = gensei_conf_hukyou;
++    else if (id == "kaitou") game = gensei_conf_kaitou;
++    else if (id == "kitan") game = gensei_conf_kitan;
++    else if (id == "torimono") game = gensei_conf_torimono;
++    if (game == NULL) return false;
++    c->ParseConfigString("gensei:common", gensei_conf_common);
++    c->ParseConfigString(("gensei:" + id).c_str(), game);
++    return true;
++}
++
++#endif
+diff --git a/src/gui/sdlmain.cpp b/src/gui/sdlmain.cpp
+index 719e5ed31af612692e5b1ad28bf88fdc2075a776..46b3d1df4d323dfbe450db2985c75b8faa952df4 100644
+--- a/src/gui/sdlmain.cpp
++++ b/src/gui/sdlmain.cpp
+@@ -193,6 +193,7 @@ char* revert_escape_newlines(const char* aMessage);
+ #include <output/output_opengl.h>
+ #include <output/output_surface.h>
+ #include <output/output_tools.h>
++#include "gensei_embedded.h" /* GENSEI */
+ #include <output/output_ttf.h>
+ #include <output/output_tools_xbrz.h>
+ static bool init_output = false;
+@@ -7654,6 +7655,12 @@ bool DOSBOX_parse_argv() {
+         else if (optname == "defaultconf") {
+             control->opt_defaultconf = true;
+         }
++        else if (optname == "gensei") { /* GENSEI: embedded profile, no external conf, no menu */
++            if (!control->cmdline->NextOptArgv(control->opt_gensei)) return false;
++            control->opt_defaultconf = true;
++            control->opt_nomenu = true;
++            control->opt_fastlaunch = true;
++        }
+         else if (optname == "editconf") {
+             if (!control->cmdline->NextOptArgv(control->opt_editconf)) return false;
+         }
+@@ -8742,6 +8749,16 @@ int main(int argc, char* argv[]) SDL_MAIN_NOEXCEPT {
+         }
+     }
+ 
++    /* GENSEI: embedded profile (-gensei <id>) replaces all external config files */
++    if (!control->opt_gensei.empty()) {
++        control->ClearExtraData();
++        control->configfiles.clear();
++        if (!gensei_apply(control, control->opt_gensei)) {
++            fprintf(stderr, "GENSEI: unknown profile '%s'\n", control->opt_gensei.c_str());
++            return 1;
++        }
++    }
++
+     if(control->configfiles.size()) {
+         Section_prop* section = static_cast<Section_prop*>(control->GetSection("dosbox"));
+         workdiropt = section->Get_string("working directory option");
+diff --git a/src/hardware/iohandler.cpp b/src/hardware/iohandler.cpp
+index 34222c434b81fe9d30a84ace5646a8324ab96d97..5737ef5a835110528f29df70ef3f334134da36dd 100644
+--- a/src/hardware/iohandler.cpp
++++ b/src/hardware/iohandler.cpp
+@@ -16,8 +16,13 @@
+  *  51 Franklin Street, Fifth Floor, Boston, MA 02110-1301, USA.
+  */
+ 
++/* M18 PROBE: M15c와 같은 KH_ZZDIAG 기본값 (코어 파일 선례) */
++#ifndef KH_ZZDIAG
++#define KH_ZZDIAG 1
++#endif
+ #include <assert.h>
+ #include <string.h>
++#include <stdio.h>
+ #include "control.h"
+ #include "dosbox.h"
+ #include "inout.h"
+@@ -32,6 +37,9 @@
+ #include <math.h> /* floor */
+ 
+ #include <vector>
++#include "kh_probe.h"
++#include "pic.h"
++#include "mem.h"
+ 
+ extern bool pcibus_enable;
+ 
+@@ -49,6 +57,255 @@ public:
+ IO_WriteHandler * io_writehandlers[3][IO_MAX];
+ IO_ReadHandler * io_readhandlers[3][IO_MAX];
+ 
++#ifdef KH_ZZDIAG /* M18 PROBE: 빈도·시계열 바늘 (동작 불변, 로그만) */
++static int kh_probe_on = 0; /* 기본 false. M15c REGHIT(무조건 계수)와 달리 per-access 로그라 런타임 스위치 — 사유는 probe2_design.md */
++static Bitu IO_ReadSlowPath(Bitu port, Bitu iolen);
++static void IO_WriteSlowPath(Bitu port, Bitu val, Bitu iolen);
++extern "C" int kh_probe_active(void) { return kh_probe_on; }
++extern "C" { int kh_z13_gate = 0; void kh_ztr(unsigned c, unsigned ip); }   /* zz13: */
++extern "C" void kh_pit0_get(unsigned *mode, unsigned *cntr);   /* zz10: timer.cpp */
++extern "C" unsigned kh_irq0_get(void);                          /* zz10: pic.cpp */
++extern "C" unsigned kh_imr_get(void);                           /* zz10: pic.cpp */
++extern "C" unsigned kh_ic08_get(void);                          /* zz10: cpu.cpp */
++extern "C" void kh_cli_get(unsigned *maxus, unsigned *openms);  /* zz10: cpu.cpp */
++static void kh_sec_event(Bitu val);
++extern "C" void kh_probe_set(int on) { kh_probe_on = on ? 1 : 0; kh_z13_gate = on ? 1 : 0;   /* zz13: */ if (on) { PIC_RemoveEvents(kh_sec_event); PIC_AddEvent(kh_sec_event, 1000.0, 0); } }  /* zz10: 1초 타이머 재무장 */
++/* zz9 fix2: cpu.cpp 는 LOG 가 무동작이라 INTCNT 출력은 여기서 (KH_ZZDIAG 안, 동작 불변) */
++extern "C" void kh_intcnt_emit(unsigned kind, unsigned ah, unsigned n) {
++    if (kind == 0u) LOG(LOG_MISC,LOG_DEBUG)("INTCNT int08=%u other=%u", ah, n);
++    else if (kind == 1u) LOG(LOG_MISC,LOG_DEBUG)("INTCNT int60 ah=%02x n=%u", ah, n);
++    else LOG(LOG_MISC,LOG_DEBUG)("INTCNT int7f ah=%02x n=%u", ah, n);
++}
++extern "C" int kh_probe_port_ok(unsigned port) {
++    if (port >= 0x188u && port <= 0x18eu) return 1;
++    if (port >= 0xa460u && port <= 0xa46fu) return 1;
++    if (port >= 0x088u && port <= 0x08eu) return 1;
++    if (port >= 0x030u && port <= 0x037u) return 1;
++    if (port >= 0x130u && port <= 0x137u) return 1;
++    if ((port & 0xfff0u) == 0xe0d0u) return 1;
++    if ((port & 0xfff0u) == 0x80d0u) return 1;
++    if ((port & 0xfff0u) == 0x20d0u) return 1;
++    if ((port & 0xfff0u) == 0x26d0u) return 1;
++    if ((port & 0xfff0u) == 0x2ad0u) return 1;
++    if ((port & 0xfff0u) == 0x2cd0u) return 1;
++    if ((port & 0xfff0u) == 0x2ed0u) return 1;
++    if (port == 0xf46u) return 1;
++    if (port == 0x71u || port == 0x77u || port == 0x02u) return 1;   /* zz10: PIT ch0 모드/카운트 쓰기·PIC 마스터 마스크 쓰기 */
++    if (port >= 0xf40u && port <= 0xf47u) return 1;   /* zz9: EVE PPZ8 기기식별·타이머 후보 */
++    if (port == 0xa66eu) return 1;                    /* zz9: EVE PMDPPZ */
++    if (port >= 0x148u && port <= 0x14fu) return 1;
++    return 0;
++}
++static unsigned kh_pb_used[256] = {0};
++static unsigned kh_pb_key[256] = {0};
++static unsigned kh_pb_cnt[256] = {0};
++static unsigned kh_pb_total = 0;
++static unsigned kh_pb_dropped = 0;
++static unsigned kh_pb_lastdump = 0;
++static unsigned kh_pf_key[64], kh_pf_n = 0;   /* zz10: 포트(R/W)별 첫 접근 */
++extern "C" void kh_probe_dump(void) {
++    unsigned idx[20]; unsigned n = 0;
++    for (unsigned s = 0; s < 256u; s++) {
++        unsigned c; unsigned j; unsigned m;
++        if (!kh_pb_used[s]) continue;
++        c = kh_pb_cnt[s]; j = n;
++        if (n < 20u) { idx[n++] = s; j = n - 1u; }
++        else { m = 0; for (unsigned k = 1; k < 20u; k++) if (kh_pb_cnt[idx[k]] < kh_pb_cnt[idx[m]]) m = k; if (c <= kh_pb_cnt[idx[m]]) continue; idx[m] = s; j = m; }
++        while (j > 0u && kh_pb_cnt[idx[j]] > kh_pb_cnt[idx[j - 1u]]) { unsigned t = idx[j]; idx[j] = idx[j - 1u]; idx[j - 1u] = t; j--; }
++    }
++    for (unsigned k = 0; k < n; k++) { unsigned key = kh_pb_key[idx[k]]; if (key & 0x1000000u) LOG(LOG_MISC,LOG_DEBUG)("PROBE sum port=%x val=-- n=%u rw=%c", (key >> 8) & 0xffffu, kh_pb_cnt[idx[k]], (key & 0x2000000u) ? 'W' : 'R'); else LOG(LOG_MISC,LOG_DEBUG)("PROBE sum port=%x val=%x n=%u rw=%c", (key >> 8) & 0xffffu, key & 0xffu, kh_pb_cnt[idx[k]], (key & 0x2000000u) ? 'W' : 'R'); }
++    LOG(LOG_MISC,LOG_DEBUG)("PROBE summary total=%u dropped=%u", kh_pb_total, kh_pb_dropped);
++}
++extern "C" void kh_probe_log(unsigned rw, unsigned port, unsigned val) {
++    unsigned noval = (val & 0x100u) ? 1u : 0u;
++    unsigned key = (((port & 0xffffu) << 8) | (val & 0xffu)) | (noval ? 0x1000000u : 0u) | ((rw == (unsigned)'W') ? 0x2000000u : 0u); /* zz9: R/W 구분 */
++    unsigned h = (key * 2654435761u) & 255u;
++    unsigned s = 0; unsigned hit = 0;
++    for (unsigned i = 0; i < 256u; i++) {
++        unsigned q = (h + i) & 255u;
++        if (!kh_pb_used[q]) { kh_pb_used[q] = 1u; kh_pb_key[q] = key; kh_pb_cnt[q] = 0u; s = q; hit = 1; break; }
++        if (kh_pb_key[q] == key) { s = q; hit = 1; break; }
++    }
++    if (!hit) { kh_pb_dropped++; return; }
++    kh_pb_cnt[s]++;
++    { unsigned pk = (port & 0xffffu) | ((rw == (unsigned)'W') ? 0x10000u : 0u); unsigned f; for (f = 0; f < kh_pf_n; f++) if (kh_pf_key[f] == pk) break;
++      if (f == kh_pf_n && kh_pf_n < 64u) { kh_pf_key[kh_pf_n++] = pk; LOG(LOG_MISC,LOG_DEBUG)("PROBE first port=%x rw=%c t=%u cs:ip=%04x:%04x", port & 0xffffu, (int)rw, (unsigned)PIC_Ticks, (unsigned)SegValue(cs), (unsigned)reg_eip); } }  /* zz10 */
++    if (kh_pb_total < 2000u && kh_pb_cnt[s] <= 8u) {
++        if (noval) LOG(LOG_MISC,LOG_DEBUG)("PROBE %c port=%x val=-- t=%u", (int)rw, port & 0xffffu, (unsigned)PIC_Ticks);
++        else LOG(LOG_MISC,LOG_DEBUG)("PROBE %c port=%x val=%x cs:ip=%04x:%04x t=%u", (int)rw, port & 0xffffu, val & 0xffu, (unsigned)SegValue(cs), (unsigned)reg_eip, (unsigned)PIC_Ticks);
++        kh_pb_total++;
++    }
++    if ((unsigned)PIC_Ticks - kh_pb_lastdump >= 10000u) { kh_pb_lastdump = (unsigned)PIC_Ticks; kh_probe_dump(); }
++}
++#endif
++#ifdef KH_ZZDIAG /* zz10: 1초 타이머 진단 — I/O 호출과 무관하게 매 초 찍는다 */
++/* zz11: 음원보드 타이머·IRQ 진단 */
++extern "C" unsigned kh_imrs_get(void);
++extern "C" unsigned kh_irqn_get(unsigned i);
++extern "C" unsigned kh_icv_get(unsigned v);
++extern "C" unsigned kh_ic60_get(unsigned ah);
++static unsigned kh_fmr_n[4], kh_fmr_last[4], kh_fmr_t0[4], kh_fmr_seen[4], kh_fm27_seen[8];
++static unsigned kh_fmev_n[2], kh_fmev_int[2], kh_fmev_first[2], kh_i60prev[256];
++static unsigned kh_iv14_have = 0, kh_iv14_off = 0, kh_iv14_seg = 0, kh_sec11_n = 0;
++extern "C" void kh_fm_note(unsigned reg, unsigned val) {
++    unsigned i = reg - 0x24u;
++    if (reg < 0x24u || reg > 0x27u) return;
++    kh_fmr_n[i]++; kh_fmr_last[i] = val & 0xffu;
++    if (!kh_fmr_seen[i]) { kh_fmr_seen[i] = 1u; kh_fmr_t0[i] = (unsigned)PIC_Ticks;
++        LOG(LOG_MISC,LOG_DEBUG)("Z11 fmreg first reg=%02x val=%02x t=%u cs:ip=%04x:%04x", reg, val & 0xffu, (unsigned)PIC_Ticks, (unsigned)SegValue(cs), (unsigned)reg_eip); }
++    if (reg == 0x27u) { unsigned v = val & 0xffu;
++        if (!(kh_fm27_seen[v >> 5] & (1u << (v & 31u)))) { kh_fm27_seen[v >> 5] |= (1u << (v & 31u));
++            LOG(LOG_MISC,LOG_DEBUG)("Z11 fmreg27 newval=%02x t=%u cs:ip=%04x:%04x", v, (unsigned)PIC_Ticks, (unsigned)SegValue(cs), (unsigned)reg_eip); } }
++}
++extern "C" void kh_fm_ev(unsigned n, unsigned intreq) {
++    n &= 1u; kh_fmev_n[n]++; if (intreq) kh_fmev_int[n]++;
++    if (!kh_fmev_first[n]) { kh_fmev_first[n] = 1u; LOG(LOG_MISC,LOG_DEBUG)("Z11 fmtimer %c first expiry t=%u intreq=%u", n ? 'B' : 'A', (unsigned)PIC_Ticks, intreq); }
++}
++static void kh_sec11(void) {
++    unsigned off, seg, v, k = 0; char buf[200]; unsigned imrs = kh_imrs_get() & 0xffu;
++    kh_sec11_n++;
++    buf[0] = 0;
++    for (v = 8; v < 0x18u; v++) { unsigned c = kh_icv_get(v); if (c && k < 150u) k += (unsigned)snprintf(buf + k, sizeof(buf) - k, " %02x=%u", v, c); }
++    LOG(LOG_MISC,LOG_DEBUG)("Z11 sec=%u r24=%u/%02x r25=%u/%02x r26=%u/%02x r27=%u/%02x ta=%u/%u tb=%u/%u irq12=%u irq0=%u imrS=%02x s4=%u vec:%s",
++        kh_sec11_n, kh_fmr_n[0], kh_fmr_last[0], kh_fmr_n[1], kh_fmr_last[1], kh_fmr_n[2], kh_fmr_last[2], kh_fmr_n[3], kh_fmr_last[3],
++        kh_fmev_n[0], kh_fmev_int[0], kh_fmev_n[1], kh_fmev_int[1], kh_irqn_get(12), kh_irqn_get(0), imrs, (imrs >> 4) & 1u, buf);
++    off = (unsigned)phys_readb(0x50) | ((unsigned)phys_readb(0x51) << 8);
++    seg = (unsigned)phys_readb(0x52) | ((unsigned)phys_readb(0x53) << 8);
++    if (!kh_iv14_have || off != kh_iv14_off || seg != kh_iv14_seg) {
++        LOG(LOG_MISC,LOG_DEBUG)("Z11 IVT14 %s %04x:%04x -> %04x:%04x t=%u cs:ip=%04x:%04x", kh_iv14_have ? "changed" : "first", kh_iv14_seg, kh_iv14_off, seg, off, (unsigned)PIC_Ticks, (unsigned)SegValue(cs), (unsigned)reg_eip);
++        kh_iv14_have = 1; kh_iv14_off = off; kh_iv14_seg = seg;
++    }
++    for (v = 0; v < 256u; v++) { unsigned c = kh_ic60_get(v); if (c != kh_i60prev[v]) { LOG(LOG_MISC,LOG_DEBUG)("Z11 int60 ah=%02x d=%u tot=%u", v, c - kh_i60prev[v], c); kh_i60prev[v] = c; } }
++}
++/* zz13: 메모리 덤프 + I/O 시간순 + 명령 주소열 (동작 불변) */
++#include <string.h>
++#include "mem.h"
++static unsigned kh_z13_st = 0, kh_z13_det = 0, kh_z13_dt = 0, kh_z13_t0 = 0, kh_z13_seg = 0, kh_z13_n = 0, kh_z13_new = 0, kh_z13_ioseq = 0, kh_z13_d2 = 0;
++static unsigned char kh_z13_seen[1u << 20];
++static unsigned char kh_z13_d1[65536];
++extern "C" void kh_ztr(unsigned c, unsigned ip) {
++    unsigned char bb[6]; unsigned k, key, isnew;
++    if (kh_z13_st == 0u) {
++        if ((c == 0x1570u && ip == 0x57b7u) || (c == 0x0848u && ip == 0x3d4eu)) {
++            kh_z13_st = 1u; kh_z13_seg = c; kh_z13_t0 = (unsigned)PIC_Ticks;
++            LOG(LOG_MISC,LOG_DEBUG)("Z13 begin cs:ip=%04x:%04x t=%u", c, ip, kh_z13_t0);
++        } else return;
++    }
++    if (kh_z13_st != 1u) return;
++    if (!kh_z13_det && c == kh_z13_seg && ((c == 0x1570u && ip == 0x57f9u) || (c == 0x0848u && ip == 0x3d8du))) {
++        kh_z13_det = 1u; kh_z13_dt = (unsigned)PIC_Ticks;
++        LOG(LOG_MISC,LOG_DEBUG)("Z13 det cs:ip=%04x:%04x t=%u insn=%u", c, ip, kh_z13_dt, kh_z13_n);
++    }
++    kh_z13_n++;
++    key = ((c << 4) + ip) & 0xfffffu; isnew = kh_z13_seen[key] ? 0u : 1u; kh_z13_seen[key] = 1;
++    if (kh_z13_n <= 3000u || (isnew && kh_z13_new < 6000u)) {
++        for (k = 0; k < 6u; k++) bb[k] = (unsigned char)mem_readb((PhysPt)((c << 4) + ((ip + k) & 0xffffu)));
++        if (isnew) kh_z13_new++;
++        LOG(LOG_MISC,LOG_DEBUG)("Z13 i %u%s %04x:%04x %02x%02x%02x%02x%02x%02x", kh_z13_n, isnew ? " N" : "", c, ip, bb[0], bb[1], bb[2], bb[3], bb[4], bb[5]);
++    }
++}
++static void kh_z13_ioev(unsigned r, unsigned p, unsigned v, unsigned iolen, unsigned c, unsigned ip, unsigned t) {
++    if (kh_z13_st != 1u) return;
++    kh_z13_ioseq++;
++    if (kh_z13_ioseq <= 3000u) LOG(LOG_MISC,LOG_DEBUG)("Z13 io #%u insn=%u %c port=%x sz=%u val=%x cs:ip=%04x:%04x t=%u", kh_z13_ioseq, kh_z13_n, r ? 'W' : 'R', p, iolen, v, c, ip, t);
++}
++static void kh_z13_dump(unsigned seg, int pass) {
++    unsigned off, k, ch = 0; unsigned char row[16];
++    for (off = 0; off < 0x10000u; off += 16u) {
++        for (k = 0; k < 16u; k++) row[k] = (unsigned char)mem_readb((PhysPt)((seg << 4) + off + k));
++        if (pass == 1) memcpy(kh_z13_d1 + off, row, 16);
++        else if (!memcmp(kh_z13_d1 + off, row, 16)) continue;
++        else ch++;
++        LOG(LOG_MISC,LOG_DEBUG)("Z13 m%d %04x:%04x %02x %02x %02x %02x %02x %02x %02x %02x %02x %02x %02x %02x %02x %02x %02x %02x", pass, seg, off,
++            row[0],row[1],row[2],row[3],row[4],row[5],row[6],row[7],row[8],row[9],row[10],row[11],row[12],row[13],row[14],row[15]);
++    }
++    LOG(LOG_MISC,LOG_DEBUG)("Z13 dump pass=%d seg=%04x changedrows=%u t=%u insn=%u", pass, seg, ch, (unsigned)PIC_Ticks, kh_z13_n);
++}
++static void kh_sec13(void) {
++    unsigned t = (unsigned)PIC_Ticks;
++    if (kh_z13_st == 0u) return;
++    if (kh_z13_st == 1u) {
++        if (!kh_z13_det && t >= kh_z13_t0 + 3000u) { kh_z13_det = 1u; kh_z13_dt = kh_z13_t0; LOG(LOG_MISC,LOG_DEBUG)("Z13 det-timeout t=%u", t); }
++        if (kh_z13_det && t >= kh_z13_dt + 1000u) { kh_z13_dump(kh_z13_seg, 1); kh_z13_st = 2u; kh_z13_gate = 0; }
++    }
++    if (kh_z13_st == 2u && !kh_z13_d2 && t >= 10000u) { kh_z13_d2 = 1u; kh_z13_dump(kh_z13_seg, 2); }
++}
++/* zz12: 전 포트 IN/OUT 진단 (iohandler 진입점 후크, 동작 불변) */
++#define KH_AP_MAX 2048
++static unsigned kh_ap_cnt[2][65536], kh_ap_prev[2][65536], kh_ap_last[2][65536];
++static unsigned char kh_ap_seen[2][65536], kh_ap_nchg[2][65536];
++static unsigned kh_ap_list[KH_AP_MAX], kh_ap_n = 0, kh_ap_over = 0, kh_s12_n = 0;
++static const unsigned kh_rd_port[8] = { 0x188u, 0x18au, 0x18cu, 0x18eu, 0xa460u, 0xa468u, 0x88u, 0x8au };
++static unsigned kh_rd_n[8];
++static unsigned kh_cs_seen[128], kh_cs_n = 0, kh_ap_lastcs = 0xffffffffu, kh_segent_n = 0;
++extern "C" void kh_allp(unsigned rw, unsigned port, unsigned val, unsigned iolen) {
++    unsigned r = (rw == (unsigned)'W') ? 1u : 0u, p = port & 0xffffu, k;
++    unsigned mask = (iolen == 1u) ? 0xffu : ((iolen == 2u) ? 0xffffu : 0xffffffffu);
++    unsigned v = val & mask, c = (unsigned)SegValue(cs), ip = (unsigned)reg_eip, t = (unsigned)PIC_Ticks;
++    int rc = r ? 'W' : 'R';
++    kh_z13_ioev(r, p, v, iolen, c, ip, t);   /* zz13: */
++    if (!kh_ap_seen[r][p]) {
++        kh_ap_seen[r][p] = 1;
++        if (kh_ap_n < KH_AP_MAX) kh_ap_list[kh_ap_n++] = (r << 16) | p; else kh_ap_over++;
++        LOG(LOG_MISC,LOG_DEBUG)("Z12 first port=%x rw=%c sz=%u val=%x t=%u cs:ip=%04x:%04x", p, rc, iolen, v, t, c, ip);
++    } else if (v != kh_ap_last[r][p]) {
++        if (kh_ap_nchg[r][p] < 8u) LOG(LOG_MISC,LOG_DEBUG)("Z12 chg port=%x rw=%c %x->%x n=%u t=%u cs:ip=%04x:%04x", p, rc, kh_ap_last[r][p], v, (unsigned)kh_ap_nchg[r][p] + 1u, t, c, ip);
++        if (kh_ap_nchg[r][p] < 255u) kh_ap_nchg[r][p]++;
++    }
++    kh_ap_cnt[r][p]++; kh_ap_last[r][p] = v;
++    if (!r) {
++        for (k = 0; k < 8u; k++) if (p == kh_rd_port[k]) {
++            if (kh_rd_n[k] < 64u) { kh_rd_n[k]++; LOG(LOG_MISC,LOG_DEBUG)("Z12 rd port=%x #%u sz=%u val=%x t=%u cs:ip=%04x:%04x", p, kh_rd_n[k], iolen, v, t, c, ip); }
++            break;
++        }
++    }
++    if (c != kh_ap_lastcs) {
++        kh_ap_lastcs = c;
++        if ((c == 0x1570u || c == 0x0848u) && kh_segent_n < 64u) { kh_segent_n++; LOG(LOG_MISC,LOG_DEBUG)("Z12 segenter cs:ip=%04x:%04x port=%x rw=%c t=%u", c, ip, p, rc, t); }
++    }
++    if (c == 0x1570u || c == 0x0848u) {
++        unsigned key = (c << 16) | (ip & 0xffffu), q;
++        for (q = 0; q < kh_cs_n; q++) if (kh_cs_seen[q] == key) break;
++        if (q == kh_cs_n && kh_cs_n < 128u) { kh_cs_seen[kh_cs_n++] = key; LOG(LOG_MISC,LOG_DEBUG)("Z12 segio cs:ip=%04x:%04x port=%x rw=%c sz=%u val=%x t=%u", c, ip, p, rc, iolen, v, t); }
++    }
++}
++static void kh_sec12(void) {
++    unsigned i, shown = 0, more = 0;
++    kh_s12_n++;
++    for (i = 0; i < kh_ap_n; i++) {
++        unsigned key = kh_ap_list[i], r = key >> 16, p = key & 0xffffu, c = kh_ap_cnt[r][p], d = c - kh_ap_prev[r][p];
++        if (!d) continue;
++        kh_ap_prev[r][p] = c;
++        if (shown < 160u) { shown++; LOG(LOG_MISC,LOG_DEBUG)("Z12 sec=%u p=%x %c d=%u tot=%u last=%x chg=%u", kh_s12_n, p, r ? 'W' : 'R', d, c, kh_ap_last[r][p], (unsigned)kh_ap_nchg[r][p]); }
++        else more++;
++    }
++    if (more) LOG(LOG_MISC,LOG_DEBUG)("Z12 sec=%u more=%u list=%u over=%u", kh_s12_n, more, kh_ap_n, kh_ap_over);
++}
++static unsigned kh_sec_n = 0, kh_sec_prev[256], kh_iv_have = 0, kh_iv_off = 0, kh_iv_seg = 0;
++static void kh_sec_event(Bitu) {
++    unsigned mode = 0, cntr = 0, cmax = 0, copen = 0, off, seg;
++    kh_sec_n++;
++    kh_pit0_get(&mode, &cntr); kh_cli_get(&cmax, &copen);
++    LOG(LOG_MISC,LOG_DEBUG)("Z10 sec=%u t=%u if=%u pit0_mode=%u pit0_cntr=%u imr=%02x irq0=%u int08=%u cli_max_us=%u cli_open_ms=%u",
++        kh_sec_n, (unsigned)PIC_Ticks, GETFLAG(IF) ? 1u : 0u, mode, cntr, kh_imr_get() & 0xffu, kh_irq0_get(), kh_ic08_get(), cmax, copen);
++    off = (unsigned)phys_readb(0x20) | ((unsigned)phys_readb(0x21) << 8);
++    seg = (unsigned)phys_readb(0x22) | ((unsigned)phys_readb(0x23) << 8);
++    if (!kh_iv_have || off != kh_iv_off || seg != kh_iv_seg) {
++        LOG(LOG_MISC,LOG_DEBUG)("Z10 IVT08 %s %04x:%04x -> %04x:%04x t=%u cs:ip=%04x:%04x", kh_iv_have ? "changed" : "first", kh_iv_seg, kh_iv_off, seg, off, (unsigned)PIC_Ticks, (unsigned)SegValue(cs), (unsigned)reg_eip);
++        kh_iv_have = 1; kh_iv_off = off; kh_iv_seg = seg;
++    }
++    for (unsigned s = 0; s < 256u; s++) {
++        if (!kh_pb_used[s] || kh_pb_cnt[s] == kh_sec_prev[s]) continue;
++        { unsigned key = kh_pb_key[s]; kh_sec_prev[s] = kh_pb_cnt[s];
++          if (key & 0x1000000u) LOG(LOG_MISC,LOG_DEBUG)("PROBE sec port=%x val=-- n=%u rw=%c", (key >> 8) & 0xffffu, kh_pb_cnt[s], (key & 0x2000000u) ? 'W' : 'R');
++          else LOG(LOG_MISC,LOG_DEBUG)("PROBE sec port=%x val=%x n=%u rw=%c", (key >> 8) & 0xffffu, key & 0xffu, kh_pb_cnt[s], (key & 0x2000000u) ? 'W' : 'R'); }
++    }
++    kh_sec11();   /* zz11: */
++    kh_sec12();   /* zz12: */
++    kh_sec13();   /* zz13: */
++    if (kh_probe_on) PIC_AddEvent(kh_sec_event, 1000.0, 0);
++}
++#endif
+ static IO_callout_vector IO_callouts[IO_callouts_max];
+ 
+ #if C_DEBUG
+@@ -238,6 +495,10 @@ static Bitu IO_ReadSlowPath(Bitu port,Bitu iolen) {
+     LOG(LOG_MISC,LOG_DEBUG)("IO read slow path port=%x iolen=%u: device matches=%u",(unsigned int)port,(unsigned int)iolen,(unsigned int)match);
+     if (match == 0) ret = f(port,iolen); /* if nobody responded, then call the default */
+     if (match <= 1) io_readhandlers[porti][port] = f;
++#ifdef KH_ZZDIAG /* M18 PROBE 읽기: ret 확정 뒤 기록 + slow path 재무장 (빈도 확보, 응답 불변) */
++    if (kh_probe_active() && iolen == 1 && kh_probe_port_ok((unsigned)port)) kh_probe_log((unsigned)'R', (unsigned)port, (unsigned)(ret & 0xffu));
++    if (kh_probe_active() && iolen == 1 && kh_probe_port_ok((unsigned)port)) io_readhandlers[porti][port] = IO_ReadSlowPath;
++#endif
+ 
+ 	return ret;
+ }
+@@ -297,6 +558,10 @@ void IO_WriteSlowPath(Bitu port,Bitu val,Bitu iolen) {
+     LOG(LOG_MISC,LOG_DEBUG)("IO write slow path port=%x data=%x iolen=%u: device matches=%u",(unsigned int)port,(unsigned int)val,(unsigned int)iolen,(unsigned int)match);
+     if (match == 0) f(port,val,iolen); /* if nobody responded, then call the default */
+     if (match <= 1) io_writehandlers[porti][port] = f;
++#ifdef KH_ZZDIAG /* M18 PROBE 쓰기: slow path 재무장 (빈도 확보, 응답 불변) */
++    if (kh_probe_active() && iolen == 1 && kh_probe_port_ok((unsigned)port)) kh_probe_log((unsigned)'W', (unsigned)port, (unsigned)(val & 0xffu));
++    if (kh_probe_active() && iolen == 1 && kh_probe_port_ok((unsigned)port)) io_writehandlers[porti][port] = IO_WriteSlowPath;
++#endif
+ 
+ #if C_DEBUG && 0
+     if (match == 0) DEBUG_EnableDebugger();
+@@ -498,6 +763,9 @@ void IO_WriteB(Bitu port,uint8_t val) {
+ 	else {
+ 		IO_USEC_write_delay(0);
+ 		io_writehandlers[0][port](port,val,1);
++#ifdef KH_ZZDIAG
++		if (kh_probe_active()) kh_allp((unsigned)'W', (unsigned)port, (unsigned)val, 1);   /* zz12: */
++#endif
+ 	}
+ }
+ 
+@@ -509,6 +777,9 @@ void IO_WriteW(Bitu port,uint16_t val) {
+ 	else {
+ 		IO_USEC_write_delay(1);
+ 		io_writehandlers[1][port](port,val,2);
++#ifdef KH_ZZDIAG
++		if (kh_probe_active()) kh_allp((unsigned)'W', (unsigned)port, (unsigned)val, 2);   /* zz12: */
++#endif
+ 	}
+ }
+ 
+@@ -520,6 +791,9 @@ void IO_WriteD(Bitu port,uint32_t val) {
+ 	else {
+ 		IO_USEC_write_delay(2);
+ 		io_writehandlers[2][port](port,val,4);
++#ifdef KH_ZZDIAG
++		if (kh_probe_active()) kh_allp((unsigned)'W', (unsigned)port, (unsigned)val, 4);   /* zz12: */
++#endif
+ 	}
+ }
+ 
+@@ -531,6 +805,9 @@ uint8_t IO_ReadB(Bitu port) {
+ 	else {
+ 		IO_USEC_read_delay(0);
+ 		retval = (uint8_t)io_readhandlers[0][port](port,1);
++#ifdef KH_ZZDIAG
++		if (kh_probe_active()) kh_allp((unsigned)'R', (unsigned)port, (unsigned)retval, 1);   /* zz12: */
++#endif
+ 	}
+ 	log_io(0, false, port, retval);
+ 	return retval;
+@@ -544,6 +821,9 @@ uint16_t IO_ReadW(Bitu port) {
+ 	else {
+ 		IO_USEC_read_delay(1);
+ 		retval = (uint16_t)io_readhandlers[1][port](port,2);
++#ifdef KH_ZZDIAG
++		if (kh_probe_active()) kh_allp((unsigned)'R', (unsigned)port, (unsigned)retval, 2);   /* zz12: */
++#endif
+ 	}
+ 	log_io(1, false, port, retval);
+ 	return retval;
+@@ -557,6 +837,9 @@ uint32_t IO_ReadD(Bitu port) {
+ 	else {
+ 		IO_USEC_read_delay(2);
+ 		retval = (uint32_t)io_readhandlers[2][port](port,4);
++#ifdef KH_ZZDIAG
++		if (kh_probe_active()) kh_allp((unsigned)'R', (unsigned)port, (unsigned)retval, 4);   /* zz12: */
++#endif
+ 	}
+ 	log_io(2, false, port, retval);
+ 	return retval;
+diff --git a/src/hardware/kh_probe.h b/src/hardware/kh_probe.h
+new file mode 100644
+index 0000000000000000000000000000000000000000..968c65e6b1e85a50c31e08e2545e827b64708528
+--- /dev/null
++++ b/src/hardware/kh_probe.h
+@@ -0,0 +1,24 @@
++/* M18 PROBE: I/O 포트 읽기/쓰기 빈도·시계열 바늘 (동작 불변, 로그만). */
++/* 사용: 각 핸들러 첫머리·slow path에 KH_PROBE(rw,port,val) 한 줄 추가만. */
++/* 비-ZZDIAG 빌드에서는 매크로가 완전히 사라진다(선언·호출 모두 없음). */
++#ifndef KH_PROBE_H
++#define KH_PROBE_H
++#ifdef KH_ZZDIAG
++#ifdef __cplusplus
++extern "C" {
++#endif
++void kh_probe_log(unsigned rw, unsigned port, unsigned val);
++int kh_probe_port_ok(unsigned port);
++int kh_probe_active(void);
++void kh_probe_set(int on);
++void kh_probe_dump(void);
++#ifdef __cplusplus
++}
++#endif
++#define KH_PROBE(rw,port,val) do { if (kh_probe_active() && kh_probe_port_ok((unsigned)(port))) kh_probe_log((unsigned)(rw),(unsigned)(port),(unsigned)(val)); } while (0)
++#define KH_PROBE_NOVAL(rw,port) do { if (kh_probe_active() && kh_probe_port_ok((unsigned)(port))) kh_probe_log((unsigned)(rw),(unsigned)(port),0x100u); } while (0)
++#else
++#define KH_PROBE(rw,port,val) do { } while (0)
++#define KH_PROBE_NOVAL(rw,port) do { } while (0)
++#endif
++#endif
+diff --git a/src/hardware/pc98_fm.cpp b/src/hardware/pc98_fm.cpp
+index fe2628e917e4d746aa83c5a25fb5e04ba30f249b..b46c6978474d2b595de0abfa531cb51e3ca9e139 100644
+--- a/src/hardware/pc98_fm.cpp
++++ b/src/hardware/pc98_fm.cpp
+@@ -1,3 +1,6 @@
++#ifndef KH_ZZDIAG
++#define KH_ZZDIAG 1
++#endif
+ 
+ #include "dosbox.h"
+ #include "logging.h"
+@@ -21,6 +24,7 @@
+ #include "regs.h"
+ #include "mixer.h"
+ #include "callback.h"
++#include "kh_probe.h" /* M18 PROBE */
+ 
+ #include <assert.h>
+ #include <string.h>
+@@ -126,6 +130,7 @@ static std::map<UINT,CBUS4PORT> cbuscore_map;
+ 
+ void pc98_fm86_write(Bitu port,Bitu val,Bitu iolen) {
+     (void)iolen;//UNUSED
++    KH_PROBE('W', port, val); /* M18 PROBE 쓰기 (값=파라미터, 동작 불변) */
+     const auto &cbusm = cbuscore_map[port];
+     const auto &func = cbusm.out;
+     if (func) func(port,val);
+@@ -133,6 +138,7 @@ void pc98_fm86_write(Bitu port,Bitu val,Bitu iolen) {
+ 
+ Bitu pc98_fm86_read(Bitu port,Bitu iolen) {
+     (void)iolen;//UNUSED
++    KH_PROBE_NOVAL('R', port); /* M18 PROBE 읽기: 디스패치 wrapper라 값 미확정 — 값은 slow path 확정 ret로 (설계서) */
+     const auto &cbusm = cbuscore_map[port];
+     const auto &func = cbusm.inp;
+     if (func) return func(port);
+@@ -198,6 +204,103 @@ extern "C" void pc98_fm_dosbox_fmtimer_clearevent(unsigned int n) {
+     PIC_RemoveEvents(n ? fmport_b_pic_event : fmport_a_pic_event);
+ }
+ 
++#ifdef KH_ZZDIAG
++/* M7 CHRMS: 통로별 섞이기 직전 RMS — 읽기만(출력 불변). MixTemp 델타(=각 getpcm이 더한 값) 제곱합·개수 누적. 오디오 경로에서만 기록, 호스트 CHRMS 줄이 읽음. ch: 0=FM 1=SSG 2=리듬 3=ADPCM 4=PCM86 5=CD-DA(예약·PC-98 믹서 밖이라 0) */
++double kh_chrms_sq[6] = {0.0, 0.0, 0.0, 0.0, 0.0, 0.0};
++unsigned long long kh_chrms_n[6] = {0ULL, 0ULL, 0ULL, 0ULL, 0ULL, 0ULL};
++/* M20 (지시 #5041 묶음1): SSG 음성 스트림(kh_ssgv 믹스 출력) 1초 RMS 누적.
++   psggen_voicerender 가산 델타만 잰다. C++ 링키지 (M7 kh_chrms_sq 선례 — 앱이 extern double kh_chrms_ssgv_sq로 읽어
++   CHRMS 맨 뒤에 ssgv=%.2f ssgvpk=%d(peak는 kh_ch_peak_get(2)) 를 붙인다). */
++double kh_chrms_ssgv_sq = 0.0;
++unsigned long long kh_chrms_ssgv_n = 0ULL;
++static void kh_chrms_begin(SINT32 *snap, const SINT32 *mix, unsigned n2) {
++    for (unsigned i = 0; i < n2; i++) snap[i] = mix[i];
++}
++extern const int kh_ch_map[6]; extern volatile unsigned kh_ch_hitmask; extern int kh_ch_peak[KH_CH_N]; /* zz6 fix: 정의 앞 사용 */
++static void kh_chrms_end(int ch, const SINT32 *snap, const SINT32 *mix, unsigned n2) {
++    double s = 0.0;
++    for (unsigned i = 0; i < n2; i++) { double d = (double)mix[i] - (double)snap[i]; s += d * d; }
++    kh_chrms_sq[ch] += s; kh_chrms_n[ch] += n2;
++    {   /* M15c peak 보조: 원시 델타 peak 기록 + 가청이면 걸림 (게인 적용 전 판정). gain 채널로 환산. */
++        int pk_ = 0; int gc_ = (ch >= 0 && ch < 6) ? kh_ch_map[ch] : -1;
++        for (unsigned i = 0; i < n2; i++) { int a_ = mix[i] - snap[i]; if (a_ < 0) a_ = -a_; if (a_ > pk_) pk_ = a_; }
++        if (gc_ >= 0) { if (pk_ > kh_ch_peak[gc_]) kh_ch_peak[gc_] = pk_; if (pk_ >= KH_HIT_AMP) kh_ch_hitmask |= (1u << (unsigned)gc_); }
++    }
++}
++#endif
++/* M15c (지시 #4998): 쓰기 분류 바늘 + 걸린 묶음 입구 게인 + hit API. 판정은 게인 적용 전 원시 델타로 한다. */
++const int kh_ch_map[6] = { 0, 1, 3, 4, 5, -1 }; /* CHRMS ch(0 FM 1 SSG 2 리듬 3 ADPCM 4 PCM86 5 CD예약) -> gain ch */
++int kh_ch_gain[KH_CH_N] = { 100, 100, 100, 100, 100, 100, 100 }; /* 입구 게인 0..100, 기본 100 */
++volatile unsigned kh_ch_hitmask = 0;   /* sticky hit 비트 (bit ch). 오디오 스레드 기록·앱 스레드 읽기 */
++int kh_ch_peak[KH_CH_N] = { 0, 0, 0, 0, 0, 0, 0 }; /* 창 peak (보조, 원시 델타) */
++static unsigned kh_rendered = 0;              /* 렌더된 프레임 수 (SSG 음성 창 시계, 44100Hz 고정) */
++static unsigned kh_rh_cnt[KH_RH_N] = { 0, 0, 0, 0, 0 };  /* REGHIT 카운터 (KH_ZZDIAG 틱이 읽고 리셋) */
++void kh_ch_wr(int ch) { if (ch >= 0 && ch < KH_CH_N) kh_ch_hitmask |= (1u << (unsigned)ch); }
++int kh_ch_hit(int ch) { return (ch >= 0 && ch < KH_CH_N) ? (int)((kh_ch_hitmask >> (unsigned)ch) & 1u) : 0; }
++int kh_ch_gain_get(int ch) { return (ch >= 0 && ch < KH_CH_N) ? kh_ch_gain[ch] : 100; }
++void kh_ch_gain_set(int ch, int v) { if (ch >= 0 && ch < KH_CH_N) kh_ch_gain[ch] = (v < 0 ? 0 : v > 100 ? 100 : v); }
++#ifdef KH_ZZDIAG
++static void kh_adp_clear(void);
++#endif
++void kh_ch_reset(void) { kh_ch_hitmask = 0; for (int i = 0; i < KH_CH_N; i++) kh_ch_peak[i] = 0; for (int i = 0; i < KH_RH_N; i++) kh_rh_cnt[i] = 0; psggen_voice_reset();
++#ifdef KH_ZZDIAG   /* M20: 음성 RMS·프로브 리셋 (V/G 카운터는 psggen_voice_reset이 지움) */
++    kh_chrms_ssgv_sq = 0.0; kh_chrms_ssgv_n = 0ULL;
++    kh_adp_clear();
++#endif
++}
++unsigned kh_frm_now(void) { return kh_rendered; }
++void kh_ch_peak_note(int ch, int peak) { if (ch >= 0 && ch < KH_CH_N && peak > kh_ch_peak[ch]) kh_ch_peak[ch] = peak; }
++int kh_ch_peak_get(int ch) { int p = (ch >= 0 && ch < KH_CH_N) ? kh_ch_peak[ch] : 0; if (ch >= 0 && ch < KH_CH_N) kh_ch_peak[ch] = 0; return p; }
++void kh_reghit(int id) { if (id >= 0 && id < KH_RH_N) kh_rh_cnt[(unsigned)id]++; }
++void kh_reghit_get(unsigned o[5]) { for (int i = 0; i < KH_RH_N; i++) { o[i] = kh_rh_cnt[i]; kh_rh_cnt[i] = 0; } }
++#ifdef KH_ZZDIAG
++/* M20 (지시 #5041 묶음3): ADPCM 레지스터 프로브. adpcm_setreg 호출부 5곳
++   (board86.c opnac_o18e, boardspb.c spb_o18e, boardpx.c spb_o18e/spb_o08e/p86_o28e)이
++   src 코드와 함께 기록. key=(src,reg,val), 256슬롯 오픈어드레싱. 호출 스레드(=I/O 스레드)에서만 기록,
++   읽기+리셋은 앱 1초 틱(같은 스레드). 오디오 출력 불변. */
++static unsigned kh_adp_used[256] = {0};
++static unsigned kh_adp_key[256] = {0};
++static unsigned kh_adp_cnt[256] = {0};
++static void kh_adp_clear(void) { for (int i = 0; i < 256; i++) { kh_adp_used[i] = 0u; kh_adp_cnt[i] = 0u; } }
++void kh_adpreg_note(unsigned src, unsigned reg, unsigned val) {
++    unsigned key = ((src & 0xfu) << 16) | ((reg & 0xffu) << 8) | (val & 0xffu);
++    unsigned h = (key * 2654435761u) & 255u;
++    for (unsigned i = 0; i < 256u; i++) {
++        unsigned q = (h + i) & 255u;
++        if (!kh_adp_used[q]) { kh_adp_used[q] = 1u; kh_adp_key[q] = key; kh_adp_cnt[q] = 0u; }
++        if (kh_adp_key[q] == key) { kh_adp_cnt[q]++; return; }
++    }
++    /* 슬롯 고갈: 버림 (호출 빈도가 낮아 고갈 자체가 막힘 보고 대상) */
++}
++void kh_adpreg_dump(void) {
++    /* 상위 8개를 ADPREG src=<코드> reg=<hex> val=<hex> n=<수> 로 로그 (M20_report §(a) src 매핑표) */
++    unsigned idx[8]; unsigned n = 0;
++    for (unsigned s = 0; s < 256u; s++) {
++        unsigned c; unsigned j; unsigned m;
++        if (!kh_adp_used[s]) continue;
++        c = kh_adp_cnt[s]; j = n;
++        if (n < 8u) { idx[n++] = s; j = n - 1u; }
++        else { m = 0; for (unsigned k = 1; k < 8u; k++) if (kh_adp_cnt[idx[k]] < kh_adp_cnt[idx[m]]) m = k; if (c <= kh_adp_cnt[idx[m]]) continue; idx[m] = s; j = m; }
++        while (j > 0u && kh_adp_cnt[idx[j]] > kh_adp_cnt[idx[j - 1u]]) { unsigned t = idx[j]; idx[j] = idx[j - 1u]; idx[j - 1u] = t; j--; }
++    }
++    for (unsigned k = 0; k < n; k++) { unsigned key = kh_adp_key[idx[k]]; LOG(LOG_MISC,LOG_DEBUG)("ADPREG src=%u reg=%02x val=%02x n=%u", (key >> 16) & 0xfu, (key >> 8) & 0xffu, key & 0xffu, kh_adp_cnt[idx[k]]); }
++    if (!n) LOG(LOG_MISC,LOG_DEBUG)("ADPREG (none)");
++    for (unsigned s = 0; s < 256u; s++) { kh_adp_used[s] = 0u; kh_adp_cnt[s] = 0u; }
++}
++void kh_ssgcls_dump(void) {
++    /* M20 (묶음2): SSGCLS ch0=V/G ch1=V/G ch2=V/G 한 줄 로그 + 리셋. V/G 수치는 psggenc.c가 kh_ssgv_write 반환값으로 셈. */
++    unsigned vv[3] = {0, 0, 0}, gg[3] = {0, 0, 0};
++    kh_ssgv_ch_get(vv, gg);
++    LOG(LOG_MISC,LOG_DEBUG)("SSGCLS ch0=%u/%u ch1=%u/%u ch2=%u/%u", vv[0], gg[0], vv[1], gg[1], vv[2], gg[2]);
++}
++#endif
++/* M15c: 통로 델타에 입구 게인 (delta * gain) / 100. 호출 전 end(원시 판정)가 먼저 끝난다. long long으로 오버플로 방지. */
++static void kh_ch_gain_apply(int g, const SINT32 *snap, SINT32 *mix, unsigned n2) {
++    int gv = (g >= 0 && g < KH_CH_N) ? kh_ch_gain[g] : 100;
++    if (gv == 100) return;
++    for (unsigned i = 0; i < n2; i++) { long long d = (long long)mix[i] - (long long)snap[i]; mix[i] = snap[i] + (SINT32)((d * gv) / 100); }
++}
++
+ // mixer callback
+ 
+ static void pc98_mix_CallBack(Bitu len) {
+@@ -207,34 +310,81 @@ static void pc98_mix_CallBack(Bitu len) {
+         s = (sizeof(MixTemp)/sizeof(int32_t)/2);
+ 
+     memset(MixTemp,0,s * sizeof(int32_t) * 2);
++#ifdef KH_ZZDIAG   /* M7 CHRMS */
++    SINT32 kh_snap[MIXER_BUFSIZE / 4]; unsigned kh_n2 = s * 2;
++    if (kh_n2 > (unsigned)(MIXER_BUFSIZE / 4)) kh_n2 = (unsigned)(MIXER_BUFSIZE / 4);
++#endif
+ 
++#ifdef KH_ZZDIAG   /* M7 CHRMS */
++    kh_chrms_begin(kh_snap, (const SINT32*)MixTemp, kh_n2);
++#endif
+     opngen_getpcm(NULL, (SINT32*)MixTemp, s);
++#ifdef KH_ZZDIAG   /* M7 CHRMS */
++    kh_chrms_end(0, kh_snap, (const SINT32*)MixTemp, kh_n2);
++#endif
++    kh_ch_gain_apply(0, kh_snap, (SINT32*)MixTemp, kh_n2);   /* M15c: FM 입구 게인 */
+     tms3631_getpcm(&tms3631, (SINT32*)MixTemp, s);
+ 
++#ifdef KH_ZZDIAG   /* M7 CHRMS */
++    kh_chrms_begin(kh_snap, (const SINT32*)MixTemp, kh_n2);
++#endif
+     for (unsigned int i=0;i < 3;i++)
+         psggen_getpcm(&__psg[i], (SINT32*)MixTemp, s);
++#ifdef KH_ZZDIAG   /* M7 CHRMS */
++    kh_chrms_end(1, kh_snap, (const SINT32*)MixTemp, kh_n2);
++#endif
++    kh_ch_gain_apply(1, kh_snap, (SINT32*)MixTemp, kh_n2);   /* M15c: SSG 음악 입구 게인 */
++#ifdef KH_ZZDIAG   /* M20 묶음1: SSG 음성 스트림 RMS (voicerender 가산 델타만 누적) */
++    kh_chrms_begin(kh_snap, (const SINT32*)MixTemp, kh_n2);
++#endif
++    psggen_voicerender((SINT32*)MixTemp, s);   /* M15c: SSG 음성 스트림 가산 (자체 게인) */
++#ifdef KH_ZZDIAG   /* M20 묶음1 */
++    { double ds_ = 0.0; for (unsigned i_ = 0; i_ < kh_n2; i_++) { double d_ = (double)((const SINT32*)MixTemp)[i_] - (double)kh_snap[i_]; ds_ += d_ * d_; } kh_chrms_ssgv_sq += ds_; kh_chrms_ssgv_n += kh_n2; }
++#endif
+  
+     // NTS: _RHYTHM is a struct with the same initial layout as PCMMIX
++#ifdef KH_ZZDIAG   /* M7 CHRMS */
++    kh_chrms_begin(kh_snap, (const SINT32*)MixTemp, kh_n2);
++#endif
+     pcmmix_getpcm((PCMMIX)(&rhythm), (SINT32*)MixTemp, s);
+ #if defined(SUPPORT_PX)
+     pcmmix_getpcm((PCMMIX)(&rhythm2), (SINT32*)MixTemp, s);
+     pcmmix_getpcm((PCMMIX)(&rhythm3), (SINT32*)MixTemp, s);
+ #endif	// defined(SUPPORT_PX)
++#ifdef KH_ZZDIAG   /* M7 CHRMS */
++    kh_chrms_end(2, kh_snap, (const SINT32*)MixTemp, kh_n2);
++#endif
++    kh_ch_gain_apply(3, kh_snap, (SINT32*)MixTemp, kh_n2);   /* M15c: 리듬 입구 게인 */
+ 
++#ifdef KH_ZZDIAG   /* M7 CHRMS */
++    kh_chrms_begin(kh_snap, (const SINT32*)MixTemp, kh_n2);
++#endif
+     adpcm_getpcm(&adpcm, (SINT32*)MixTemp, s);
+ #if defined(SUPPORT_PX)
+     adpcm_getpcm(&adpcm2, (SINT32*)MixTemp, s);
+     adpcm_getpcm(&adpcm3, (SINT32*)MixTemp, s);
+ #endif	// defined(SUPPORT_PX)
++#ifdef KH_ZZDIAG   /* M7 CHRMS */
++    kh_chrms_end(3, kh_snap, (const SINT32*)MixTemp, kh_n2);
++#endif
++    kh_ch_gain_apply(4, kh_snap, (SINT32*)MixTemp, kh_n2);   /* M15c: ADPCM 입구 게인 */
+ 
+ #if !defined(OSFREE)
+     SINT32 start = pcm86.realbuf;
++#endif
++#ifdef KH_ZZDIAG   /* M7 CHRMS */
++    kh_chrms_begin(kh_snap, (const SINT32*)MixTemp, kh_n2);
+ #endif
+     pcm86gen_getpcm(NULL, (SINT32*)MixTemp, s);
++#ifdef KH_ZZDIAG   /* M7 CHRMS */
++    kh_chrms_end(4, kh_snap, (const SINT32*)MixTemp, kh_n2);
++#endif
++    kh_ch_gain_apply(5, kh_snap, (SINT32*)MixTemp, kh_n2);   /* M15c: PCM86 입구 게인 */
+ #if !defined(OSFREE)
+ 	avsdrv_check_size(start - pcm86.realbuf);
+ #endif
+ 
++    kh_rendered += s;   /* M15c: SSG 음성 창 시계 */
+     pc98_mixer->AddSamples_s32(s, (int32_t*)MixTemp);
+ }
+ 
+diff --git a/src/hardware/pic.cpp b/src/hardware/pic.cpp
+index e2edd242880d1ef196c7b1eb3c6b7771b6e14fcc..a05a5615abd113417551fc142f367fdc42834ce4 100644
+--- a/src/hardware/pic.cpp
++++ b/src/hardware/pic.cpp
+@@ -27,6 +27,13 @@
+ #include "timer.h"
+ #include "setup.h"
+ #include "control.h"
++#ifndef KH_ZZDIAG
++#define KH_ZZDIAG 1
++#endif
++#ifdef KH_ZZDIAG
++static unsigned kh_irq0_n = 0;   /* zz10: IRQ0 상승 횟수 */
++static unsigned kh_irqn[16];   /* zz11: IRQ별 상승 횟수 */
++#endif
+ 
+ #if defined(_MSC_VER)
+ # pragma warning(disable:4244) /* const fmath::local::uint64_t to double possible loss of data */
+@@ -400,7 +407,17 @@ void PIC_EdgeTrigger(Bitu irq,bool set) {
+ 
+ /* FIXME: This should be called something else that's true to the ISA bus, like PIC_PulseIRQ, not Activate IRQ.
+  *        ISA interrupts are edge triggered, not level triggered. */
++#ifdef KH_ZZDIAG /* zz10 */
++extern "C" unsigned kh_irq0_get(void) { return kh_irq0_n; }
++extern "C" unsigned kh_imr_get(void) { return master.imr; }
++extern "C" unsigned kh_imrs_get(void) { return slave.imr; }   /* zz11: */
++extern "C" unsigned kh_irqn_get(unsigned i) { return i < 16u ? kh_irqn[i] : 0u; }   /* zz11: */
++#endif
+ void PIC_ActivateIRQ(Bitu irq) {
++#ifdef KH_ZZDIAG
++    if (irq == 0) kh_irq0_n++;   /* zz10 */
++    if (irq < 16u) kh_irqn[irq]++;   /* zz11: */
++#endif
+     /* Remember what was once IRQ 2 on PC/XT is IRQ 9 on PC/AT */
+     if (IS_PC98_ARCH) {
+         if (irq == 7) {
+diff --git a/src/hardware/snd_pc98/cbus/board86.c b/src/hardware/snd_pc98/cbus/board86.c
+index e90d9c4a2dfe1745925f3003c25b4a70b7e29a43..c5dbff05e13f125f76b936823ec7c1ae59de90ea 100644
+--- a/src/hardware/snd_pc98/cbus/board86.c
++++ b/src/hardware/snd_pc98/cbus/board86.c
+@@ -1,3 +1,4 @@
++#define KH_ZZDIAG 1
+ #include    "np2glue.h"
+ //#include	"compiler.h"
+ //#include	"pccore.h"
+@@ -8,11 +9,33 @@
+ #include	"sound.h"
+ #include	"fmboard.h"
+ #include	"s98.h"
++#include "../../kh_probe.h" /* M18 PROBE */
++int kh_fmresp = 0; /* zz15: FM 보드 응답 0 자동(zz14) 1 항상 ff 2 상태값(kh806) — 앱이 설정 */
++static UINT8 kh_ext_a = 0, kh_ext_r = 0;
++static void kh_ext_r29(REG8 dat);
++static void kh_ext_resync(void);
++#ifdef KH_ZZDIAG   /* 4892: 진단(ZZDIAG 링) — 정식 판은 -DKH_ZZDIAG 없이 빌드하면 통째로 빠짐 */
++#include	<time.h>
++/* kh zz 4878: 진단 전용(동작 불변) — YM2608 reg 0x29 선택/쓰기·extendchannel 호출을 링에 기록, 호스트(ZZDIAG)가 읽음 */
++unsigned kh_zz_ring[2 + 64];
++static void kh_zz_note(char kind, UINT8 val) {
++	struct timespec ts; unsigned i = kh_zz_ring[0];
++	clock_gettime(CLOCK_MONOTONIC, &ts);
++	kh_zz_ring[2 + (i & 31) * 2] = ((unsigned)(unsigned char)kind << 8) | val;
++	kh_zz_ring[3 + (i & 31) * 2] = (unsigned)(ts.tv_sec * 1000u + ts.tv_nsec / 1000000u);
++	kh_zz_ring[0] = i + 1;
++}
++#define KH_ZZNOTE(k, v) kh_zz_note((k), (v))
++#else
++#define KH_ZZNOTE(k, v) ((void)0)
++#endif
+ 
+ 
+ static void IOOUTCALL opna_o188(UINT port, REG8 dat) {
++	KH_PROBE('W', port, dat); /* M18 PROBE 쓰기 (0188 주소 래치) */
+ 
+ 	opn.addr = dat;
++	if (dat == 0x29) KH_ZZNOTE(0x53, dat);
+ 	opn.data = dat;
+ 	(void)port;
+ }
+@@ -23,6 +46,8 @@ static void IOOUTCALL opna_o18a(UINT port, REG8 dat) {
+ 
+ 	opn.data = dat;
+ 	addr = opn.addr;
++	if (addr == 0x29) KH_ZZNOTE(0x57, dat);
++	if (addr == 0x29) kh_ext_r29(dat);
+ 	if (addr >= 0x100) {
+ 		return;
+ 	}
+@@ -102,6 +127,7 @@ static void IOOUTCALL opna_o18e(UINT port, REG8 dat) {
+ static REG8 IOINPCALL opna_i188(UINT port) {
+ 
+ 	(void)port;
++	KH_PROBE('R', port, fmtimer.status); /* M18 PROBE 읽기 (상태 직접 읽기, 읽기 부수효과 없음 — 클리어는 쓰기 경로) */
+ 	return(fmtimer.status);
+ }
+ 
+@@ -125,11 +151,15 @@ static REG8 IOINPCALL opna_i18a(UINT port) {
+ 
+ static REG8 IOINPCALL opna_i18c(UINT port) {
+ 
++	/* kh806: bit7(busy) is never set; when the extension is off return status instead of 0xff (Viper CTR polls 0x18c bit7 forever) */
++	(void)port;
+ 	if (opn.extend) {
+-		return((fmtimer.status & 3) | (opn.adpcmmask & 8));
++		KH_PROBE('R', port, (REG8)(((fmtimer.status & 3) | (opn.adpcmmask & 8)) & 0x7f)); /* M18 PROBE 읽기 (18C 확장 경로) */
++		return((REG8)(((fmtimer.status & 3) | (opn.adpcmmask & 8)) & 0x7f));
+ 	}
+-	(void)port;
+-	return(0xff);
++	if (kh_fmresp == 1 || (kh_fmresp == 0 && opn.addr == 0xff)) { KH_PROBE('R', port, 0xff); return((REG8)0xff); } /* zz14: EVE 86 board detect (188=ff -> 18c=ff) */
++	KH_PROBE('R', port, (REG8)(fmtimer.status & 3)); /* M18 PROBE 읽기 (18C 비확장 경로) */
++	return((REG8)(fmtimer.status & 3));
+ }
+ 
+ static REG8 IOINPCALL opna_i18e(UINT port) {
+@@ -145,9 +175,10 @@ static REG8 IOINPCALL opna_i18e(UINT port) {
+ 	return(0xff);
+ }
+ 
+-static void extendchannel(REG8 enable) {
++static void extendchannel_raw(REG8 enable) {
+ 
+ 	opn.extend = enable;
++	KH_ZZNOTE(0x45, enable);
+ 	if (enable) {
+ 		opn.channels = 6;
+ 		opngen_setcfg(6, OPN_STEREO | 0x007);
+@@ -160,6 +191,41 @@ static void extendchannel(REG8 enable) {
+ }
+ 
+ 
++/* kh zz2 4885: YM2608 reg 0x29 bit7(=확장 6ch/ADPCM 켜기)를 A460 bit0 과 OR 로 합쳐 opn.extend 에 반영 */
++static void kh_ext_apply(void) {
++
++	REG8 e = (kh_ext_a | kh_ext_r) & 1;
++	if (e != opn.extend) {
++		extendchannel_raw(e);
++	}
++}
++
++static void extendchannel(REG8 enable) {
++
++	kh_ext_a = enable & 1;
++	kh_ext_apply();
++}
++
++static void kh_ext_r29(REG8 dat) {
++
++	kh_ext_r = (dat >> 7) & 1;
++	kh_ext_apply();
++}
++
++/* 4892: 저장 상태 복원(fmboard_bind) 뒤 extend 재적용 — 복원된 reg 0x29 bit7 이 1 인데 opn.extend 가 0 이면(0x29 규칙 이전에 만든 저장 상태) 켠다. 이미 켜져 있던 것은 끄지 않음(A460 경유) */
++static void kh_ext_resync(void) {
++
++	UINT8 r = (opn.reg[0x29] >> 7) & 1;
++	kh_ext_r = r;
++	kh_ext_a = (UINT8)(pcm86.soundflags & 1);   /* 복원된 A460 원값 bit0 */
++	kh_ext_apply();
++}
++
++void kh_ext_resync_pub(void) {
++
++	kh_ext_resync();
++}
++
+ // ----
+ 
+ static const IOOUT opna_o[4] = {
+@@ -179,11 +245,14 @@ void board86_reset(const NP2CFG *pConfig) {
+ 		soundrom_load(0xcc000, OEMTEXT("86"));
+ 	}
+ 	opn.base = (pConfig->snd86opt & 0x01)?0x000:0x100;
++	kh_ext_a = kh_ext_r = 0;
+ 	fmboard_extreg(extendchannel);
+ }
+ 
+ void board86_bind(void) {
+ 
++	kh_ext_resync();
++
+ 	fmboard_fmrestore(0, 0);
+ 	fmboard_fmrestore(3, 1);
+ 	psggen_restore(&psg1);
+@@ -217,6 +286,9 @@ static void IOOUTCALL opnac_o18e(UINT port, REG8 dat) {
+ 	}
+ 	else {
+ 		if (addr < 0x12) {
++#ifdef KH_ZZDIAG   /* M20 묶음3: ADPCM 레지스터 프로브 (0x18e 확장 데이터 경로, 86c) */
++			kh_adpreg_note(KH_ADPSRC_18E, addr, dat);
++#endif
+ 			adpcm_setreg(&adpcm, addr, dat);
+ 		}
+ 	}
+@@ -225,12 +297,13 @@ static void IOOUTCALL opnac_o18e(UINT port, REG8 dat) {
+ 
+ static REG8 IOINPCALL opnac_i18c(UINT port) {
+ 
++	/* kh806: same as opna_i18c */
++	(void)port;
+ 	if (opn.extend) {
+-		return((fmtimer.status & 3) | adpcm_status(&adpcm));
+-//		return((fmtimer.status & 3) | (opn.adpcmmask & 8));
++		return((REG8)(((fmtimer.status & 3) | adpcm_status(&adpcm)) & 0x7f));
+ 	}
+-	(void)port;
+-	return(0xff);
++	if (kh_fmresp == 1 || (kh_fmresp == 0 && opn.addr == 0xff)) { return((REG8)0xff); } /* zz14 */
++	return((REG8)(fmtimer.status & 3));
+ }
+ 
+ static REG8 IOINPCALL opnac_i18e(UINT port) {
+@@ -258,6 +331,8 @@ static const IOINP opnac_i[4] = {
+ 
+ void board86c_bind(void) {
+ 
++	kh_ext_resync();
++
+ 	fmboard_fmrestore(0, 0);
+ 	fmboard_fmrestore(3, 1);
+ 	psggen_restore(&psg1);
+diff --git a/src/hardware/snd_pc98/cbus/boardpx.c b/src/hardware/snd_pc98/cbus/boardpx.c
+index ace85b66dd2039f5ddf0803340e3d8a3e77ea824..24ad27ed1270a7f7ea8620cee77946db1ffe72c7 100644
+--- a/src/hardware/snd_pc98/cbus/boardpx.c
++++ b/src/hardware/snd_pc98/cbus/boardpx.c
+@@ -1,3 +1,7 @@
++/* M20: M15c와 같은 KH_ZZDIAG 기본값 (코어 파일 선례: iohandler.cpp M18) */
++#ifndef KH_ZZDIAG
++#define KH_ZZDIAG 1
++#endif
+ #include	"compiler.h"
+ #include	"pccore.h"
+ #include	"iocore.h"
+@@ -83,6 +87,9 @@ static void IOOUTCALL spb_o18e(UINT port, REG8 dat) {
+ 		opngen_setreg(3, addr, dat);
+ 	}
+ 	else if (addr < 0x12) {
++#ifdef KH_ZZDIAG   /* M20 묶음3: ADPCM 프로브 (PX 0x18e 경로) */
++		kh_adpreg_note(KH_ADPSRC_PX18E, addr, dat);
++#endif
+ 		adpcm_setreg(&adpcm, addr, dat);
+ 	}
+ 	(void)port;
+@@ -205,6 +212,9 @@ static void IOOUTCALL spb_o08e(UINT port, REG8 dat) {
+ 		opngen_setreg(15, addr, dat);
+ 	}
+ 	else if (addr < 0x12) {
++#ifdef KH_ZZDIAG   /* M20 묶음3: ADPCM 프로브 (PX 0x08e 경로) */
++		kh_adpreg_note(KH_ADPSRC_PX08E, addr, dat);
++#endif
+ 		adpcm_setreg(&adpcm2, addr, dat);
+ 	}
+ 	(void)port;
+@@ -329,6 +339,9 @@ static void IOOUTCALL p86_o28e(UINT port, REG8 dat) {
+ 		opngen_setreg(27, addr, dat);
+ 	}
+ 	else if (addr < 0x12) {
++#ifdef KH_ZZDIAG   /* M20 묶음3: ADPCM 프로브 (PX 0x28e 경로) */
++		kh_adpreg_note(KH_ADPSRC_PX28E, addr, dat);
++#endif
+ 		adpcm_setreg(&adpcm3, addr, dat);
+ 	}
+ 	(void)port;
+diff --git a/src/hardware/snd_pc98/cbus/boardspb.c b/src/hardware/snd_pc98/cbus/boardspb.c
+index 01b4644eb6aa8f723667d4c90109474e60e9d46d..713de155091efa7cae8feeae19120865673837b9 100644
+--- a/src/hardware/snd_pc98/cbus/boardspb.c
++++ b/src/hardware/snd_pc98/cbus/boardspb.c
+@@ -1,3 +1,7 @@
++/* M20: M15c와 같은 KH_ZZDIAG 기본값 (코어 파일 선례: iohandler.cpp M18) */
++#ifndef KH_ZZDIAG
++#define KH_ZZDIAG 1
++#endif
+ #include	"compiler.h"
+ #include	"pccore.h"
+ #include	"iocore.h"
+@@ -81,6 +85,9 @@ static void IOOUTCALL spb_o18e(UINT port, REG8 dat) {
+ 		opngen_setreg(3, addr, dat);
+ 	}
+ 	else if (addr < 0x12) {
++#ifdef KH_ZZDIAG   /* M20 묶음3: ADPCM 프로브 (SPB 0x18e 경로) */
++		kh_adpreg_note(KH_ADPSRC_SPB18E, addr, dat);
++#endif
+ 		adpcm_setreg(&adpcm, addr, dat);
+ 	}
+ 	(void)port;
+diff --git a/src/hardware/snd_pc98/cbus/pcm86io.c b/src/hardware/snd_pc98/cbus/pcm86io.c
+index 07e6b7478789304f70e36a45174c0096532b63e8..c84753417cbb5d00519ff87f1c3c5965402f401d 100644
+--- a/src/hardware/snd_pc98/cbus/pcm86io.c
++++ b/src/hardware/snd_pc98/cbus/pcm86io.c
+@@ -1,7 +1,11 @@
++#ifndef KH_ZZDIAG
++#define KH_ZZDIAG 1
++#endif
+ #include    "np2glue.h"
+ #include	"pcm86io.h"
+ #include	"sound.h"
+ #include	"fmboard.h"
++#include "../../kh_probe.h" /* M18 PROBE */
+ 
+ 
+ extern	PCM86CFG	pcm86cfg;
+@@ -14,6 +18,7 @@ static const SINT32 pcm86rescue[] = {PCM86_RESCUE * 32, PCM86_RESCUE * 24,
+ 									 PCM86_RESCUE *  4, PCM86_RESCUE *  3};
+ 
+ static void IOOUTCALL pcm86_oa460(UINT port, REG8 val) {
++	KH_PROBE('W', port, val); /* M18 PROBE 쓰기 */
+ 
+ //	TRACEOUT(("86pcm out %.4x %.2x", port, val));
+ 	pcm86.soundflags = (pcm86.soundflags & 0xfe) | (val & 1);
+@@ -101,6 +106,11 @@ static void IOOUTCALL pcm86_oa46a(UINT port, REG8 val) {
+ }
+ 
+ static void IOOUTCALL pcm86_oa46c(UINT port, REG8 val) {
++	kh_ch_wr(KH_CH_P86);   /* M15c: PCM86 FIFO(0xA46C) 쓰기 = 음성 묶음 후보·걸림 표시 */
++#ifdef KH_ZZDIAG
++	kh_reghit(KH_RH_P86);   /* M15c REGHIT p86fifo */
++#endif
++	(void)port;
+ 
+ //	TRACEOUT(("86pcm out %.4x %.2x", port, val));
+ #if 1
+@@ -143,6 +153,7 @@ static void IOOUTCALL pcm86_oa46c(UINT port, REG8 val) {
+ static REG8 IOINPCALL pcm86_ia460(UINT port) {
+ 
+     (void)port;
++	KH_PROBE('R', port, pcm86.soundflags); /* M18 PROBE 읽기 (멤버 직접 읽기, 부수효과 없음) */
+ 	return pcm86.soundflags;
+ }
+ 
+@@ -184,6 +195,7 @@ static REG8 IOINPCALL pcm86_ia466(UINT port) {
+ 	}
+ 	(void)port;
+ //	TRACEOUT(("86pcm in %.4x %.2x", port, ret));
++	KH_PROBE('R', port, ret); /* M18 PROBE 읽기 (지역 ret, 재호출 없음 — lrclock 토글 1회 유지) */
+ 	return(ret);
+ }
+ 
+@@ -220,6 +232,7 @@ static REG8 IOINPCALL pcm86_ia468(UINT port) {
+ #endif
+ 	(void)port;
+ //	TRACEOUT(("86pcm in %.4x %.2x", port, ret));
++	KH_PROBE('R', port, ret); /* M18 PROBE 읽기 (지역 ret, 재호출 없음) */
+ 	return(ret);
+ }
+ 
+@@ -227,6 +240,7 @@ static REG8 IOINPCALL pcm86_ia46a(UINT port) {
+ 
+ 	(void)port;
+ //	TRACEOUT(("86pcm in %.4x %.2x", port, pcm86.dactrl));
++	KH_PROBE('R', port, pcm86.dactrl); /* M18 PROBE 읽기 (멤버 직접 읽기, 부수효과 없음) */
+ 	return(pcm86.dactrl);
+ }
+ 
+diff --git a/src/hardware/snd_pc98/sound/adpcmc.c b/src/hardware/snd_pc98/sound/adpcmc.c
+index e3d093a0782244f3bebd831664b189efd378bc0f..b15f3feb8bfa8b52cab5709ce29b3fd8e11b5870 100644
+--- a/src/hardware/snd_pc98/sound/adpcmc.c
++++ b/src/hardware/snd_pc98/sound/adpcmc.c
+@@ -1,3 +1,6 @@
++#ifndef KH_ZZDIAG
++#define KH_ZZDIAG 1
++#endif
+ #include    "np2glue.h"
+ //#include	"compiler.h"
+ #include	"sound.h"
+@@ -51,6 +54,10 @@ void adpcm_setreg(ADPCM ad, UINT reg, REG8 value) {
+ 	UINT32	addr;
+ 
+ 	sound_sync();
++	kh_ch_wr(KH_CH_ADP);   /* M15c: ADPCM 쓰기 = 음성 묶음 후보·걸림 표시 (게인은 입구 게인) */
++#ifdef KH_ZZDIAG
++	kh_reghit(KH_RH_ADPCM);   /* M15c REGHIT adpcm */
++#endif
+ 	((UINT8 *)(&ad->reg))[reg] = value;
+ 	switch(reg) {
+ 		case 0x00:								// control1
+diff --git a/src/hardware/snd_pc98/sound/fmtimer.c b/src/hardware/snd_pc98/sound/fmtimer.c
+index 44d16fff2eae57549038773f69f47f516b748834..d66a5e5115362ab9b7bca49a835e9b982227ac7f 100644
+--- a/src/hardware/snd_pc98/sound/fmtimer.c
++++ b/src/hardware/snd_pc98/sound/fmtimer.c
+@@ -8,6 +8,9 @@
+ 
+ 
+ /* DOSBox-X replacement for nevents here */
++/* zz11: 진단 훅 (iohandler.cpp 정의, 동작 불변) */
++void kh_fm_note(unsigned reg, unsigned val);
++void kh_fm_ev(unsigned n, unsigned intreq);
+ static unsigned char nevent_is_set[2] = {0,0};
+ 
+ enum {
+@@ -126,6 +129,7 @@ void fmport_a(NEVENTITEM item) {
+ //			TRACEOUT(("fm int-A"));
+ 		}
+ 
++		kh_fm_ev(0u, (unsigned)intreq); /* zz11: */
+ 		set_fmtimeraevent(FALSE);
+ //	}
+ }
+@@ -145,6 +149,7 @@ void fmport_b(NEVENTITEM item) {
+ //			TRACEOUT(("fm int-B"));
+ 		}
+ 
++		kh_fm_ev(1u, (unsigned)intreq); /* zz11: */
+ 		set_fmtimerbevent(FALSE);
+ //	}
+ }
+@@ -159,6 +164,7 @@ void fmtimer_reset(UINT irq) {
+ }
+ 
+ void fmtimer_setreg(UINT reg, REG8 value) {
++	kh_fm_note((unsigned)reg, (unsigned)value); /* zz11: */
+ 
+ //	TRACEOUT(("fm %x %x [%.4x:%.4x]", reg, value, CPU_CS, CPU_IP));
+ 
+diff --git a/src/hardware/snd_pc98/sound/opngenc.c b/src/hardware/snd_pc98/sound/opngenc.c
+index 10505dcdcabfce6d91b99efb9f0151de5a46c415..c509fe34c594b96c80052f61db6e286ffb286c19 100644
+--- a/src/hardware/snd_pc98/sound/opngenc.c
++++ b/src/hardware/snd_pc98/sound/opngenc.c
+@@ -1,3 +1,6 @@
++#ifndef KH_ZZDIAG
++#define KH_ZZDIAG 1
++#endif
+ #include    "np2glue.h"
+ //#include	"compiler.h"
+ #include	<math.h>
+@@ -488,6 +491,7 @@ void opngen_setreg(REG8 chbase, UINT reg, REG8 value) {
+ 		return;
+ 	}
+ 	sound_sync();
++	kh_ch_wr(KH_CH_FM);   /* M15c: FM 쓰기 = 걸림 표시 (보드 리셋/복원 쓰기도 포함 — 부팅 때 kh_ch_reset으로 해제) */
+ 	ch = opnch + chbase + chpos;
+ 	if (reg < 0xa0) {
+ 		OPNSLOT *slot = ch->slot + fmslot[(reg >> 2) & 3];
+@@ -585,6 +589,10 @@ void opngen_keyon(UINT chnum, REG8 value) {
+ 	UINT	i;
+ 
+ 	sound_sync();
++	kh_ch_wr(KH_CH_FM);   /* M15c: FM 키온 = 걸림 표시 */
++#ifdef KH_ZZDIAG
++	kh_reghit(KH_RH_FMKEY);   /* M15c REGHIT fmkey */
++#endif
+ 	opngen.keyreg[chnum] = value;
+ 	opngen.playing++;
+ 	ch = opnch + chnum;
+diff --git a/src/hardware/snd_pc98/sound/psggenc.c b/src/hardware/snd_pc98/sound/psggenc.c
+index 7708093bcbe4b517601a9320936ec32d3132b844..1e185ff157953ae0265c10ad4d366398b4ce2a6f 100644
+--- a/src/hardware/snd_pc98/sound/psggenc.c
++++ b/src/hardware/snd_pc98/sound/psggenc.c
+@@ -1,3 +1,6 @@
++#ifndef KH_ZZDIAG
++#define KH_ZZDIAG 1
++#endif
+ #include    "np2glue.h"
+ //#include	"compiler.h"
+ #include	<math.h>
+@@ -132,13 +135,24 @@ void psggen_setreg(PSGGEN psg, UINT reg, REG8 value) {
+ 		case 10:
+ 			ch = reg - 8;
+ 			keydisp_psgvol(psg, (UINT8)ch);
++#ifdef KH_ZZDIAG
++			kh_reghit(KH_RH_SSGV);   /* M15c REGHIT ssgvol */
++#endif
++			if (!(value & 0x10) && kh_ssgv_write(psg, (int)ch, value & 15)) {
++				/* M15c: 음성으로 분류 -> 칩 합성에서 뺌 (해당 채널 출력 0, 별도 음성 스트림으로 재생) */
++				psg->tone[ch].pvol = psggencfg.volume + 0;   /* volume[0] = 0 (ZeroMemory, setvol은 1부터) */
++				psg->tone[ch].puchi = psggencfg.puchidec;
++				psg->puchicount = psggencfg.puchidec;
++				break;
++			}
+ 			if (value & 0x10) {
+ 				psg->tone[ch].pvol = &psg->evol;
+ 			}
+ 			else {
+ 				psg->tone[ch].pvol = psggencfg.volume + (value & 15);
+ 			}
+-			psg->tone[ch].puchi = psggencfg.puchidec;
++			kh_ch_wr(KH_CH_SSG);   /* M15c: 일반 SSG 쓰기 = 음악/효과음, 걸림 표시 */
++			psg->tone[ch].puchi = psggencfg.puchidec;   /* zz8: puchi 복원 */
+ 			psg->puchicount = psggencfg.puchidec;
+ //			TRACEOUT(("psg %x %x %d", (long)psg, reg, value));
+ 			break;
+@@ -161,6 +175,97 @@ void psggen_setreg(PSGGEN psg, UINT reg, REG8 value) {
+ 	}
+ }
+ 
++/* M15c (지시 #4998): SSG 음성 분류 + 별도 스트림.
++   같은 PSG 칩·채널의 vol 레지스터(0x08~0x0A, 직접 모드만) 쓰기가 20ms 창(KH_SSGV_WIN_F)에
++   8회 이상(KH_SSGV_MIN_WR)이면 PCM 연타(음성)로 보고 칩 합성에서 뺀다(위 case가 pvol=volume+0).
++   음성 스트림 = 쓰기 시각(렌더 프레임, kh_frm_now)+볼륨값(0~15)을 큐에 넣고 샘플 단위 유지
++   (zero-order hold)로 PCM 재구성 -> 아래 psggen_voicerender에서 음성 게인으로 가산.
++   sound_sync()가 쓰기 전 밀린 오디오를 먼저 렌더하므로 큐 항목의 블록 경계는 정확하고,
++   블록 안 여러 쓰기는 균등 분배 근사. 100ms(KH_SSGV_IDLE_F) 멎으면 일반 복귀. */
++typedef struct {
++    void *psg; unsigned ch;
++    unsigned win_start; unsigned cnt; unsigned last;
++    unsigned char voice; unsigned char cur;
++    unsigned qh; unsigned qt; unsigned qn; UINT8 q[256];
++} KH_SSGVSLOT;
++static KH_SSGVSLOT kh_ssgv[9];   /* 3칩 x 3채널 (zero 초기 = 미사용) */
++#ifdef KH_ZZDIAG
++/* M20 (지시 #5041 묶음2): SSG 분류 카운터. kh_ssgv_write가 1(음성으로 삼킴)/0(일반 남음)을 돌려준 횟수.
++   총합(ssgvV=/ssgvG=, REGHIT 틱이 읽고 리셋) + reg 8/9/10(ch0/1/2)별(SSGCLS 줄). 호출 스레드(=I/O 스레드)에서만 증감. */
++static unsigned kh_ssgv_v = 0, kh_ssgv_g = 0;
++static unsigned kh_ssgv_chv[3] = {0, 0, 0}, kh_ssgv_chg[3] = {0, 0, 0};
++static void kh_ssgv_count(int ch, int v) {
++    if (v) kh_ssgv_v++; else kh_ssgv_g++;
++    if (ch >= 0 && ch < 3) { if (v) kh_ssgv_chv[ch]++; else kh_ssgv_chg[ch]++; }
++}
++void kh_ssgv_vg_get(unsigned o[2]) { o[0] = kh_ssgv_v; o[1] = kh_ssgv_g; kh_ssgv_v = 0; kh_ssgv_g = 0; }
++void kh_ssgv_ch_get(unsigned vv[3], unsigned gg[3]) {
++    for (int i = 0; i < 3; i++) { vv[i] = kh_ssgv_chv[i]; gg[i] = kh_ssgv_chg[i]; kh_ssgv_chv[i] = 0; kh_ssgv_chg[i] = 0; }
++}
++#endif
++int kh_ssgv_write(void *ppsg, int ch, int vol) {
++    KH_SSGVSLOT *sl = NULL;
++    unsigned now = kh_frm_now();
++    int i;
++    for (i = 0; i < 9; i++) if (kh_ssgv[i].psg == ppsg && (int)kh_ssgv[i].ch == ch) { sl = &kh_ssgv[i]; break; }
++    if (!sl) for (i = 0; i < 9; i++) if (kh_ssgv[i].psg == NULL) { sl = &kh_ssgv[i]; sl->psg = ppsg; sl->ch = (unsigned)ch; sl->win_start = now; sl->cnt = 0; sl->last = now; sl->voice = 0; sl->cur = 0; sl->qn = 0; sl->qh = 0; sl->qt = 0; break; }
++    if (!sl) {
++#ifdef KH_ZZDIAG   /* M20: 슬롯 고갈도 0(일반) 반환으로 셈 */
++        kh_ssgv_count(ch, 0);
++#endif
++        return 0;   /* 슬롯 고갈: 일반 경로 (막힘 보고 대상) */
++    }
++    if (now - sl->win_start >= (unsigned)KH_SSGV_WIN_F) { sl->win_start = now; sl->cnt = 0; }
++    sl->cnt++;
++    if (sl->voice && now - sl->last >= (unsigned)KH_SSGV_IDLE_F) sl->voice = 0;
++    sl->last = now;
++    if (!sl->voice && sl->cnt < (unsigned)KH_SSGV_MIN_WR) {
++#ifdef KH_ZZDIAG   /* M20: 일반으로 남음 */
++        kh_ssgv_count(ch, 0);
++#endif
++        return 0;
++    }
++    sl->voice = 1;
++    sl->cur = (unsigned char)(vol & 15);
++    if (sl->qn < 256) { sl->q[sl->qt] = (UINT8)(vol & 15); sl->qt = (sl->qt + 1) & 255; sl->qn++; }
++    kh_ch_wr(KH_CH_SSGV);
++#ifdef KH_ZZDIAG   /* M20: 음성으로 삼킴 */
++    kh_ssgv_count(ch, 1);
++#endif
++    return 1;
++}
++void psggen_voicerender(SINT32 *pcm, unsigned count) {
++    SINT32 peq = (SINT32)(((long long)128 * kh_ch_gain_get(KH_CH_SSGV)) / 100); /* 100 -> 128 = 기존 no-mix 출력과 동일 */
++    int i;
++    for (i = 0; i < 9; i++) {
++        KH_SSGVSLOT *sl = &kh_ssgv[i];
++        PSGGEN p; UINT8 pan; unsigned total, drained = 0, j; int pmax = 0;
++        if (sl->psg == NULL || !sl->voice) continue;
++        if (kh_frm_now() - sl->last >= (unsigned)KH_SSGV_IDLE_F) { sl->voice = 0; continue; }
++        p = (PSGGEN)sl->psg; pan = (sl->ch < 3) ? p->tone[sl->ch].pan : 0;
++        total = sl->qn;
++        for (j = 0; j < count; j++) {
++            SINT32 samp;
++            while (drained < total && (j + 1) * total >= (drained + 1) * count) { sl->cur = sl->q[sl->qh]; sl->qh = (sl->qh + 1) & 255; sl->qn--; drained++; }
++            samp = (SINT32)(((long long)psggencfg.voltbl[sl->cur & 15] * peq) >> 6);
++            if (!(pan & 1)) pcm[j * 2] += samp;
++            if (!(pan & 2)) pcm[j * 2 + 1] += samp;
++            { int a = samp < 0 ? -samp : samp; if (a > pmax) pmax = a; }
++        }
++        kh_ch_peak_note(KH_CH_SSGV, pmax);
++    }
++}
++void psggen_voice_reset(void) {
++    int i;
++    for (i = 0; i < 9; i++) { kh_ssgv[i].psg = NULL; kh_ssgv[i].voice = 0; kh_ssgv[i].qn = 0; kh_ssgv[i].qh = 0; kh_ssgv[i].qt = 0; kh_ssgv[i].cnt = 0; }
++#ifdef KH_ZZDIAG   /* M20: V/G 카운터 리셋 (kh_ch_reset 경유) */
++    kh_ssgv_v = 0; kh_ssgv_g = 0;
++    for (i = 0; i < 3; i++) { kh_ssgv_chv[i] = 0; kh_ssgv_chg[i] = 0; }
++#endif
++}
++
++
++
+ REG8 psggen_getreg(PSGGEN psg, UINT reg) {
+ 
+ 	return(((UINT8 *)&psg->reg)[reg & 15]);
+diff --git a/src/hardware/snd_pc98/sound/rhythmc.c b/src/hardware/snd_pc98/sound/rhythmc.c
+index b79e1b3ea2aba321f19a31d93e8b27ab485728e4..6b29b74af96eaece04244338e9dd6bb1a7412e2d 100644
+--- a/src/hardware/snd_pc98/sound/rhythmc.c
++++ b/src/hardware/snd_pc98/sound/rhythmc.c
+@@ -1,3 +1,6 @@
++#ifndef KH_ZZDIAG
++#define KH_ZZDIAG 1
++#endif
+ #include    "np2glue.h"
+ //#include	"compiler.h"
+ #include	<math.h>
+@@ -115,6 +118,7 @@ void rhythm_update(RHYTHM rhy) {
+ }
+ 
+ void rhythm_setreg(RHYTHM rhy, UINT reg, REG8 value) {
++	kh_ch_wr(KH_CH_RHY);   /* M15c: 리듬 쓰기 = 걸림 표시 */
+ 
+ 	PMIXTRK	*trk;
+ 	REG8	bit;
+diff --git a/src/hardware/snd_pc98/sound/sound.h b/src/hardware/snd_pc98/sound/sound.h
+index 2c2ba16cf1027fcbf4fc4f16a4e185e5e7cd7c3b..bdbeed7b45dd0a105581c9a442338542218626dd 100644
+--- a/src/hardware/snd_pc98/sound/sound.h
++++ b/src/hardware/snd_pc98/sound/sound.h
+@@ -46,6 +46,59 @@ void sound_recstop(void);
+ 
+ 
+ 
++/* M15c (지시 #4998): 쓰기 단계 분류 바늘 + 걸린 묶음 입구 게인 + SSG 음성 스트림 + REGHIT.
++   바늘 위치 = 게임이 칩 레지스터에 쓰는 순간(I/O 쓰기 핸들러 -> setreg 계열, 칩 합성 전).
++   주 판정은 쓰기 분류, MixTemp peak는 보조(걸림 보강·CHRMS 대조). */
++#ifndef KH_CH_FM   /* 앱 src/app/kh_chmix.h 와 이중 포함 대비 (값 일치 필수) */
++enum {
++    KH_CH_FM = 0,    /* FM (OPN/OPNA) */
++    KH_CH_SSG = 1,   /* SSG 음악 (칩 합성 경로) */
++    KH_CH_SSGV = 2,  /* SSG 음성 (PCM 재구성 스트림) */
++    KH_CH_RHY = 3,   /* 리듬 */
++    KH_CH_ADP = 4,   /* ADPCM */
++    KH_CH_P86 = 5,   /* PCM86 */
++    KH_CH_CD = 6,    /* CD (CDAUDIO 채널, PC-98 믹서 밖) */
++    KH_CH_N = 7
++};
++#endif
++/* 분류 기준 상수 3개 (REGHIT ssgvol 카운터로 실측 보정):
++   KH_SSGV_WIN_F  = 882  (20ms @44100Hz 슬라이딩 창. SSG PCM은 8kHz급 연타 -> 20ms에 수십~수백 회, 효과음 단발은 1~2회)
++   KH_SSGV_MIN_WR = 8    (같은 vol 레지스터 쓰기 8회 이상/창 = 약 400회/초. 8kHz PCM의 1/20, 효과음 수십/초와 분리)
++   KH_SSGV_IDLE_F = 4410 (100ms @44100Hz. 같은 채널에서 음성·효과음이 번갈아도 갈리게, 100ms 멎으면 일반 복귀) */
++enum { KH_SSGV_WIN_F = 882, KH_SSGV_MIN_WR = 8, KH_SSGV_IDLE_F = 4410 };
++/* peak 보조 임계 (무음 델타 0 (M10), CTR 음성 시 SSG RMS 수천·무음 시 0. SINT32 믹서 스케일에서 64는 가청 하한 근처) */
++enum { KH_HIT_AMP = 64 };
++/* REGHIT 카운터 id (KH_ZZDIAG 1초 틱이 읽고 리셋) */
++enum { KH_RH_SSGV = 0, KH_RH_FMKEY = 1, KH_RH_ADPCM = 2, KH_RH_P86 = 3, KH_RH_BEEP = 4, KH_RH_N = 5 };
++
++#ifdef __cplusplus
++extern "C" {
++#endif
++void kh_ch_wr(int ch);            /* 쓰기 분류: 해당 통로 hit 래치 (게인 적용 전 판정과 동등) */
++int kh_ch_hit(int ch);            /* 앱이 읽는 hit 상태 (sticky, kh_ch_reset으로 해제) */
++int kh_ch_gain_get(int ch);       /* 입구 게인 0..100 */
++void kh_ch_gain_set(int ch, int v);
++void kh_ch_reset(void);           /* hit·peak·SSG 음성 상태 해제 (게임 부팅 때 앱이 1회 호출) */
++unsigned kh_frm_now(void);        /* 렌더된 프레임 수 (SSG 음성 창 시계, 44100Hz 고정) */
++void kh_ch_peak_note(int ch, int peak); /* peak 보조 기록 (내부용) */
++int kh_ch_peak_get(int ch);       /* peak 읽기 + 리셋 (대조용) */
++int kh_ssgv_write(void *ppsg, int ch, int vol); /* SSG vol 쓰기 분류. 1 = 음성으로 삼킴(칩 미반영), 0 = 일반 */
++void psggen_voicerender(SINT32 *pcm, unsigned count); /* SSG 음성 스트림 PCM 가산 (콜백 SSG 브라켓에서 호출) */
++void psggen_voice_reset(void);   /* SSG 음성 상태 해제 (kh_ch_reset에서 호출) */
++void kh_reghit(int id);           /* REGHIT 카운터 증가 (호출 측은 #ifdef KH_ZZDIAG) */
++void kh_reghit_get(unsigned o[5]);/* 읽기 + 리셋 (앱 1초 틱) */
++/* M20 (지시 #5041): SSG 분류 카운터 + ADPCM 레지스터 프로브. 전부 KH_ZZDIAG 안에서만 동작. */
++void kh_ssgv_vg_get(unsigned o[2]);              /* [0]=V(음성으로 삼킴) [1]=G(일반 남음). 읽기+리셋 (REGHIT 틱이 ssgvV=/ssgvG=로 읽음) */
++void kh_ssgv_ch_get(unsigned vv[3], unsigned gg[3]); /* reg 8/9/10(ch0/1/2)별 V/G. 읽기+리셋 (SSGCLS 줄) */
++void kh_adpreg_note(unsigned src, unsigned reg, unsigned val); /* ADPCM 레지스터 프로브 기록 (adpcm_setreg 호출부 5곳에서 src와 함께) */
++void kh_adpreg_dump(void);                       /* 상위 8개 ADPREG src/reg/val/n 로그 + 전체 리셋 (1초 틱) */
++void kh_ssgcls_dump(void);                       /* SSGCLS ch0/ch1/ch2 V/G 한 줄 로그 + 리셋 (1초 틱) */
++/* ADPCM 프로브 src 코드 = 호출 포트 경로 (M20_report §(a) 매핑표) */
++enum { KH_ADPSRC_18E = 1, KH_ADPSRC_SPB18E = 2, KH_ADPSRC_PX18E = 3, KH_ADPSRC_PX08E = 4, KH_ADPSRC_PX28E = 5 };
++#ifdef __cplusplus
++}
++#endif
++
+ // ---- PCM MIX
+ 
+ enum {
+diff --git a/src/hardware/timer.cpp b/src/hardware/timer.cpp
+index ac62317218c675b71991b80e5243e46528e3f690..38eb90c300e9c6c2759a963589e2d676047e1109 100644
+--- a/src/hardware/timer.cpp
++++ b/src/hardware/timer.cpp
+@@ -21,9 +21,15 @@
+ #include <cmath>
+ #include <cstdint>
+ 
++#ifndef KH_ZZDIAG
++#define KH_ZZDIAG 1
++#endif
+ #include "dosbox.h"
+ #include "inout.h"
+ #include "logging.h"
++#ifdef KH_ZZDIAG
++extern "C" void kh_reghit(int id);   /* zz6 fix: 함수 안 extern "C" 불가 */
++#endif
+ #include "pic.h"
+ #include "cpu.h"
+ #include "mem.h"
+@@ -577,6 +583,9 @@ static void write_latch(Bitu port,Bitu val,Bitu /*iolen*/) {
+ 		}
+ 	}
+ 
++#ifdef KH_ZZDIAG
++    if (IS_PC98_ARCH && port == 0x42) { kh_reghit(4); }   /* M15c REGHIT beep [추정]: PC-98 비프 = 8253 ch2(포트 0x75) 계열로 본다. 실측 근거 없음 */
++#endif
+ 	Bitu counter=port-0x40;
+ 	PIT_Block * p=&pit[counter];
+ 
+@@ -737,6 +746,9 @@ static bool pit_any_status() {
+ 	return false;
+ }
+ 
++#ifdef KH_ZZDIAG /* zz10: PIT ch0 모드·카운트 조회 */
++extern "C" void kh_pit0_get(unsigned *mode, unsigned *cntr) { *mode = (unsigned)pit[0].mode; *cntr = (unsigned)pit[0].cntr; }
++#endif
+ static Bitu read_latch(Bitu port,Bitu /*iolen*/) {
+ //LOG(LOG_PIT,LOG_ERROR)("port read %X",port);
+ 
+diff --git a/src/misc/setup.cpp b/src/misc/setup.cpp
+index e6c434a02f5032c4fde40313ee4b377cde97a0f3..f18328317b577a6766d834a02b8fb8efe7d0d976 100644
+--- a/src/misc/setup.cpp
++++ b/src/misc/setup.cpp
+@@ -1226,6 +1226,16 @@ bool Config::ParseConfigFile(char const * const configfilename) {
+         LOG(LOG_MISC,LOG_NORMAL)("CONFIG: Failed Loading %s as a config file", configfilename);
+         return false;
+     }
++    return ParseConfigStream(in, configfilename);
++}
++
++/* GENSEI: parse a config held in memory (embedded config). Same rules as a config file. */
++bool Config::ParseConfigString(char const * const name, char const * const text) {
++    std::istringstream in(text);
++    return ParseConfigStream(in, name);
++}
++
++bool Config::ParseConfigStream(std::istream& in, char const * const configfilename) {
+     const char * settings_type;
+     settings_type = (configfiles.size() == 0)? "primary":"additional";
+     configfiles.emplace_back(configfilename);
