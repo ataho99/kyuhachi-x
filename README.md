@@ -29,7 +29,7 @@ English · [한국어](README.ko.md) · [日本語](README.ja.md)
 ## Getting started
 
 1. **Download** the `.zip` (Windows) or `.apk` (Android) from the [latest release](https://github.com/ataho99/kyuhachi-x/releases/latest). No BIOS files are needed.
-2. **Add games** — put disk images you own in the game folder, one folder per game or all in one place.
+2. **Add games** — put disk images you own in the game folder, one folder per game (for example `games\My game\game.hdi`). If all your images are in one folder, choose it with **Add game > Set game folder** instead.
 3. **Pick and play** — start the app and choose one in **Select game**. Not listed? **Add game > Refresh list**.
 
 | | Windows | Android |
