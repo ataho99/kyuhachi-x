@@ -1,0 +1,73 @@
+<!doctype html>
+<html lang="ko" data-title-ko="큐하치 X" data-title-en="Kyuhachi X" data-title-ja="Kyuhachi X">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<title>큐하치 X</title>
+<meta name="description" content="윈도와 안드로이드에서 옛 PC 게임을 간편하게 실행하는 앱, 큐하치 X">
+<link rel="icon" href="assets/icon.png">
+<link rel="stylesheet" href="assets/site.css">
+<!-- 글은 한국어(lang="ko") · 영어(lang="en") · 일본어(lang="ja") 셋이 나란히 있습니다. 하나를 고치면 셋 다 고쳐 주세요. -->
+</head>
+<body>
+<header class="hero">
+<div class="pick" role="group" aria-label="Language"><button type="button" data-l="ko">한국어</button><button type="button" data-l="en">English</button><button type="button" data-l="ja">日本語</button></div>
+<div class="wrap">
+<div>
+<h1><span lang="ko">큐하치 X</span><span lang="en">Kyuhachi X</span><span lang="ja">Kyuhachi X</span></h1>
+<p class="lead"><span lang="ko">옛 PC 게임을 간편하게 실행하는 앱입니다.</span><span lang="en">Pick an old PC game and play.</span><span lang="ja">昔のパソコンゲームを選んですぐ起動。</span></p>
+<p class="syst"><span lang="ko">지원 기종</span><span lang="en">Supported systems</span><span lang="ja">対応機種</span></p>
+<ul class="sys">
+<li>PC-98</li>
+</ul>
+<div class="get">
+<a id="win" href="https://github.com/ataho99/kyuhachi-x/releases/latest"><span lang="ko">윈도</span><span lang="en">Windows</span><span lang="ja">Windows</span><small>.zip</small></a>
+<a id="apk" href="https://github.com/ataho99/kyuhachi-x/releases/latest"><span lang="ko">안드로이드</span><span lang="en">Android</span><span lang="ja">Android</span><small>.apk</small></a>
+</div>
+</div>
+<div>
+<div class="view" id="view" tabindex="0">
+<figure class=fine><img lang="ko" src="assets/view-list-ko.png" width="480" height="562" alt="게임 목록"><img lang="en" src="assets/view-list-en.png" width="480" height="562" alt="Game list"><img lang="ja" src="assets/view-list-ja.png" width="480" height="562" alt="ゲーム一覧"></figure>
+<figure><img lang="ko" src="assets/view-pad-ko.png" width="304" height="308" alt="패드 버튼"><img lang="en" src="assets/view-pad-en.png" width="304" height="308" alt="Pad buttons"><img lang="ja" src="assets/view-pad-ja.png" width="304" height="308" alt="パッドボタン"></figure>
+<figure class=fine><img lang="ko" src="assets/view-keys-ko.png" width="1240" height="1026" alt="듀얼 스크린 기기의 아래 화면"><img lang="en" src="assets/view-keys-en.png" width="1240" height="1026" alt="Lower screen of a dual-screen device"><img lang="ja" src="assets/view-keys-ja.png" width="1240" height="1026" alt="2画面機の下画面"></figure>
+</div>
+<div class="tabs" id="tabs"><button type="button"><span lang="ko">게임 목록</span><span lang="en">List</span><span lang="ja">一覧</span></button><button type="button"><span lang="ko">패드 버튼</span><span lang="en">Pad</span><span lang="ja">パッド</span></button><button type="button"><span lang="ko">듀얼 스크린</span><span lang="en">Dual screen</span><span lang="ja">2画面機</span></button></div>
+</div>
+</div>
+</header>
+<main class="home">
+<section class="feat">
+<div>
+<!-- 우리가 그린 도트 그림을 앱에서 띄워 찍은 것. 말마다 따로 둘 것 없음 -->
+<div class="cmp frame" id="cmp"><img src="assets/fx-off.png" width="1920" height="1200" loading="lazy" alt="Effects off"><div class="on"><img src="assets/fx-on.jpg" width="1920" height="1200" loading="lazy" alt="Effects on"></div><i></i><input type="range" min="0" max="100" value="50"></div>
+<h2><span lang="ko">CRT 화면 효과</span><span lang="en">A CRT look</span><span lang="ja">ブラウン管の味わい</span></h2>
+<p><span lang="ko"><a href="manual.html#crt2">다섯 가지 프리셋</a>에서 고르거나 주사선, 마스크, 색 번짐, 빛 번짐, 곡면, 형광체를 하나씩 조절할 수 있습니다. 나만의 프리셋은 12개까지 저장됩니다.</span><span lang="en">Pick one of <a href="manual.html#crt2">five presets</a>, or adjust scanlines, mask, colour blur, glow, curve and phosphor one by one. Save up to 12 presets of your own.</span><span lang="ja"><a href="manual.html#crt2">5つのプリセット</a>から選ぶか、走査線、マスク、色のにじみ、光のにじみ、曲面、蛍光体を一つずつ調節できます。自分のプリセットは12個まで保存できます。</span></p>
+</div>
+<div>
+<!-- 칩별 음량 화면 -->
+<div class="frame"><img lang="ko" src="assets/sound-ko.png" width="1878" height="960" loading="lazy" alt="칩별 음량 화면"><img lang="en" src="assets/sound-en.png" width="1878" height="960" loading="lazy" alt="Channel volumes"><img lang="ja" src="assets/sound-ja.png" width="1878" height="960" loading="lazy" alt="チャンネル音量の画面"></div>
+<h2><span lang="ko">음원별 음량 조절</span><span lang="en">Period sound, chip by chip</span><span lang="ja">あの頃の音を、チップごとに</span></h2>
+<p><span lang="ko">소리를 하나로 섞기 전에 FM, SSG, 리듬, ADPCM, CD의 <a href="manual.html#chips2">음량을 음원마다 따로</a> 조절합니다. 설정은 게임별로 저장됩니다. <a href="manual.html#midi">사운드폰트와 MT-32 · CM-32L 롬</a>을 추가하면 MIDI 음악도 재생됩니다.</span><span lang="en">Set the <a href="manual.html#chips2">volume of each sound source</a> before they are mixed: FM, SSG, rhythm, ADPCM and CD, saved per game. Add your own <a href="manual.html#midi">SoundFont or MT-32 / CM-32L ROMs</a> for MIDI.</span><span lang="ja">音を1つに混ぜる前に、FM、SSG、リズム、ADPCM、CDの<a href="manual.html#chips2">音量を音源ごとに</a>調節します。設定はゲームごとに保存されます。<a href="manual.html#midi">サウンドフォントやMT-32・CM-32LのROM</a>を追加するとMIDIも鳴ります。</span></p>
+</div>
+<div class="sm"><svg viewBox="0 0 11 11" shape-rendering="crispEdges" fill="currentColor" aria-hidden="true"><rect x="2" y="0" width="1" height="1"/><rect x="4" y="0" width="1" height="1"/><rect x="6" y="0" width="1" height="1"/><rect x="8" y="0" width="1" height="1"/><rect x="2" y="1" width="1" height="1"/><rect x="4" y="1" width="1" height="1"/><rect x="6" y="1" width="1" height="1"/><rect x="8" y="1" width="1" height="1"/><rect x="0" y="2" width="1" height="1"/><rect x="1" y="2" width="1" height="1"/><rect x="2" y="2" width="1" height="1"/><rect x="3" y="2" width="1" height="1"/><rect x="4" y="2" width="1" height="1"/><rect x="5" y="2" width="1" height="1"/><rect x="6" y="2" width="1" height="1"/><rect x="7" y="2" width="1" height="1"/><rect x="8" y="2" width="1" height="1"/><rect x="9" y="2" width="1" height="1"/><rect x="10" y="2" width="1" height="1"/><rect x="1" y="3" width="1" height="1"/><rect x="9" y="3" width="1" height="1"/><rect x="0" y="4" width="1" height="1"/><rect x="1" y="4" width="1" height="1"/><rect x="9" y="4" width="1" height="1"/><rect x="10" y="4" width="1" height="1"/><rect x="1" y="5" width="1" height="1"/><rect x="9" y="5" width="1" height="1"/><rect x="0" y="6" width="1" height="1"/><rect x="1" y="6" width="1" height="1"/><rect x="4" y="6" width="1" height="1"/><rect x="5" y="6" width="1" height="1"/><rect x="6" y="6" width="1" height="1"/><rect x="9" y="6" width="1" height="1"/><rect x="10" y="6" width="1" height="1"/><rect x="1" y="7" width="1" height="1"/><rect x="9" y="7" width="1" height="1"/><rect x="0" y="8" width="1" height="1"/><rect x="1" y="8" width="1" height="1"/><rect x="2" y="8" width="1" height="1"/><rect x="3" y="8" width="1" height="1"/><rect x="4" y="8" width="1" height="1"/><rect x="5" y="8" width="1" height="1"/><rect x="6" y="8" width="1" height="1"/><rect x="7" y="8" width="1" height="1"/><rect x="8" y="8" width="1" height="1"/><rect x="9" y="8" width="1" height="1"/><rect x="10" y="8" width="1" height="1"/><rect x="2" y="9" width="1" height="1"/><rect x="4" y="9" width="1" height="1"/><rect x="6" y="9" width="1" height="1"/><rect x="8" y="9" width="1" height="1"/><rect x="2" y="10" width="1" height="1"/><rect x="4" y="10" width="1" height="1"/><rect x="6" y="10" width="1" height="1"/><rect x="8" y="10" width="1" height="1"/></svg><p><b><span lang="ko">바이오스 불필요</span><span lang="en">No BIOS to find</span><span lang="ja">BIOS探しは不要</span></b><span lang="ko">바이오스 파일 없이 게임을 실행할 수 있습니다.</span><span lang="en">Games start without it.</span><span lang="ja">用意しなくても起動。</span></p></div>
+<div class="sm"><svg viewBox="0 0 11 11" shape-rendering="crispEdges" fill="currentColor" aria-hidden="true"><rect x="0" y="0" width="1" height="1"/><rect x="1" y="0" width="1" height="1"/><rect x="2" y="0" width="1" height="1"/><rect x="3" y="0" width="1" height="1"/><rect x="4" y="0" width="1" height="1"/><rect x="5" y="0" width="1" height="1"/><rect x="6" y="0" width="1" height="1"/><rect x="7" y="0" width="1" height="1"/><rect x="8" y="0" width="1" height="1"/><rect x="9" y="0" width="1" height="1"/><rect x="0" y="1" width="1" height="1"/><rect x="2" y="1" width="1" height="1"/><rect x="3" y="1" width="1" height="1"/><rect x="4" y="1" width="1" height="1"/><rect x="5" y="1" width="1" height="1"/><rect x="6" y="1" width="1" height="1"/><rect x="7" y="1" width="1" height="1"/><rect x="9" y="1" width="1" height="1"/><rect x="10" y="1" width="1" height="1"/><rect x="0" y="2" width="1" height="1"/><rect x="2" y="2" width="1" height="1"/><rect x="3" y="2" width="1" height="1"/><rect x="4" y="2" width="1" height="1"/><rect x="5" y="2" width="1" height="1"/><rect x="7" y="2" width="1" height="1"/><rect x="10" y="2" width="1" height="1"/><rect x="0" y="3" width="1" height="1"/><rect x="2" y="3" width="1" height="1"/><rect x="3" y="3" width="1" height="1"/><rect x="4" y="3" width="1" height="1"/><rect x="5" y="3" width="1" height="1"/><rect x="7" y="3" width="1" height="1"/><rect x="10" y="3" width="1" height="1"/><rect x="0" y="4" width="1" height="1"/><rect x="2" y="4" width="1" height="1"/><rect x="3" y="4" width="1" height="1"/><rect x="4" y="4" width="1" height="1"/><rect x="5" y="4" width="1" height="1"/><rect x="6" y="4" width="1" height="1"/><rect x="7" y="4" width="1" height="1"/><rect x="10" y="4" width="1" height="1"/><rect x="0" y="5" width="1" height="1"/><rect x="10" y="5" width="1" height="1"/><rect x="0" y="6" width="1" height="1"/><rect x="2" y="6" width="1" height="1"/><rect x="3" y="6" width="1" height="1"/><rect x="4" y="6" width="1" height="1"/><rect x="5" y="6" width="1" height="1"/><rect x="6" y="6" width="1" height="1"/><rect x="7" y="6" width="1" height="1"/><rect x="8" y="6" width="1" height="1"/><rect x="10" y="6" width="1" height="1"/><rect x="0" y="7" width="1" height="1"/><rect x="2" y="7" width="1" height="1"/><rect x="8" y="7" width="1" height="1"/><rect x="10" y="7" width="1" height="1"/><rect x="0" y="8" width="1" height="1"/><rect x="2" y="8" width="1" height="1"/><rect x="4" y="8" width="1" height="1"/><rect x="5" y="8" width="1" height="1"/><rect x="6" y="8" width="1" height="1"/><rect x="8" y="8" width="1" height="1"/><rect x="10" y="8" width="1" height="1"/><rect x="0" y="9" width="1" height="1"/><rect x="2" y="9" width="1" height="1"/><rect x="8" y="9" width="1" height="1"/><rect x="10" y="9" width="1" height="1"/><rect x="0" y="10" width="1" height="1"/><rect x="1" y="10" width="1" height="1"/><rect x="2" y="10" width="1" height="1"/><rect x="3" y="10" width="1" height="1"/><rect x="4" y="10" width="1" height="1"/><rect x="5" y="10" width="1" height="1"/><rect x="6" y="10" width="1" height="1"/><rect x="7" y="10" width="1" height="1"/><rect x="8" y="10" width="1" height="1"/><rect x="9" y="10" width="1" height="1"/><rect x="10" y="10" width="1" height="1"/></svg><p><b><span lang="ko">실행 방법 자동 설정</span><span lang="en">The app sorts out startup</span><span lang="ja">起動方法はアプリが判断</span></b><span lang="ko">게임에 맞는 실행 방법을 찾아 저장합니다.</span><span lang="en">It remembers each game.</span><span lang="ja">ゲームごとに記憶。</span></p></div>
+</section>
+<ol class="steps">
+<li><p><span lang="ko">윈도용 또는 안드로이드용 앱을 다운로드합니다.</span><span lang="en">Download it for Windows or Android.</span><span lang="ja">WindowsかAndroid版をダウンロード。</span></p></li>
+<li><p><span lang="ko">가지고 있는 게임을 <code>games</code> 폴더에 넣습니다.</span><span lang="en">Put games you own in the <code>games</code> folder.</span><span lang="ja">お持ちのゲームを<code>games</code>フォルダに入れる。</span></p></li>
+<li><p><span lang="ko">목록을 갱신하고 게임을 선택해 실행합니다.</span><span lang="en">Refresh the list, pick one and play.</span><span lang="ja">リストを更新し、選んで起動。</span></p></li>
+</ol>
+</main>
+<!-- 새 한글패치 대목은 이 파일에 없습니다(help.html 에 있음) -->
+<footer><div class="wrap">
+<nav class="links"><a href="manual.html"><span lang="ko">설명서</span><span lang="en">Manual</span><span lang="ja">説明書</span></a>
+<a href="games.html"><span lang="ko">테스트한 게임</span><span lang="en">Games</span><span lang="ja">確認したゲーム</span></a>
+<a href="help.html"><span lang="ko">자주 묻는 질문</span><span lang="en">Help</span><span lang="ja">よくある質問</span></a>
+<a href="https://github.com/ataho99/kyuhachi-x"><span lang="ko">소스 코드</span><span lang="en">Source</span><span lang="ja">ソース</span></a>
+<a href="https://github.com/ataho99/kyuhachi-x/issues"><span lang="ko">오류 제보</span><span lang="en">Report</span><span lang="ja">報告</span></a>
+<a href="https://litt.ly/smash99" lang="ko">후원</a><a href="https://ko-fi.com/smash99" lang="en">Support</a><a href="https://ko-fi.com/smash99" lang="ja">支援</a></nav>
+</div></footer>
+<script src="assets/site.js"></script>
+</body>
+</html>

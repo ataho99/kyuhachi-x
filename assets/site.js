@@ -1,0 +1,72 @@
+// 세 페이지가 같이 쓰는 스크립트: 말 바꾸기, 내려받기 버튼, 앱 화면 넘기기, 게임 찾기
+(function () {
+  'use strict';
+  var root = document.documentElement, $ = function (id) { return document.getElementById(id); }, all = function (s) { return [].slice.call(document.querySelectorAll(s)); };
+  var FIND = { ko: '게임 이름 검색', en: 'Search by game name', ja: 'ゲーム名で探す' };
+  var COUNT = {
+    ko: function (a, b) { return a === b ? '게임 ' + b + '개' : a ? b + '개 중 ' + a + '개' : '검색 결과가 없습니다.'; },
+    en: function (a, b) { return a === b ? b + ' games' : a ? a + ' of ' + b + ' games' : 'Not listed yet.'; },
+    ja: function (a, b) { return a === b ? b + '本' : a ? b + '本中' + a + '本' : 'まだ表にありません。'; }
+  };
+  var lang = 'ko', sys = '', list = window.KH_GAMES || [];
+  function norm(s) { return s.normalize('NFKC').toLowerCase().replace(/[\s·・!！~～:：\-]/g, ''); }
+
+  function draw() {
+    if (!$('q')) return;
+    var q = norm($('q').value), body = $('rows'), hit = 0; body.textContent = '';
+    list.forEach(function (g) {
+      if (sys && g.sys !== sys) return;
+      if (q && norm([g.name.ko, g.name.en, g.name.ja, g.find, g.sys].join('|')).indexOf(q) < 0) return;
+      hit++; var tr = document.createElement('tr');
+      [['th', '', g.name[lang]], ['td', 'm', g.sys], ['td', 't', g.text[lang]]].forEach(function (c) {
+        var e = document.createElement(c[0]); if (c[1]) e.className = c[1]; else e.scope = 'row'; e.textContent = c[2]; tr.appendChild(e);
+      });
+      body.appendChild(tr);
+    });
+    $('n').textContent = COUNT[lang](hit, list.length);
+  }
+  function setLang(l) {
+    lang = l; root.lang = l; document.title = root.getAttribute('data-title-' + l);
+    all('.pick button').forEach(function (b) { b.setAttribute('aria-pressed', String(b.dataset.l === l)); });
+    if ($('cmp')) $('cmp').querySelector('input').setAttribute('aria-label', { ko: '효과 적용 전후 비교', en: 'Compare effects off and on', ja: 'エフェクトなしとありを比べる' }[l]);
+    if ($('q')) { $('q').placeholder = FIND[l]; $('q').setAttribute('aria-label', FIND[l]); draw(); }
+  }
+
+  // 처음 말: 주소의 ?lang= > 전에 고른 것 > 브라우저 말 > 영어
+  var first = null; try { first = localStorage.getItem('kh-lang'); } catch (e) {}
+  first = (/[?&]lang=(ko|en|ja)\b/.exec(location.search) || [])[1] || first;
+  if (!FIND[first]) { first = 'en'; (navigator.languages || [navigator.language || '']).some(function (x) { var s = x.slice(0, 2).toLowerCase(); if (FIND[s]) { first = s; return true; } return false; }); }
+  all('.pick button').forEach(function (b) { b.addEventListener('click', function () { setLang(b.dataset.l); try { localStorage.setItem('kh-lang', b.dataset.l); } catch (e) {} }); });
+  if ($('q')) $('q').addEventListener('input', draw);
+  var chips = all('#chips button');
+  function pickSys(b) { sys = b.dataset.sys; chips.forEach(function (c) { c.setAttribute('aria-pressed', String(c === b)); }); draw(); }
+  chips.forEach(function (b) { b.addEventListener('click', function () { pickSys(b); }); });
+  setLang(first); if (chips.length) pickSys(chips[0]);
+
+  // 앱 화면 넘기기
+  var view = $('view');
+  if (view) {
+    var tabs = [].slice.call($('tabs').children);
+    var mark = function () { var i = Math.round(view.scrollLeft / view.clientWidth); tabs.forEach(function (t, k) { t.setAttribute('aria-current', String(k === i)); }); };
+    tabs.forEach(function (t, k) { t.addEventListener('click', function () { view.scrollTo({ left: k * view.clientWidth, behavior: matchMedia('(prefers-reduced-motion:reduce)').matches ? 'auto' : 'smooth' }); }); });
+    view.addEventListener('scroll', mark, { passive: true }); mark();
+  }
+
+  // 효과 끔과 켬 견주기: 손가락, 마우스, 키보드 화살표
+  var cmp = $('cmp');
+  if (cmp) { var r = cmp.querySelector('input'); r.addEventListener('input', function () { cmp.style.setProperty('--x', r.value + '%'); }); }
+
+  // 최신 판의 파일로 바로 잇기. 안 되면 버튼은 처음 주소(최신 릴리즈 쪽) 그대로
+  if ($('win') && window.fetch) {
+    var home = 'https://github.com/ataho99/kyuhachi-x/releases/download/';
+    fetch('https://api.github.com/repos/ataho99/kyuhachi-x/releases/latest', { headers: { Accept: 'application/vnd.github+json' } })
+      .then(function (r) { if (!r.ok) throw 0; return r.json(); })
+      .then(function (d) {
+        [['win', /windows.*\.zip$/i], ['apk', /\.apk$/i]].forEach(function (p) {
+          var f = (d.assets || []).filter(function (x) { return p[1].test(x.name) && String(x.browser_download_url).indexOf(home) === 0; })[0]; if (!f) return;
+          var a = $(p[0]); a.href = f.browser_download_url; a.title = f.name;
+          a.querySelector('small').textContent = d.tag_name + ' · ' + f.name.split('.').pop() + ' · ' + (f.size / 1048576).toFixed(1) + 'MB';
+        });
+      }).catch(function () {});
+  }
+})();
