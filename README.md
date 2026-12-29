@@ -76,12 +76,15 @@ Use Add game > Refresh list. If your games are elsewhere, choose that folder in 
 
 <details><summary>I moved to a newer patch. What about my saves?</summary>
 
-Replace the disk image with the new one first, pick the game, and follow these steps.
+**Take your saves out before you replace the file.** To start over without moving your saves, put the new version in a new folder instead. The saves of your earlier version also stay.
 
-1. Take your saves out with **Save data > Files on disk > Take out all changed files**. Files that look like they came from the earlier version are left out. If the game keeps its saves inside one of them (Dinosaur does), choose that file in the list and take it out separately.
-2. Choose **This game > Reset disks (deletes saves)**. **This deletes the saves made inside the game, so check that step 1 worked first.**
-3. Put the files back in **Files on disk**.
-4. Start the game with **From start** and load your save inside the game. Do not choose **Continue** for a place saved before the move: it brings the old disk back, and the saves you moved will not be there.
+1. Pick the game and choose **Save data > Files on disk > Take out all changed files**. The app shows how many files it took out. **If no files were taken out, stop here. Going on would erase your saves.**
+2. Close the app and replace the disk image in the game folder with the new version. The file name must be the same as before.
+3. Start the app and choose **This game > Reset disks (deletes saves)**. This deletes the saves made inside the game and switches to the new version of the disk.
+4. Open **Files on disk** again and put back the files from step 1.
+5. Start the game with **From start** and load your save inside the game. Do not choose **Continue** for a place saved before the move: it brings the old disk back, and the saves you moved will not be there.
+
+If you have already replaced the file, you can still take your saves out as long as you have not done step 3. In that case, files that look like they came from the earlier version are left out. If the game keeps its saves inside one of its own files, as Dinosaur does (`PROGRAM.HDM`), choose that file in the list and take it out separately. Putting it back brings back your saves, but that file also returns to the earlier version.
 </details>
 
 <details><summary>No sound, or it sounds wrong</summary>
