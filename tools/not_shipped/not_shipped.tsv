@@ -1,0 +1,18 @@
+# kind	needle or name	max	reason	date
+text	Rational Systems	0	DOS4GW.EXE, proprietary	2026-12-26
+text	Tenberry Software	0	DOS4GW.EXE, proprietary	2026-12-26
+text	JP Software	0	4DOS, own license	2026-12-26
+text	Narech K.	0	MPXPLAY.EXE, terms unknown	2026-12-26
+text	Aguirregabiria	0	EVAL.EXE, terms unknown	2026-12-26
+text	Mateusz Viste	0	DOSMID.EXE, not used	2026-12-26
+text	Crynwr	0	NE2000.COM, not used	2026-12-26
+text	Kevin R Croft	0	opus.c, GPL-3.0-or-later	2026-12-26
+text	OpusHead	0	opus.c, GPL-3.0-or-later	2026-12-26
+text	Retrowave_OPL3	0	RetroWaveLib, AGPL-3.0-or-later	2026-12-26
+text	retrowave_opl3_queue	0	RetroWaveLib, AGPL-3.0-or-later	2026-12-26
+text	OPL2AudioBoard	0	no license text	2026-12-26
+text	Opl3DuoBoard	0	no license text	2026-12-26
+text	ToplevelWindow	0	gui_tk, GPL-3.0-or-later	2026-12-26
+glyph	gensei16	0	original game font, license not documented	2026-12-26
+glyph	kr_shinsun	0	older sheet, license not documented	2026-12-26
+glyph	freecg98_old	0	half-width part of the old FREECG98, license not documented	2026-12-26

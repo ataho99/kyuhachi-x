@@ -24,14 +24,14 @@ Lower rows win when the same field appears twice.
 | Order | File | Edit it? |
 |---|---|---|
 | 1 | `gamedb.ini` - run settings for some original games | No. Replaced when the app is updated |
-| 2 | `gamedb_ko.ini` - 275 Korean-patched games, built in | No. Replaced when the app is updated |
+| 2 | `gamedb_ko.ini` - 300 Korean-patched games, built in | No. Replaced when the app is updated |
 | 3 | `db` folder inside your game folder | **Yes, put your files here** |
 | 4 | `db` folder inside folders added with "Pick folder" | Yes |
 | 5 | `db` folder in the app folder (Windows: next to `KyuhachiX.exe`) | Yes |
 | 6 | `Kyuhachi/db` in Android shared storage | Yes |
 | 7 | Titles and settings you changed inside the app | In the app |
 
-- Any file name works as long as it ends in `.ini`. Files are read in name order and later ones win.
+- Any file name works as long as it ends in `.ini`. Files are read in name order and later ones win. A file named `my_games.ini` (any case) is moved to the very end and wins over the others.
 - **An empty field never erases an earlier value.** To change only the description, write just `media_img` and `desc`.
 
 Games found in none of these still get a name from `gamedb_nk.tsv`, a large list of original titles built into the Android app and the Windows zip.
@@ -118,9 +118,20 @@ x=mouse_right
 sq=esc
 ```
 
+Single buttons can be set too, such as `btn_a` or `btn_dpup` (for example `btn_dpup=kp8`). These are only the starting values for that game: a button the player has changed always wins.
+
 Fields that touch files on your computer or raw emulator settings, such as disk paths, `autoexec` and `extra`, are not accepted.
 
-## 7. Generating files
+## 7. Editor tool (browser page)
+
+In the app's Tools tab, choose "Game DB Editor" to open `res\tools\db_editor.html` in your browser. It uses no network.
+
+- Drop or pick a `.ini` file: games are listed on the left, fields on the right. Edit from title to description, then save to download the `.ini`. Untouched sections, comment lines, unknown keys and line endings are preserved byte for byte.
+- Drop a disc image and its sha1 is computed in chunks (never loaded whole into memory). A known sha1 opens that game. Images never leave the page.
+- Put the saved file in a game's `db` folder or the app folder's `db` folder, then run **Add Work > Refresh List** in the app (see section 2).
+- Run settings are folded under "More", and `verified` is set only when you tick "I ran this game myself".
+
+## 8. Generating files
 
 If you have an ES-DE `gamelist.xml`, this script reads your game folder and writes `db/pack.ini` and `_sha1.tsv`, calculating every sha1 for you.
 

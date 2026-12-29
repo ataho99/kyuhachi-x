@@ -124,6 +124,7 @@ static void kh_vmouse_pump() {
     int ix = (int)kh_vm_px, iy = (int)kh_vm_py; if (!ix && !iy) return;
     Uint32 now = SDL_GetTicks(); if (now - kh_vm_last < 20) return; kh_vm_last = now;
     int ax = ix < -50 ? -50 : ix > 50 ? 50 : ix, ay = iy < -50 ? -50 : iy > 50 ? 50 : iy;
+    if (!IS_PC98_ARCH) { extern MOUSE_EMULATION user_cursor_emulation; user_cursor_emulation = MOUSE_EMULATION_ALWAYS; Mouse_CursorMoved((float)ax, (float)ay, 0, 0, true); kh_vm_px -= (float)ax; kh_vm_py -= (float)ay; return; }   /* IBM PC: PS/2 + INT 33h */
     int nx = (int)p7fd9_8255_mouse_x + ax, ny = (int)p7fd9_8255_mouse_y + ay;
     if (nx < -128 || nx > 127 || ny < -128 || ny > 127) {
         static int nlog = 0; if (nlog < 60) { nlog++; gh_log("t744 mouse wrap: x=%d y=%d latchx=%d latchy=%d + (%d,%d) -> (%d,%d) (%d/60)", (int)p7fd9_8255_mouse_x, (int)p7fd9_8255_mouse_y, (int)p7fd9_8255_mouse_x_latch, (int)p7fd9_8255_mouse_y_latch, ax, ay, (int)(int8_t)nx, (int)(int8_t)ny, nlog); }
@@ -228,7 +229,7 @@ static int kh_scan_of(KBD_KEYS k) {
 
 static void kh_key(KBD_KEYS k, bool down, const char* why) {
     if ((int)k >= 0 && (int)k < 256 && kh_never[(int)k]) { GPLOG("  %s -> key %d BLOCKED (never_map)", why, (int)k); return; }
-    KEYBOARD_AddKey(k, down);
+    gh_kb_addkey(k, down);
     int sc = kh_scan_of(k);
     if (sc >= 0) GPLOG("  %s -> key %d scan=0x%02X %s", why, (int)k, sc, down ? "down" : "up");
     else GPLOG("  %s -> key %d %s", why, (int)k, down ? "down" : "up");
@@ -259,6 +260,53 @@ static void kh_raw_push(const std::string & s) {   /* newest first; the same lin
     for (int i = 7; i > 0; i--) kh_raw_l[i] = kh_raw_l[i - 1];
     kh_raw_l[0] = s; kh_raw_n++; GPLOG("RAW %s", s.c_str());
 }
+/* K-405: 이 기기 버튼 번호가 표준 버튼(패드 표에 있는 것)인가. 추가 버튼으로 또 등록하면 한 번에 두 키가 나간다 */
+static bool kh_joy_std(SDL_JoystickID id, int code) {
+    if (kh_rawpads.count(id)) return code < 10;
+    auto it = kh_pads.find(id); if (it == kh_pads.end()) return false;
+    for (int b = 0; b < SDL_CONTROLLER_BUTTON_MAX; b++) {
+        const SDL_GameControllerButtonBind q = SDL_GameControllerGetBindForButton(it->second, (SDL_GameControllerButton)b);
+        if (q.bindType == SDL_CONTROLLER_BINDTYPE_BUTTON && q.value.button == code) return kh_pb_of_sdl((Uint8)b) >= 0 || b == SDL_CONTROLLER_BUTTON_GUIDE; }
+    for (int x = SDL_CONTROLLER_AXIS_TRIGGERLEFT; x <= SDL_CONTROLLER_AXIS_TRIGGERRIGHT; x++) {
+        const SDL_GameControllerButtonBind q = SDL_GameControllerGetBindForAxis(it->second, (SDL_GameControllerAxis)x);
+        if (q.bindType == SDL_CONTROLLER_BINDTYPE_BUTTON && q.value.button == code) return true; }
+    return false;
+}
+static std::string kh_joy_name(int code) {
+#ifdef __ANDROID__
+    if (code == 17) return "C"; if (code == 18) return "Z";   /* SDL android: BUTTON_C 17, BUTTON_Z 18 */
+#endif
+    return "JOY " + std::to_string(code);
+}
+/* K-405: 눌러서 찾기 - 버튼 하나를 기다린다. 그동안 메뉴와 게임에 아무것도 보내지 않는다. 5초 또는 화면을 만지면 끝 */
+static bool kh_find_on = false, kh_find_end = false; static int kh_find_pb = -1; static std::string kh_find_x; static Uint32 kh_find_t0 = 0;
+static void kh_find_begin(bool on) { kh_find_on = on; kh_find_end = false; kh_find_pb = -1; kh_find_x.clear(); kh_find_t0 = SDL_GetTicks(); }
+static int kh_find_poll(int & pb, std::string & x) {   /* 0 기다림 1 표준 버튼 2 끝남 3 표에 없는 버튼 */
+    if (!kh_find_on) return 2;
+    if (kh_find_pb >= 0) { pb = kh_find_pb; kh_find_on = false; return 1; }
+    if (!kh_find_x.empty()) { x = kh_find_x; kh_find_on = false; return 3; }
+    if (kh_find_end || SDL_GetTicks() - kh_find_t0 > 5000u) { kh_find_on = false; return 2; }
+    return 0;
+}
+static bool kh_find_event(const SDL_Event & e) {
+    if (!kh_find_on) return false;
+    const bool got = kh_find_pb >= 0 || !kh_find_x.empty();
+    switch (e.type) {
+    case SDL_CONTROLLERBUTTONDOWN: { const int pb = kh_pb_of_sdl(e.cbutton.button); if (pb >= 0 && !got) { kh_find_pb = pb; GPLOG("FIND pb=%d", pb); } return true; }
+    case SDL_CONTROLLERAXISMOTION:
+        if (!got && e.caxis.value > 16000 && (e.caxis.axis == SDL_CONTROLLER_AXIS_TRIGGERLEFT || e.caxis.axis == SDL_CONTROLLER_AXIS_TRIGGERRIGHT)) { kh_find_pb = e.caxis.axis == SDL_CONTROLLER_AXIS_TRIGGERRIGHT ? PB_R2 : PB_L2; GPLOG("FIND pb=%d", kh_find_pb); }
+        return true;
+    case SDL_JOYBUTTONDOWN: { const int c = (int)e.jbutton.button; if (!got && !kh_joy_std(e.jbutton.which, c)) { kh_find_x = "joy|" + std::to_string(c) + "|" + kh_joy_name(c); GPLOG("FIND extra %s", kh_find_x.c_str()); } return true; }
+    case SDL_KEYDOWN:
+        if (e.key.repeat) return true;
+#ifdef __ANDROID__
+        if (!got && e.key.keysym.sym != SDLK_AC_BACK && e.key.windowID != 7777) { kh_find_x = "key|" + std::to_string((int)e.key.keysym.sym) + "|" + SDL_GetKeyName(e.key.keysym.sym); return true; }
+#endif
+        kh_find_end = true; return true;
+    case SDL_FINGERDOWN: case SDL_MOUSEBUTTONDOWN: kh_find_end = true; return true;
+    case SDL_CONTROLLERBUTTONUP: case SDL_JOYBUTTONUP: case SDL_JOYHATMOTION: case SDL_JOYAXISMOTION: case SDL_KEYUP: case SDL_FINGERUP: case SDL_FINGERMOTION: case SDL_MOUSEBUTTONUP: case SDL_MOUSEMOTION: return true;
+    default: return false; }
+}
 static bool kh_raw_event(const SDL_Event & e) {   /* extra-buttons tab: show what the app receives. true = swallowed (no menu navigation) */
     if (!kh_raw_on) return false;
     char b[96];
@@ -268,7 +316,7 @@ static bool kh_raw_event(const SDL_Event & e) {   /* extra-buttons tab: show wha
         return true;
     case SDL_KEYUP: return true;
     case SDL_JOYBUTTONDOWN: snprintf(b, sizeof b, "JOY button %d (dev %d)", (int)e.jbutton.button, (int)e.jbutton.which); kh_raw_push(b);
-        if (kh_xreg_wait) { kh_xreg = std::string("joy|") + std::to_string((int)e.jbutton.button) + "|JOY " + std::to_string((int)e.jbutton.button); kh_xreg_wait = false; }
+        if (kh_xreg_wait && !kh_joy_std(e.jbutton.which, (int)e.jbutton.button)) { kh_xreg = std::string("joy|") + std::to_string((int)e.jbutton.button) + "|" + kh_joy_name((int)e.jbutton.button); kh_xreg_wait = false; }   /* K-405: 표준 버튼은 등록 안 함 */
         return true;
     case SDL_JOYBUTTONUP: return true;
     case SDL_CONTROLLERBUTTONDOWN: { const char * q = SDL_GameControllerGetStringForButton((SDL_GameControllerButton)e.cbutton.button); snprintf(b, sizeof b, "PAD %s", q ? q : "?"); kh_raw_push(b); return true; }
@@ -484,7 +532,7 @@ static bool gensei_raw_event(const SDL_Event& e) {
         if (!kh_rawpads.count(e.jbutton.which)) return false;
         bool down = e.type == SDL_JOYBUTTONDOWN;
         if (e.jbutton.button < 10) { GPLOG("RAW btn %d %s -> std %s", (int)e.jbutton.button, down ? "down" : "up", SDL_GameControllerGetStringForButton((SDL_GameControllerButton)MAP[e.jbutton.button])); kh_push_cbtn(e.jbutton.which, MAP[e.jbutton.button], down); }
-        else GPLOG("RAW btn %d %s (미배정)", (int)e.jbutton.button, down ? "down" : "up");
+        else { GPLOG("RAW btn %d %s (추가 버튼 쪽으로)", (int)e.jbutton.button, down ? "down" : "up"); return false; }   /* K-405: 등록 화면과 추가 버튼이 받는다 */
         return true; }
     case SDL_JOYHATMOTION: {
         if (!kh_rawpads.count(e.jhat.which) || e.jhat.hat != 0) return false;

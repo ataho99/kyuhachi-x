@@ -4,7 +4,7 @@
 inline void Ui::d_pick(Canvas & c) {
     struct Fx_ { Fx_() { g_help_fix2 = true; } ~Fx_() { g_help_fix2 = false; } } fx_;   /* t855 틀 고정: 키 도움말 두 줄 자리 고정 */
     if (center_on(c)) {   /* K-092b 플랫(가운데): 탭·목록 한 열 화면 중앙 */
-        titlebar(c, tab == TAB_TOOL ? phr_("tab_s_tool") : phr_("작품 선택"));
+        titlebar(c, tab == TAB_TOOL ? phr_("tab_s_tool") : list_name());
         { int x0 = 26; std::string nms[4];
           const int LIM = 222;
           auto setn = [&](int mode) { for (int t = 0; t < 4; t++) { std::string b = tab_name(t); if (mode >= 1) { static const char * sk[4] = { "tab_s_all", "tab_s_fav", "tab_s_rec", "tab_s_pat" }; const char * sn = phr_(sk[t]); if (strcmp(sn, sk[t]) != 0) b = sn; } nms[t] = b; } };
@@ -45,8 +45,8 @@ inline void Ui::d_pick(Canvas & c) {
         center092b::chelp(c, T("↑↓:선택  ○:결정  ×:취소"));
         return;
     }
-    titlebar(c, tab == TAB_TOOL ? phr_("tab_s_tool") : phr_("작품 선택"));
-    std::string bt = tab == TAB_TOOL ? std::string(phr_("tab_s_tool")) : std::string(sortfav ? "★" : "") + sort_name(sortm) + (reorder ? phr_("  [순서 이동]") : "");   /* t851: 「작품 선택」 머리말은 위 제목줄에 이미 있어 뺀다 */
+    titlebar(c, tab == TAB_TOOL ? phr_("tab_s_tool") : list_name());
+    std::string bt = tab == TAB_TOOL ? std::string(phr_("tab_s_tool")) : (msplit() && mach ? std::string(flat_on(c) && g_helpdev == 2 ? "     " : "") + list_name() + "  " : std::string()) + std::string(sortfav ? "★" : "") + sort_name(sortm) + (reorder ? phr_("  [순서 이동]") : "");   /* t851: 「작품 선택」 머리말은 위 제목줄에 이미 있어 뺀다 */
     rbox(c, 16, 24, 232, 272, WH, bt.c_str());
     { int x = 26; std::string nms[4];
       const int LIM = 222;   /* 목록 상자 192 폭 안쪽 (x 26 ~ 198). t851: 탭 폭 = 글자폭+8, 간격 2 를 정확히 더해 넘치면 단계별로 줄인다. K-098: 4개 */
@@ -83,7 +83,7 @@ inline void Ui::d_pick(Canvas & c) {
     if (pick == nv + 1) {   /* #1478: 이 작품 ▶ */
         rbox(c, 256, 24, 368, 272, WH, phr_("인포메이션"));
         const UiGame * og = game(); text(c, 272, 48, og ? ttl_fit(*og, 336) : std::string(), CY, K);
-        { const std::vector<std::string> w_ = wrap_text(phr_("이 작품의 실행 방법·설정·언어·즐겨찾기·") + std::string(" ") + phr_("슬롯 규칙·원본으로 초기화를 엽니다."), 336, 3); for (size_t q_ = 0; q_ < w_.size(); q_++) text(c, 272, 78 + (int)q_ * 20, w_[q_], WH, K); }
+        { const std::vector<std::string> w_ = wrap_text(phr_("이 작품의 실행 방법·설정·언어·즐겨찾기·") + std::string(" ") + phr_("슬롯 규칙·디스크를 처음으로 (게임 안 세이브 지움)를 엽니다."), 336, 3); for (size_t q_ = 0; q_ < w_.size(); q_++) text(c, 272, 78 + (int)q_ * 20, w_[q_], WH, K); }
         const std::string kk = phr_("↑↓:선택, ○:이 작품 화면, ×:취소");
         desc_box(c, NULL, phr_("이 작품  >: 현재 작품의 실행 방법 · 이 작품 설정 · 언어 · 즐겨찾기"), kk); helpline(c, kk); return;
     }
@@ -98,7 +98,16 @@ inline void Ui::d_pick(Canvas & c) {
     int gi = vis[pick]; const UiGame & gb = games[gi]; const UiGame & g = games[(cur >= 0 && cur < (int)games.size()) ? cur : gi];
     info_pane(c, &gb, gi);   /* t855 시안 v3: 제목 · 캡처 200x125 · 2열 4행 (screens/infopane.h) - 메인과 같은 함수 */
     const std::string kk = reorder ? phr_("↑↓:순서 이동, ○ 또는 ×:끝") : tvents(gi).size() > 1 ? phr_("↑↓:작품, ←→:페이지, L R:탭, ○:정함, □:편집, △:정렬, R3:실행 방법, SEL:부가, ×") : phr_("↑↓:작품, ←→:페이지, L R:탭, ○:정함, □:편집, △:정렬, SEL:부가, ×");
-    const bool shown = desc_box(c, &gb, phr_("목록에서 작품을 고르면 위 정보가 바뀝니다. ○ 로 시작하고, 마지막 저장이 있으면 이어하기를 고를 수 있습니다."), kk);
+    std::string fb_ = phr_("목록에서 작품을 고르면 위 정보가 바뀝니다. ○ 로 시작하고, 마지막 저장이 있으면 이어하기를 고를 수 있습니다.");
+    if (gb.id.empty() && !gb.disk[0].empty()) fb_ = gb.disk[0];   /* K-410: 목록이 비었을 때 = 게임을 어디에 넣는지 */
+    if (gb.istool) { if (gb.id == "diag") fb_ = phr_("앱 상태와 설정 문제를 진단합니다.");
+#if defined(__ANDROID__)
+        else if (gb.id == "dbedit") fb_ = phr_("게임 제목과 소개를 고칩니다. 앱으로 돌아오면 목록에 바로 보입니다");   /* K-373: 안드에서는 앱 안에서 편집 */
+#else
+        else if (gb.id == "dbedit") fb_ = phr_("브라우저에서 게임 데이터베이스를 편집합니다.");
+#endif
+        else if (gb.id == "midplay") fb_ = phr_("미디 파일을 골라 듣습니다."); }   /* K-369: 도구마다 자기 설명 */
+    const bool shown = desc_box(c, &gb, fb_, kk);
     helpline(c, kk);
     if (shown && !reorder) help_right(c, kk, (g.lastslot >= 0 && g.slot[g.lastslot].used ? std::string(phr_("마지막 저장 ")) + g.slot[g.lastslot].stamp : std::string(phr_("처음부터 시작합니다"))) + phr_(" · 이 작품의 설정은 맨 아래"));
 }
@@ -112,7 +121,7 @@ inline void Ui::k_pick(UKey k, Act & a) {
             int gi = vis[pick];
             if (k == UK_PROF) { entg = gi; ent_from_extra = false; msg.clear(); std::vector<int> v = vents(gi); int ei = row_ent(gi), idx = 0; for (size_t q = 0; q < v.size(); q++) if (v[q] == ei) idx = (int)q; scr = S_ENT; sel = idx; break; }   /* M3-4: R3 = SQ 와 같은 실행 방법 화면 */
             if (k == UK_OK && games[gi].nosrc) { open_tidy_for(a, games[gi].id); }   /* #144-2: 원본 없음 = 실행 대신 목록 정리(다시 찾기 / 빼기) */
-            else if (k == UK_OK) { sync_cur(); if (!game() || game()->id.empty()) { mainsel = 0; go(S_MAIN, 0); } else { start_ret = S_PICK; if (has_save(game()) || !blk_cur().empty()) { startsel = has_save(game()) ? 0 : 1; go(S_START, startsel); } else { startsel = 1; start_ok(a); } } }   /* t52i (B1): 홈 = 작품 목록, ○ = 시작 */
+            else if (k == UK_OK) { sync_cur(); if (!game() || game()->id.empty()) go(S_ADD, 0);   /* K-409: 빈 목록에서 결정 = 게임 넣기 */ else { start_ret = S_PICK; if (has_save(game()) || !blk_cur().empty()) { startsel = has_save(game()) ? 0 : 1; go(S_START, startsel); } else { startsel = 1; start_ok(a); } } }   /* t52i (B1): 홈 = 작품 목록, ○ = 시작 */
             else if (k == UK_CANCEL) go(S_MAIN, 0);
             else if (k == UK_SELECT) { sync_cur(); go(S_EXTRA, 0); back = S_PICK; }
             else if (k == UK_SQ) { entg = gi; ent_from_extra = false; msg.clear(); std::vector<int> v = vents(gi); int ei = row_ent(gi), idx = 0; for (size_t q = 0; q < v.size(); q++) if (v[q] == ei) idx = (int)q; scr = S_ENT; sel = idx; }

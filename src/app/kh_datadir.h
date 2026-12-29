@@ -196,13 +196,68 @@ inline StartAct decide_startup(bool cfg, bool cfg_exists, bool perm_ok, bool sup
     return cfg_exists ? SA_USE_CFG : SA_ASK_RETRY;
 }
 /* 재지정 뒤 게임 폴더 따라가기(기본 위치를 쓰던 사람만 새 root 를 따라감. 직접 지정은 유지).
- * true = 바꿨다. 1단계 kha_lib_init 과 같은 규칙(문자열만, 플랫폼 중립). */
-inline bool follow_gamefolder(std::string & gamefolder, const std::string & new_root) {
+ * true = 바꿨다. 1단계 kha_lib_init 과 같은 규칙(문자열만, 플랫폼 중립).
+ * K-353: 권한이 없으면 폴더를 정하지 않는다(앱 속 빈 폴더로 굳어 버리는 것 방지).
+ * 앱 속 기본 폴더(app_games)에 자동으로 정해져 있고 비어 있으면 자료 폴더 games 로 옮긴다. 직접 고른 폴더(그 밖)는 그대로. */
+inline bool follow_gamefolder(std::string & gamefolder, const std::string & new_root, bool perm_ok = true, const std::string & app_games = std::string(), bool app_games_empty = true) {
     std::string rg = ujoin(new_root, "games");
-    if (gamefolder.empty()) { gamefolder = rg; return true; }
+    if (gamefolder.empty()) { if (perm_ok) { gamefolder = rg; return true; } return false; }
     std::string kb = std::string(default_root()) + "/games";
-    if (gamefolder == kb && gamefolder != rg) { gamefolder = rg; return true; }
+    if (gamefolder == kb && gamefolder != rg) { if (perm_ok) { gamefolder = rg; return true; } return false; }
+    if (!app_games.empty() && gamefolder == app_games && app_games_empty && perm_ok && gamefolder != rg) { gamefolder = rg; return true; }
     return false;
+}
+/* K-353 자체 검사: 첫 실행 판정 다섯 경우 이상 (순수 함수만) */
+inline int follow_selftest_counts(int * fails) {
+    int pass = 0, total = 0; int bad = 0;
+    auto ck = [&](bool ok) { total++; if (ok) pass++; else bad++; };
+    { std::string g; ck(follow_gamefolder(g, "/data/root", true, "/app/games", true) && g == "/data/root/games"); }          /* 빈칸+권한 → 정해짐 */
+    { std::string g; ck(!follow_gamefolder(g, "/data/root", false, "/app/games", true) && g.empty()); }                       /* 빈칸+권한없음 → 그대로 */
+    { std::string g = "/storage/emulated/0/Kyuhachi/games"; ck(follow_gamefolder(g, "/data/root", true, "/app/games", true) && g == "/data/root/games"); }   /* 기본위치 → 따라감 */
+    { std::string g = "/storage/emulated/0/Kyuhachi/games"; ck(!follow_gamefolder(g, "/data/root", false, "/app/games", true) && g == "/storage/emulated/0/Kyuhachi/games"); }   /* 기본위치+권한없음 → 그대로 */
+    { std::string g = "/my/games"; ck(!follow_gamefolder(g, "/data/root", true, "/app/games", true) && g == "/my/games"); }   /* 직접 지정 → 그대로 */
+    { std::string g = "/app/games"; ck(follow_gamefolder(g, "/data/root", true, "/app/games", true) && g == "/data/root/games"); }   /* 앱속 빈 폴더 → 옮김 */
+    { std::string g = "/app/games"; ck(!follow_gamefolder(g, "/data/root", true, "/app/games", false) && g == "/app/games"); }   /* 앱속 차있는 폴더 → 그대로 */
+    { std::string g = "/app/games"; ck(!follow_gamefolder(g, "/data/root", false, "/app/games", true) && g == "/app/games"); }   /* 권한 전에 갱신 → 그대로 */
+    if (fails) *fails = bad;
+    return pass;
+}
+
+/* K-368: 수동 갱신·다시검색 때 권한이 없으면 폴더 고르기 권한 화면을 먼저 띄운다 (순수 판정). */
+inline bool perm_gate_needed(bool android_, bool perm_ok, bool manual) { return android_ && manual && !perm_ok; }
+/* K-372: 권한을 받으면 앱 속 폴백(session_root==앱 폴더)을 비운다. display_root를 끼우면 session이 있을 때 늘 거짓이 되어 안 풀린다.
+ * root_result는 세션을 빼고 본 루트(datadir= 또는 기본값)여야 한다 — root_for는 세션을 먼저 돌려줘 그걸로 판정하면 다시 늘 거짓이 된다.
+ * 자료 폴더가 없어진 경우(datadir_missing)와 사용자가 앱 속 폴더를 고른 경우(root_result==appdir)는 건드리지 않는다. */
+inline bool perm_session_clear(bool perm_ok, const std::string & session_root, const std::string & appdir, const std::string & root_result, bool datadir_missing) {
+    return perm_ok && !datadir_missing && session_root == appdir && root_result != appdir;
+}
+/* K-370: 권한 게이트 결과 판정 (순수 함수). 수동일 때만 묻고, 받고 돌아오면 자료 폴더를 훑고, 취소하면 막는다 (앱 속 폴더로 정하지 않음). */
+enum PermGateOut { PG_SCAN, PG_BLOCK };
+inline PermGateOut perm_gate_outcome(bool android_, bool perm_before, bool perm_after, bool manual) {
+    if (!manual || !android_ || perm_before || perm_after) return PG_SCAN;
+    return PG_BLOCK;
+}
+inline int perm_gate_outcome_selftest(int * fails) {
+    int pass = 0, bad = 0;
+    auto ck = [&](bool ok) { if (ok) pass++; else bad++; };
+    ck(perm_gate_outcome(true, false, true, true) == PG_SCAN);      /* 받고 돌아옴 → 훑는다 */
+    ck(perm_gate_outcome(true, false, false, true) == PG_BLOCK);    /* 취소 → 막는다 */
+    ck(perm_gate_outcome(true, true, true, true) == PG_SCAN);       /* 이미 있음 → 바로 훑는다 */
+    ck(perm_gate_outcome(false, false, false, true) == PG_SCAN);    /* 윈도 → 게이트 없음 */
+    ck(perm_gate_outcome(true, false, false, false) == PG_SCAN);    /* 자동 훑기 → 게이트 없음 */
+    if (fails) *fails = bad;
+    return pass;
+}
+inline int perm_selftest_counts(int * fails) {
+    int pass = 0, bad = 0;
+    auto ck = [&](bool ok) { if (ok) pass++; else bad++; };
+    ck(perm_gate_needed(true, false, true));    /* 안드+권한없음+수동 → 게이트 */
+    ck(!perm_gate_needed(true, true, true));    /* 안드+권한있음 → 통과 */
+    ck(!perm_gate_needed(false, false, true));  /* 윈도 → 통과 */
+    ck(!perm_gate_needed(true, false, false));  /* 시작 훑기(자동) → 게이트 안 함 */
+    ck(!perm_gate_needed(false, true, false));  /* 전부 아님 → 통과 */
+    if (fails) *fails = bad;
+    return pass;
 }
 
 /* sub: games | saves | fonts | soundfonts | midi_roms | rhythm | disk-noises | music */

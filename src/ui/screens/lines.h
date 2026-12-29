@@ -2,6 +2,15 @@
 /* screens/lines.h -- t845(안내문 user.ini, KH-P10) · t844 (KH-J25): S_LINES 줄 음량. 이 작품 linekey.tsv 의 줄 이름별 슬라이더(0~100퍼센트, 10씩). 설정 > 소리 > 「줄 음량 설정」에서 들어온다(게임 중 메뉴·줄 표가 있는 작품만).
    * 값이 바뀔 때마다 Act A_LINEGAIN(entry = 줄 이름, arg = 퍼센트) — 적용·저장(user.ini linegain)은 호스트(linekey.h kh_lk_set). */
 inline void Ui::d_lines(Canvas & c) {
+    if (pb_on(c, in_game)) {   /* K-387: 아래 화면 큰 단추 꼴 (줄 음량 슬라이더) */
+        std::vector<PBRow> pr;
+        const int n = (int)ln_name.size();
+        for (int q = 0; q < n; q++) { PBRow w; char b[16]; snprintf(b, sizeof b, "%d%%", ln_pct[q]); w.a = ln_name[q]; w.b = b; w.bar = ln_pct[q] / 100.0; w.tri = true; w.hit = q; pr.push_back(w); }
+        if (pr.empty()) { PBRow w; w.a = T("이 작품에는 줄 표가 없습니다."); w.dim = true; w.hit = -1; pr.push_back(w); }
+        std::vector<std::string> hd = { T("줄 음량") };
+        std::vector<std::string> ft = { T("같은 줄의 소리는 한꺼번에 바뀝니다. 100 = 그대로, 0 = 끔."), T("바꾼 값은 이 작품(user.ini linegain)에 저장됩니다."), T("↑↓:줄 선택, ←→:음량(10씩), △:100 으로, ×:뒤로") };
+        pb_draw(*this, c, pr, sel, hd, ft); return;
+    }
     titlebar(c, "");
     rbox(c, 16, 24, 608, 296, WH, T("줄 음량"));
     const int n = (int)ln_name.size(), CAP = 9; const int top = lst_win(n, sel, CAP);

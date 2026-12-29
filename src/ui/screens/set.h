@@ -1,20 +1,31 @@
 #pragma once
 #include "ui/screens/center.h"
 /* screens/set.h -- build 5b-1: settings hub (screen / sound / control / system) and the in-game keyboard submenu. */
-/* 메뉴 정리안 1안: 설정 = 전역 기본값 허브 (화면·소리·조작·시스템·셰이더 + 진단·조작 안내·정보). 「이 작품 설정」(범위 고정)에서는 앞 4줄만 */
+/* K-392: 첫 장 = 화면·소리·조작·속도·메뉴와 글꼴·시스템 (+조작 안내·정보, 이 작품 설정 초기화) */
+static const char * k392_hub_name(int code) {
+    switch (code) { case 0: return T("화면"); case 1: return T("소리"); case 2: return phr_("조작"); case 3: return T("속도"); case 4: return T("메뉴와 글꼴"); case 5: return T("시스템"); case 6: return T("조작 안내"); default: return T("정보·라이선스"); }
+}
+static std::string k392_hub_desc(int code) {
+    switch (code) {
+    case 0: return phr_("set_d0"); case 1: return phr_("set_d1"); case 2: return phr_("set_d2");
+    case 3: return phr_("set_d5"); case 4: return phr_("set_d6");
+    case 5: return T("시스템: 부팅·데이터 폴더·특별 설정·진단·조작 안내·정보를 정합니다.");
+    case 6: return T("조작 방법 안내를 봅니다."); default: return T("버전·라이선스를 봅니다."); }
+}
 inline void Ui::d_set(Canvas & c) {
+    const std::vector<int> hub = hub_items();
     if (pb_on(c, in_game)) {   /* v076zg: 아래 화면 공통 큰 칸 틀 — 설명은 칸 안 작은 둘째 줄 */
         const bool wk_ = scope_lock && scope == 1; std::vector<PBRow> r;
-        static const char * md_[] = { "set_d0", "set_d1", "set_d2" };
-        std::vector<std::string> m_ = { T("화면"), T("소리"), T("조작"), T("시스템") }; if (!wk_) { m_.push_back(T("조작 안내")); m_.push_back(T("정보·라이선스")); }
-        for (size_t i = 0; i < m_.size(); i++) { PBRow w; w.a = m_[i]; w.b = i == 3 ? std::string(T("시작 화면·언어·CPU 속도·배속·앱 아이콘·글꼴·진단")) : i == 4 ? std::string(T("조작 방법 안내를 봅니다.")) : i == 5 ? std::string(T("버전·라이선스를 봅니다.")) : std::string(phr_(md_[i])); w.hit = (int)i; r.push_back(w); }
+        for (size_t i = 0; i < hub.size(); i++) { PBRow w; w.a = k392_hub_name(hub[i]); w.b = k392_hub_desc(hub[i]); w.hit = (int)i; r.push_back(w); }
+        if (scope == 1) { PBRow w; w.a = phr_("이 작품 설정 초기화"); w.b = phr_("이 작품 값을 전역 기본값으로 되돌립니다. 세이브는 그대로입니다."); w.hit = (int)hub.size(); r.push_back(w); }   /* K-390: 초기화를 첫 장 맨 끝으로 */
         std::vector<std::string> hd; hd.push_back(wk_ ? T("이 작품 설정") : phr_("set_title")); pb_draw(*this, c, r, sel, hd, std::vector<std::string>()); return;
     }
     titlebar(c, "");
     const bool wk = scope_lock && scope == 1;
     if (center_on(c)) {   /* K-092b 플랫(가운데): 허브 한 열 화면 중앙 */
-        std::vector<std::string> m = { T("화면"), T("소리"), T("조작"), T("시스템") };
-        if (!wk) { m.push_back(T("조작 안내")); m.push_back(T("정보·라이선스")); }
+        std::vector<std::string> m;
+        for (size_t i = 0; i < hub.size(); i++) m.push_back(k392_hub_name(hub[i]));
+        if (scope == 1) m.push_back(phr_("이 작품 설정 초기화"));   /* K-390 */
         const int X = 170, W = 300;
         for (size_t i = 0; i < m.size(); i++) {
             int yy = 90 + (int)i * 28; int bh = 22, by = yy - 3;
@@ -26,35 +37,39 @@ inline void Ui::d_set(Canvas & c) {
             else text(c, X, yy, fit(m[i], W - 12), center092b::CN_NAME, NOBG);
             c.unclip();
         }
-        static const char * md[] = { "set_d0", "set_d1", "set_d2" };
         const int si = sel >= 0 && sel < (int)m.size() ? sel : 0;
-        std::string info = si == 3 ? std::string(T("시스템: 시작 화면·언어·CPU 속도·배속·앱 아이콘·글꼴·진단")) : si >= 4 ? std::string(si == 4 ? T("조작 방법 안내를 봅니다.") : T("버전·라이선스를 봅니다.")) : std::string(phr_(md[si]));
+        std::string info = (scope == 1 && si == (int)m.size() - 1) ? std::string(phr_("이 작품 값을 전역 기본값으로 되돌립니다. 세이브는 그대로입니다.")) : k392_hub_desc(hub[(size_t)std::min(si, (int)hub.size() - 1)]);
         center092c::cdesc(c, info, center092c::CN_DESC_Y);
         center092b::chelp(c, T("↑↓:선택  ○:결정"));
         return;
     }
     rbox(c, 16, 24, 288, 224, WH, wk ? T("이 작품 설정") : phr_("set_title"));
-    std::vector<std::string> m = { T("화면"), T("소리"), T("조작"), T("시스템") };   /* #1478: 허브 6줄 (앞 4줄 = 설정 페이지, 뒤 2줄 = 조작 안내·정보) */
-    if (!wk) { m.push_back(T("조작 안내")); m.push_back(T("정보·라이선스")); }
+    std::vector<std::string> m;
+    for (size_t i = 0; i < hub.size(); i++) m.push_back(k392_hub_name(hub[i]));
+    if (scope == 1) m.push_back(phr_("이 작품 설정 초기화"));   /* K-390: 첫 장 맨 끝 */
     items(c, 40, 42, 256, m, sel, wk ? 28 : 28);
     info_box(c, 320, 24, 304, 224);
-    static const char * md[] = { "set_d0", "set_d1", "set_d2" };
-    static const char * md2[] = { T("조작 방법 안내를 봅니다."), T("버전·라이선스를 봅니다.") };
     const int si = sel >= 0 && sel < (int)m.size() ? sel : 0;
-    { std::vector<std::string> dl_ = { si == 3 ? std::string(T("시스템: 시작 화면·언어·CPU 속도·배속·앱 아이콘·글꼴·진단")) : si >= 4 ? std::string(phr_(md2[si - 4])) : std::string(phr_(md[si])) }; if (wk) dl_.push_back(T("이 작품만 따로 정합니다. 바꾼 줄은 노랑 ● 입니다."));   /* t857 (#1858): 인포 칸 밖으로 넘치던 안내를 설명 칸 둘째 줄로 */
+    { std::vector<std::string> dl_ = { (scope == 1 && si == (int)m.size() - 1) ? std::string(phr_("이 작품 값을 전역 기본값으로 되돌립니다. 세이브는 그대로입니다.")) : k392_hub_desc(hub[(size_t)std::min(si, (int)hub.size() - 1)]) }; if (wk) dl_.push_back(T("이 작품만 따로 정합니다. 바꾼 줄은 노랑 ● 입니다."));   /* t857 (#1858): 인포 칸 밖으로 넘치던 안내를 설명 칸 둘째 줄로 */
       desc(c, 264, 64, dl_); }
     helpline(c, phr_("set_help"));
 }
 inline void Ui::k_set(UKey k, Act & a) {
     (void)a;
-    const bool wk = scope_lock && scope == 1; const int n = wk ? 4 : 6;
+    const bool wk = scope_lock && scope == 1;
+    const std::vector<int> hub = hub_items();
+    const int n = (int)hub.size() + (scope == 1 ? 1 : 0);   /* K-392: 이 작품 범위면 맨 끝에 초기화 줄 */
     if (k == UK_UP) sel = (sel + n - 1) % n;
     else if (k == UK_DOWN) sel = (sel + 1) % n;
     else if (k == UK_OK) {
-        if (sel == 0) { scr_from = S_SET; enter_screen_cfg(); go(S_SCREEN, 0); }
-        else if (sel == 4) go(S_HELP, 0);
-        else if (sel == 5) go(S_ABOUT, 0);
-        else { conf_grp = sel; enter_conf_cfg(); go(S_CONF, 0); }
+        if (scope == 1 && sel == (int)hub.size()) { indiv_yn_open(S_SET, false); }   /* K-390: 이 작품 설정 초기화 */
+        else if (sel >= 0 && sel < (int)hub.size()) {
+            const int code = hub[(size_t)sel];
+            if (code == 0) { scr_from = S_SET; conf_grp = 0; enter_screen_cfg(); go(S_SCREEN, 0); }
+            else if (code == 6) go(S_HELP, 0);
+            else if (code == 7) go(S_ABOUT, 0);
+            else { conf_grp = code == 1 ? 1 : code == 2 ? 2 : code == 3 ? 16 : code == 4 ? 17 : 3; enter_conf_cfg(); go(S_CONF, 0); }
+        }
     } else if (k == UK_CANCEL) {
         conf_grp = 0;
         if (wk) { scope_lock = 0; if (in_game) { scope = 0; go(S_GAME, 6); } else go(S_EXTRA, 1); }   /* 이 작품 설정에서 나오면 「이 작품」으로 */   /* K-060b #15: GAME 행 +1 */

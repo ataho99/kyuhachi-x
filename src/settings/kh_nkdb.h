@@ -37,7 +37,7 @@ inline std::vector<std::string> tabs(const std::string & ln) { std::vector<std::
 
 inline bool load(const std::string & path, Db & db) {
     FILE * f = fopen(path.c_str(), "rb"); if (!f) return false;
-    std::string data; { char b[1 << 16]; size_t n; while ((n = fread(b, 1, sizeof b, f)) > 0) data.append(b, n); } fclose(f);
+    std::string data; { std::vector<char> b(1 << 16); size_t n; while ((n = fread(b.data(), 1, b.size(), f)) > 0) data.append(b.data(), n); }   /* K-420: not on the stack, this runs deep inside a language change */ fclose(f);
     db = Db(); size_t pos = 0;
     while (pos < data.size()) {
         size_t e = data.find('\n', pos); if (e == std::string::npos) e = data.size();
@@ -74,7 +74,7 @@ inline int by_name(const Db & db, const std::string & name, std::string & gid) {
 /* #L5 기동 상태표: B<TAB>gid<TAB>상태<TAB>신뢰<TAB>부팅드라이브<TAB>형식<TAB>대표g<TAB>근거. 파일이 없으면 0 (앱은 지금과 똑같이 동작). load() 뒤에 부른다(load 가 Db 를 초기화한다). */
 inline int load_boot(const std::string & path, Db & db) {
     FILE * f = fopen(path.c_str(), "rb"); if (!f) return 0;
-    std::string data; { char b[1 << 16]; size_t n; while ((n = fread(b, 1, sizeof b, f)) > 0) data.append(b, n); } fclose(f);
+    std::string data; { std::vector<char> b(1 << 16); size_t n; while ((n = fread(b.data(), 1, b.size(), f)) > 0) data.append(b.data(), n); }   /* K-420: not on the stack, this runs deep inside a language change */ fclose(f);
     int rows = 0; size_t pos = 0; db.boot.clear();
     while (pos < data.size()) {
         size_t e = data.find('\n', pos); if (e == std::string::npos) e = data.size();

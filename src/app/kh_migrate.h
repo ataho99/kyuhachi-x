@@ -46,7 +46,7 @@ inline const char * const * builtins(int & n) {
         "fonts/menu/mg12.bmp", "fonts/menu/mg12b.bmp",
         "fonts/menu/mg15.bmp", "fonts/menu/mg15b.bmp",
         "fonts/menu/OFL_MGalmuri.txt", "fonts/menu/README_MGalmuri.md",
-        "fonts/kr_mg15.bmp", "fonts/kr_maruminya.bmp", "fonts/jp_maruminya.bmp", "fonts/jp_default.bmp",
+        "fonts/kr_mg15.bmp", "fonts/kr_tangba_bold.bmp", "fonts/kr_maruminya.bmp", "fonts/jp_maruminya.bmp", "fonts/jp_default.bmp",
         "disk-noises/fdd_insert.wav", "disk-noises/fdd_eject.wav", "disk-noises/fdd_read.wav",
         "disk-noises/fdd_spin.wav",
         "disk-noises/hdd_spin.wav", "disk-noises/hdd_spinup.wav",

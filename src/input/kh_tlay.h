@@ -286,7 +286,7 @@ static void tick(unsigned now) { g_now = now; if (g_msg[0] && (int)(now - g_msg_
 }   /* namespace tlay */
 /* t862c: 실제 쓰는 모드 = 설정이 키보드+마우스 이고 게임이 마우스를 쓸 때만 1. 마우스를 안 쓰는 게임은 자동으로 키보드 모드 */
 #ifndef TLAY_MODE
-#define TLAY_MODE() (gApp.ui_.g.touchmode == 1 && gApp.mouse_game ? 1 : 0)
+#define TLAY_MODE() (gApp.ui_.g.touchmode == 1 && gApp.mouse_game && !gApp.prof_.kv.count("mouse_src") ? 1 : 0)   /* K-420: a "mouse" value filled in by default (not in 0.8.2) must not change an old arrangement */
 #define TLAY_DIR() (gApp.ui_.g.touchmode ? gApp.ui_.g.touchdir2 : gApp.ui_.g.touchdir)
 #endif
 

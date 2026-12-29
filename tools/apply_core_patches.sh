@@ -27,7 +27,9 @@ mkdir -p "$OUT" && cp "$T/dos/drive_local.cpp" "$OUT/drive_local_K062d.cpp" || e
 echo "apply_core: drive_local_K062d.cpp $(sha256sum "$OUT/drive_local_K062d.cpp" | cut -c1-12)"
 # K-093b: E_Exit + DEBUG_ShowMsg 안드 로그 패치 사본 (0021). 안드 파이프라인이 core/extra 목록의 원본 대신 이 사본을 컴파일한다.
 # (디렉터리镜像 유지가 필수: debug_gui.cpp의 같은-dir 인클루드 debug_mcp.h/debug_inc.h가 따로 -I에 없으므로 flat 복사는 컴파일 실패한다.)
-mkdir -p "$OUT/misc" "$OUT/debug" || exit 5
+mkdir -p "$OUT/misc" "$OUT/debug" "$OUT/hardware" || exit 5
+cp "$T/hardware/adlib.cpp" "$OUT/hardware/adlib.cpp" || exit 5   # K-397: 0022 (안드만 컴파일)
+mkdir -p "$OUT/dos" && cp "$T/dos/dos_programs.cpp" "$OUT/dos/dos_programs.cpp" && cp "$ORIG"/dos/*.h "$OUT/dos/" || exit 5   # K-398: 0023 (두 앱). 옆 머리글(drives.h 따위)이 없으면 안드에서 안 구워짐
 cp "$T/misc/support.cpp" "$OUT/misc/support.cpp" || exit 5
 cp "$T/debug/debug_gui.cpp" "$OUT/debug/debug_gui.cpp" || exit 5
 cp "$ORIG/debug/debug_mcp.h" "$OUT/debug/debug_mcp.h" || exit 5

@@ -100,6 +100,10 @@ public class SDLSurface extends SurfaceView implements SurfaceHolder.Callback,
         SDLActivity.onNativeSurfaceDestroyed();
     }
 
+    private int mKhTries = 0;
+    /** true: SDL's window exists and has no Android surface now (kh_dualpanel.h) */
+    private static native boolean khNoSurface();
+
     // Called when the surface is resized
     @Override
     public void surfaceChanged(SurfaceHolder holder,
@@ -176,6 +180,24 @@ public class SDLSurface extends SurfaceView implements SurfaceHolder.Callback,
            mIsSurfaceReady = false;
            return;
         }
+
+        /* Kyuhachi X: SDL has a window but no Android surface for it (a new process takes over from the old one, busy phone).
+         * onNativeSurfaceChanged() would use the missing surface and crash. Ask for the surface again, and wait a little if there is still none. */
+        if (khNoSurface()) {
+            SDLActivity.onNativeSurfaceCreated();
+            if (khNoSurface()) {
+                mIsSurfaceReady = false;
+                if (mKhTries++ < 50) {
+                    final SurfaceHolder h = holder;
+                    final int f = format;
+                    postDelayed(new Runnable() { @Override public void run() {
+                        if (SDLActivity.mSurface == SDLSurface.this && h.getSurface() != null && h.getSurface().isValid()) surfaceChanged(h, f, getWidth(), getHeight());
+                    } }, 100);
+                }
+                return;
+            }
+        }
+        mKhTries = 0;
 
         /* If the surface has been previously destroyed by onNativeSurfaceDestroyed, recreate it here */
         SDLActivity.onNativeSurfaceChanged();

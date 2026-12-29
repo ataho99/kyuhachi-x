@@ -16,7 +16,24 @@
  *  51 Franklin Street, Fifth Floor, Boston, MA 02110-1301, USA.
  */
 
+/* K-409: the save-state part at the end of this file needs the player and the track list; opened for this file only so that the core header stays as it is. Everything the header pulls in comes first. */
+#include "dosbox.h"
+#include "mem.h"
+#include "mixer.h"
+#include <SDL.h>
+#include <string>
+#include <vector>
+#include <iostream>
+#include <iomanip>
+#include <sstream>
+#include <fstream>
+#include <map>
+#include <memory>
+#include <mutex>
+#include <thread>
+#define private public
 #include "cdrom.h"
+#undef private
 extern "C" void kh_ch_wr(int ch);   /* zz6 fix: 함수 안 extern "C" 불가 */
 #include <cassert>
 #include <cctype>
@@ -56,7 +73,11 @@ extern "C" void kh_ch_wr(int ch);   /* zz6 fix: 함수 안 extern "C" 불가 */
 #include "src/libs/decoders/SDL_sound.c"
 #include "src/libs/decoders/vorbis.c"
 #include "src/libs/decoders/flac.c"
-#include "src/libs/decoders/opus.c"
+/* K-397: opus.c is GPL-3.0-or-later and no known PC-98 title ships Opus tracks, so it is left out. The table in SDL_sound.c still names this entry; it refuses every file. */
+static int32_t kh_no_opus_init(void) { return 0; }
+static void kh_no_opus_quit(void) { }
+static const char * kh_no_opus_ext[] = { NULL };
+const Sound_DecoderFunctions __Sound_DecoderFunctions_OPUS = { { kh_no_opus_ext, "Ogg Opus (left out)", "", "" }, kh_no_opus_init, kh_no_opus_quit, NULL, NULL, NULL, NULL, NULL };
 #include "src/libs/decoders/wav.c"
 #include "src/libs/decoders/mp3_seek_table.cpp"
 #include "src/libs/decoders/mp3.cpp"
@@ -472,8 +493,12 @@ uint16_t CDROM_Interface_Image::CHDFile::decode(uint8_t* buffer)
 int CDROM_Interface_Image::refCount = 0;
 CDROM_Interface_Image::imagePlayer CDROM_Interface_Image::player;
 
+/* K-409: images that are mounted now (the save-state part looks for the right disc here) */
+static std::vector<CDROM_Interface_Image*> &kh_live() { static std::vector<CDROM_Interface_Image*> v; return v; }
+
 CDROM_Interface_Image::CDROM_Interface_Image(uint8_t subUnit)
 {
+	kh_live().push_back(this);
 	class_id = ID_IMAGE;
 	this->subUnit = subUnit;
 	if (refCount == 0) {
@@ -489,6 +514,7 @@ CDROM_Interface_Image::CDROM_Interface_Image(uint8_t subUnit)
 
 CDROM_Interface_Image::~CDROM_Interface_Image()
 {
+	{ std::vector<CDROM_Interface_Image*> &v = kh_live(); for (size_t i = 0; i < v.size(); i++) if (v[i] == this) { v.erase(v.begin() + i); break; } }
 	refCount--;
 	if (player.cd == this) player.cd = NULL;
 	ClearTracks();
@@ -577,6 +603,13 @@ bool CDROM_Interface_Image::GetAudioTrackInfo(int track, TMSF& start, unsigned c
 
 /* K-316: 호스트가 프로필 키 cd_end_err(0 끔 · 1 강제 · 없음 -1 자동=TOC)로 채움. 별도 프로세스당 한 게임이라 전역 하나. */
 int kh_cd_end_err = -1;
+/* K-409: old states carry no CD music position. Set while such a state runs and until the game plays something again. */
+static bool kh_cda_lost = false;
+/* true when a game has been asking for the position of music that an old state could not describe, for ms and still going on */
+static std::chrono::steady_clock::time_point kh_ls_a, kh_ls_b; static bool kh_ls_on = false;
+static void kh_ls_tick(void) { const auto n = std::chrono::steady_clock::now(); if (!kh_ls_on || n - kh_ls_b > std::chrono::milliseconds(1000)) kh_ls_a = n; kh_ls_b = n; kh_ls_on = true; }
+bool kh_cda_stuck(unsigned ms) { return kh_cda_lost && kh_ls_on && kh_ls_b - kh_ls_a > std::chrono::milliseconds(ms) && std::chrono::steady_clock::now() - kh_ls_b < std::chrono::milliseconds(1000); }
+static bool kh_lost_play = false;   /* the state that goes with the last position answered for such a state */
 /* K-316: 폴리스너츠 CD 의 TOC — 트랙 7칸(6 + 리드아웃), 트랙 2~6 시작 LBA 186502·186817·193900·211154·234694. 원판 CD 와 패치판 CD(185개 ccd 전수, 측정CD 계열 포함)가 모두 같음. */
 static bool kh_toc_is_pn(const std::vector<CDROM_Interface_Image::Track>& t) {
 	return t.size() == 7 && t[1].start == 186502 && t[2].start == 186817 && t[3].start == 193900 && t[4].start == 211154 && t[5].start == 234694;
@@ -584,6 +617,18 @@ static bool kh_toc_is_pn(const std::vector<CDROM_Interface_Image::Track>& t) {
 
 bool CDROM_Interface_Image::GetAudioSub(unsigned char& attr, unsigned char& track, unsigned char& index, TMSF& relPos, TMSF& absPos)
 {
+	/* K-409: the loaded state is older than the CD music part, so what was playing is unknown and the position would stay at 0 for ever.
+	 * Policenauts plays whole tracks and waits until the position is exactly "end + 1", that is the first frame of the next track.
+	 * Which track it was cannot be known: offer the start of each following track in turn, a few answers each. The music is silent anyway, so an early "finished" does no harm. */
+	if (kh_cda_lost && IS_PC98_ARCH && !player.isPlaying && kh_toc_is_pn(tracks)) {
+		/* The driver first wants to see the piece "playing" and only then the end. So for each track: a while "playing, just before the end", then "finished, end + 1". */
+		kh_ls_tick();
+		static int kh_m = -1, kh_p = 32; if (kh_m < 0) { const char *e = getenv("KH_CDLOST"); kh_m = e ? atoi(e) : 0; if (e && strchr(e, ',')) kh_p = atoi(strchr(e, ',') + 1); }   /* test only: fixed track, answers per phase */
+		static unsigned kh_n = 0; const unsigned ph = (kh_n++ / (unsigned)kh_p); const size_t k = kh_m >= 2 ? (size_t)kh_m : 2 + (ph / 2) % (tracks.size() - 3);   /* tracks[2] .. the last audio track; the last entry is the lead-out */
+		kh_lost_play = (ph & 1) == 0;
+		const uint32_t f = (uint32_t)tracks[k].start - (kh_lost_play ? 75u : 0u); const int t2 = GetTrack(f);
+		if (t2 >= 1) { track = (unsigned char)t2; attr = tracks[t2 - 1].attr; index = 1; FRAMES_TO_MSF(f + 150, &absPos.min, &absPos.sec, &absPos.fr); FRAMES_TO_MSF(f - tracks[t2 - 1].start, &relPos.min, &relPos.sec, &relPos.fr); return true; }
+	}
 	int cur_track = GetTrack(player.currFrame);
 	if (cur_track < 1) return false;
 	track = (unsigned char)cur_track;
@@ -629,6 +674,7 @@ bool CDROM_Interface_Image::GetAudioStatus(bool& playing, bool& pause)
 {
 	playing = player.isPlaying;
 	pause = player.isPaused;
+	if (kh_cda_lost && kh_lost_play && !playing) playing = true;   /* K-409 */
 
 	#ifdef DEBUG
 	LOG_MSG("%s CDROM: GetAudioStatus playing=%d, paused=%d", get_time(), playing, pause);
@@ -712,6 +758,7 @@ bool CDROM_Interface_Image::PlayAudioSector(unsigned long start, unsigned long l
 			player.bufferConsumed = 0;
 			player.isPlaying = true;
 			player.isPaused = false;
+			kh_cda_lost = false; kh_lost_play = false;
 
 			if ( (!IS_BIGENDIAN && trackFile->getEndian() == AUDIO_S16SYS) ||
 			     ( IS_BIGENDIAN && trackFile->getEndian() != AUDIO_S16SYS) )
@@ -1376,6 +1423,9 @@ bool CDROM_Interface_Image::LoadCueSheet(const char *cuefile)
 	bool canAddTrack = false;
 	char tmp[MAX_FILENAME_LENGTH];  // dirname can change its argument
 	safe_strncpy(tmp, cuefile, MAX_FILENAME_LENGTH);
+#if !defined(WIN32)
+	for (char *c = tmp; *c; c++) if (*c == '\\') *c = '/';   /* K-398: the Android app joins paths with a backslash; dirname() needs a slash */
+#endif
 	string pathname(dirname(tmp));
 	ifstream in;
 	in.open(cuefile, ios::in);
@@ -1455,6 +1505,9 @@ bool CDROM_Interface_Image::LoadCueSheet(const char *cuefile)
 			string filename;
 			GetCueString(filename, line);
 			GetRealFileName(filename, pathname);
+#if !defined(WIN32)
+			for (char &c : filename) if (c == '\\') c = '/';   /* K-398: SDL_RWFromFile (sound files) does not go through our path wrapper */
+#endif
 			string type;
 			GetCueKeyword(type, line);
 
@@ -1861,4 +1914,64 @@ void CDROM_Image_ShutDown(Section* /*sec*/) {
 void CDROM_Image_Init() {
 	Sound_Init();
 	AddExitFunction(AddExitFunctionFuncPair(CDROM_Image_ShutDown));
+}
+
+/* ---- K-409: CD music in the save state -------------------------------------------------------------
+ * Until now a state did not say what the CD was playing. After quitting the app and resuming, the music was silent and the
+ * position stayed at 0, so a game that waits for the end of a piece (Policenauts, end of the opening) waited for ever.
+ * The part is optional: older states still open, and older builds skip it because they look parts up by name.
+ * Fixed size, so the length check of the state reader keeps working. */
+#include <algorithm>
+struct KhCdaState {   /* everything 32 bit: same layout on Windows and Android */
+	uint32_t ver, valid, playing, paused, tracks, leadout, start, cur, num, total; int32_t remaining; uint32_t ctrl_used, out[4], vol[4];
+};
+static_assert(sizeof(KhCdaState) == 20 * 4, "KhCdaState layout");
+
+static void kh_cda_get(KhCdaState &k)
+{
+	const auto &player = CDROM_Interface_Image::player;
+	memset(&k, 0, sizeof k); k.ver = 1;
+	if (!player.cd || player.cd->tracks.size() < 2) return;
+	k.valid = 1; k.playing = player.isPlaying; k.paused = player.isPaused; k.tracks = (uint32_t)player.cd->tracks.size(); k.leadout = (uint32_t)player.cd->tracks.back().start;
+	k.start = player.startFrame; k.cur = player.currFrame; k.num = player.numFrames; k.total = player.playbackTotal; k.remaining = player.playbackRemaining;
+	k.ctrl_used = player.ctrlUsed; for (int i = 0; i < 4; i++) { k.out[i] = player.ctrlData.out[i]; k.vol[i] = player.ctrlData.vol[i]; }
+}
+
+static void kh_cda_set(const KhCdaState &k)
+{
+	auto &player = CDROM_Interface_Image::player;
+	kh_cda_lost = false;
+	std::vector<CDROM_Interface_Image*> &live = kh_live();
+	if (live.empty()) return;
+	live[0]->StopAudio();   /* the player is shared by all drives */
+	player.startFrame = player.currFrame = player.numFrames = 0; player.playbackTotal = 0; player.playbackRemaining = 0; player.bufferPos = player.bufferConsumed = 0;
+	if (!k.valid) return;
+	CDROM_Interface_Image *cd = NULL;
+	for (size_t i = 0; i < live.size() && !cd; i++) if (live[i]->tracks.size() == k.tracks && k.tracks >= 2 && (uint32_t)live[i]->tracks.back().start == k.leadout) cd = live[i];
+	if (!cd) { LOG_MSG("KH CDA state: no disc with %u tracks / lead-out %u is mounted, music left off", (unsigned)k.tracks, (unsigned)k.leadout); return; }
+	const uint32_t end = k.start + k.num;
+	bool on = false;
+	if (k.playing && k.remaining > 0 && k.cur < end) {
+		uint32_t at = k.cur; const int t = cd->GetTrack(at) - 1;
+		/* PlayAudioSector jumps to the next track when less than 50 frames are left: step back so the piece ends where it should. */
+		if (t >= 0 && t + 1 < (int)cd->tracks.size()) { const uint32_t te = (uint32_t)(cd->tracks[t].start + cd->tracks[t].length); if (te - at < 50 && te >= 50) at = (std::max)((uint32_t)cd->tracks[t].start, te - 50); }
+		on = cd->PlayAudioSector(at, end - at);
+	}
+	player.cd = cd; player.startFrame = k.start; player.currFrame = k.cur; player.numFrames = k.num; player.playbackTotal = k.total; player.playbackRemaining = k.remaining;
+	player.ctrlUsed = k.ctrl_used != 0; for (int i = 0; i < 4; i++) { player.ctrlData.out[i] = (unsigned char)k.out[i]; player.ctrlData.vol[i] = (unsigned char)k.vol[i]; }
+	if (on && k.paused) cd->PauseAudio(false);
+	LOG_MSG("KH CDA state: %s at %u of %u-%u (remaining %d of %u)%s", on ? "playing again" : "stopped", (unsigned)k.cur, (unsigned)k.start, (unsigned)end, (int)k.remaining, (unsigned)k.total, on && k.paused ? " paused" : "");
+}
+
+/* called by the state reader when the file has no such part */
+void kh_cda_state_absent(void) { KhCdaState z; memset(&z, 0, sizeof z); kh_cda_set(z); kh_cda_lost = true; }
+
+namespace {
+class KhCdaComp : public SaveState::Component {
+public:
+	KhCdaComp() { SaveState::instance().registerComponent("cdaudio", *this); }
+private:
+	void getBytes(std::ostream& stream) override { KhCdaState k; kh_cda_get(k); stream.write((const char*)&k, sizeof k); }
+	void setBytes(std::istream& stream) override { KhCdaState k; stream.read((char*)&k, sizeof k); if (stream) kh_cda_set(k); }
+} kh_cda_comp;
 }

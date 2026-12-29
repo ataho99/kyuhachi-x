@@ -1,6 +1,7 @@
 /* kh_draw.h -- r012 UI/OSD 그리기 도구: 640x400 가상 화면(Canvas) · FONTX2 비트맵 글꼴 · 둥근 흰 1선 창 · 막대 · OSD
  * 호스트 gensei_host.cpp 가 include(단일 번역 단위). PC-98 디지털 8색 + 회색, 안티앨리어싱 없음. */
 #pragma once
+#include "input/kh_dosname.h"
 #include <chrono>
 #include <stdint.h>
 #include <stdio.h>
@@ -29,11 +30,11 @@ static bool g_center = false;
 
 struct ShimCfg { int mode = 0, amp = 4, spd = 3, glow = 6, col = 0, ms = 0; };
 static ShimCfg g_shim;
+static const uint32_t SHIM_TINT[4] = { 0x7CF2B0u, 0xFFB547u, 0xE8EEF0u, 0x5FD7FFu };   /* green, amber, white, sky */
 static std::vector<uint8_t> g_shim_mask;   /* 1 = dot drawn by shimmered text this frame (glow source) */
 /* build 7: shimmer. Brightness of one lit dot; mode 1 = same phase for the whole glyph (origin ox,oy), mode 2 = every dot on its own. */
 static uint32_t shim_fg(uint32_t fg, int ox, int oy, int px, int py) {
     if (fg == K) return fg;
-    static const uint32_t tint[4] = { 0x7CF2B0u, 0xFFB547u, 0xE8EEF0u, 0x5FD7FFu };
     const int ax = g_shim.mode == 2 ? px : ox, ay = g_shim.mode == 2 ? py : oy;
     uint32_t hh = ((uint32_t)ax * 73856093u) ^ ((uint32_t)ay * 19349663u);
     hh ^= hh >> 13; hh *= 0x5BD1E995u; hh ^= hh >> 15;
@@ -41,7 +42,7 @@ static uint32_t shim_fg(uint32_t fg, int ox, int oy, int px, int py) {
     const double t = g_shim.ms / 1000.0 * (g_shim.spd * 0.3);
     const double q = 0.5 + 0.5 * sin(t * lf + lp), pw = q * q * q;
     const double amp = g_shim.amp * 0.055, kk = (1.0 - amp) + amp * 2.2 * pw;
-    const uint32_t col = (fg == WH) ? tint[g_shim.col & 3] : fg;
+    const uint32_t col = (fg == WH) ? SHIM_TINT[g_shim.col & 3] : fg;
     const double base = kk < 1.0 ? kk : 1.0, over = kk > 1.0 ? kk - 1.0 : 0.0;
     uint32_t out = 0;
     for (int sh = 0; sh <= 16; sh += 8) {
@@ -118,18 +119,16 @@ static PanelXf panel_xf(int pw, int ph, bool arrow) {
     X.k = k; X.n = (int)ceilf(k - 0.001f); { const int nf_ = (int)floorf(k); if (nf_ >= 2 && (float)X.n / k > 1.05f) X.n = nf_; } if (X.n < 1) X.n = 1;
     return X;
 }
-/* v076w: 뒤로 화살표(←) 를 실제 픽셀 (X0,Y0) 에 n 배로 그린다. 모양은 Ui::draw_body 의 것과 같다(41 x 34 점) */
-static void draw_back_arrow(uint32_t * p, int pw, int ph, int X0, int Y0, int n) {
-    auto in = [](int x, int y) { const int dy = y < 14 ? 14 - y : y - 14; return (x >= 0 && x < 14 && dy <= x) || (x >= 13 && x < 34 && dy <= 5); };
-    for (int y = -3; y < 31; y++) for (int x = -3; x < 38; x++) {
-        uint32_t col = 0; bool d = false;
-        if (in(x, y)) { if (!(in(x - 1, y) && in(x + 1, y) && in(x, y - 1) && in(x, y + 1) && in(x - 2, y) && in(x + 2, y) && in(x, y - 2) && in(x, y + 2))) { col = 0xFFFFFFu; d = true; } }
-        else if (in(x - 1, y) || in(x + 1, y) || in(x, y - 1) || in(x, y + 1)) { col = 0x16525Eu; d = true; }
-        else if (in(x - 2, y) || in(x + 2, y) || in(x, y - 2) || in(x, y + 2) || in(x - 1, y - 1) || in(x + 1, y - 1) || in(x - 1, y + 1) || in(x + 1, y + 1)) { col = 0x0A2C34u; d = true; }
-        if (!d) continue;
-        const int X = X0 + (x + 3) * n, Y = Y0 + (y + 3) * n;
-        for (int j = 0; j < n; j++) for (int i = 0; i < n; i++) { const int xx = X + i, yy = Y + j; if ((unsigned)xx < (unsigned)pw && (unsigned)yy < (unsigned)ph) p[(size_t)yy * pw + xx] = col; }
-    }
+/* K-422: the back button of the menus looks like the buttons over the game: a frame (or four corners) and an arrow in the letter colour of the menu. dot(x, y, colour), w x h dots */
+static int g_bstyle = 0; static bool g_help_noback = false;   /* g_bstyle: 0 framed 1 letters only (settings). g_help_noback: the screen has no back button, so the help line must not name it */
+static uint32_t menu_col() { return g_shim.mode ? SHIM_TINT[g_shim.col & 3] : 0xFFFFFFu; }
+template <class F> static void back_btn(F dot, int w, int h, int a) {   /* a = half height of the arrow head */
+    static const int CUT_[4] = { 4, 2, 1, 1 }; auto in = [&](int x, int y) { if (x < 0 || y < 0 || x >= w || y >= h) return false; const int e = y < h - 1 - y ? y : h - 1 - y, q = e < 4 ? CUT_[e] : 0; return x >= q && x < w - q; }; const uint32_t c = menu_col();
+    for (int y = 0; y < h; y++) for (int x = 0; x < w; x++) if (in(x, y)) { const bool rim = !(in(x - 1, y) && in(x + 1, y) && in(x, y - 1) && in(x, y + 1)), side = (x >= 8 && x < w - 8) || (y >= 7 && y < h - 7); dot(x, y, rim && !(g_bstyle && side) ? c : 0x000000u); }
+    const int len = 2 * a + 2, x0 = (w - len) / 2, m = h / 2, t = a / 4 + 1; for (int x = 0; x < len; x++) { const int r = x <= a ? x : t - 1; for (int y = -r; y <= r; y++) dot(x0 + x, m + y, c); }
+}
+static void draw_back_arrow(uint32_t * p, int pw, int ph, int X0, int Y0, int n) {   /* lower screen: n window pixels per dot */
+    back_btn([&](int x, int y, uint32_t col) { for (int j = 0; j < n; j++) for (int i = 0; i < n; i++) { const int xx = X0 + x * n + i, yy = Y0 + y * n + j; if ((unsigned)xx < (unsigned)pw && (unsigned)yy < (unsigned)ph) p[(size_t)yy * pw + xx] = col; } }, 40, 32, 7);
 }
 
 /* one lit dot of shimmered text; remembered in the mask so that only text glows, not solid areas */
@@ -281,6 +280,7 @@ static void rbox(Canvas & c, int x, int y, int w, int h, uint32_t col, const cha
 }
 static void fillbox(Canvas & c, int x, int y, int w, int h, uint32_t bg, uint32_t col, const char * title) {
     if (flat_on(c)) {   /* K-095: 플랫 머리글을 상자 위로 — 내용과 한 줄 띄워 겹침 없음 */
+        c.rect(x, y, w, h, bg); c.rect(x, y, w, 1, col); c.rect(x, y + h - 1, w, 1, col); c.rect(x, y, 1, h, col); c.rect(x + w - 1, y, 1, h, col);   /* K-406: 떠 있는 알림은 플랫에서도 바탕을 덮는다(뒤 글자와 겹쳤다) */
         if (title && *title) text(c, x + 8, y - 12, title, WH, NOBG);
         return;
     }
@@ -341,8 +341,10 @@ static int choicesd(Canvas & c, int x, int y, const char * const * arr, int n, i
 }
 
 /* ---- OSD(화면 구석 1~2초) */
+static void note_draw(Canvas & c, const std::string & s0, int y);
 static void osd_draw(Canvas & c, const std::string & s0, bool right, int y = 8) {
     if (s0.empty() || !g_font_ok) return;
+    if (s0.find('\n') != std::string::npos) { note_draw(c, s0, y); return; }   /* K-409: 두 줄 안내는 … 로 자르지 않고 줄을 바꾼다(도스의 320 화면) */
     const std::string s = tw(s0) + 16 > c.w - 16 ? fit(s0, c.w - 32) : s0;   /* t673 (#658): 화면 밖으로 나가던 긴 안내를 … 로 줄임 */
     int w = tw(s) + 16, x = right ? c.w - w - 8 : 8;
     c.rect(x, y, w, 24, K); c.rect(x, y, w, 1, WH); c.rect(x, y + 23, w, 1, WH); c.rect(x, y, 1, 24, WH); c.rect(x + w - 1, y, 1, 24, WH);
@@ -414,14 +416,21 @@ static std::string help_kbd(std::string s) {
     return s;
 }
 /* t862d (#167 A·B): 입력 장치 2 = 터치. 키 이름 대신 손가락 동작으로 안내(메뉴 터치 규칙: 위아래 끌기=선택, 좌우 끌기=값, 누르기=결정, ← 칸=뒤로, 팝업은 바깥 누르기=취소) */
-static std::string help_touch(const std::string & s0, bool osk) {
+static bool g_tap2 = false;
+static std::string help_touch(const std::string & s0_, bool osk) {
+    const std::string s0 = help_rep(s0_, "、", "  ");
     if (osk) return phr_("누르기:입력");
+    /* K-420: say what the tap does here ("load", "take out"), taken from the ○ part of the same help text */
+    std::string ok; { const std::string o = "○:"; const size_t p = s0.find(o); if (p != std::string::npos) { size_t e = p + o.size(); while (e < s0.size() && s0.compare(e, 2, ", ") != 0 && !(s0[e] == ' ' && (s0.compare(e + 1, 2, "×") == 0 || s0.compare(e + 1, 3, "□") == 0 || s0.compare(e + 1, 3, "△") == 0 || s0.compare(e + 1, 3, "SEL") == 0 || s0.compare(e + 1, 2, "L ") == 0 || s0.compare(e + 1, 2, "L:") == 0 || s0.compare(e + 1, 2, "R:") == 0 || s0[e + 1] == ' '))) e++; ok = s0.substr(p + o.size(), e - p - o.size()); } if (ok.empty()) ok = phr_("tk_ok"); }
+    const bool val = s0.find("\xE2\x86\x90\xE2\x86\x92:") != std::string::npos && s0.find("\xE2\x86\x91") != std::string::npos;
+    if (g_tap2 || val || s0.find("\xE2\x86\x90\xE2\x86\x92:") != 0) { std::string r_ = help_rep(phr_(g_tap2 ? "ts_tap2" : val ? "tk_drag2" : "tk_drag"), "{O}", ok); if (g_help_noback) { const size_t q_ = r_.rfind("\xE2\x86\x90"); if (q_ != std::string::npos) { r_.erase(q_); while (!r_.empty() && r_.back() == ' ') r_.pop_back(); } } return r_; }
     if (s0.find("\xE2\x86\x90\xE2\x86\x92:") != std::string::npos && s0.find("\xE2\x86\x91") != std::string::npos) return phr_("위아래 끌기:선택  좌우 끌기:값  누르기:결정  ←:뒤로");
     if (s0.find("\xE2\x86\x90\xE2\x86\x92:") == 0) return phr_("누르기:선택  바깥 누르기:취소");
     return phr_("끌기:선택  누르기:결정  ←:뒤로");
 }
 /* t50a (#873 안 C): 알림 문구의 장치 표식 {SEL} {○} {□} {△} {×} 를 마지막 입력 장치(패드/키보드)에 맞춰 바꾼다 — 도움말과 같은 표(g_helpkeys) 한 곳 */
 static std::string dkey(std::string s) {
+    if (g_helpdev == 2) { s = help_rep(s, "{SEL}{로}", phr_("tk_btn_with")); s = help_rep(s, "{○}", phr_("tk_tap")); s = help_rep(s, "{×}", "←"); const char * bs[] = { "{SEL}", "{□}", "{△}" }; for (const char * t : bs) s = help_rep(s, t, phr_("tk_btn")); return s; }   /* K-420: the last input was a finger */
     { const std::string sel = help_name("SEL"); s = help_rep(s, "{SEL}{로}", g_helpdev == 1 ? sel + (sel == "Tab" ? "으로" : "로") : std::string("SEL로")); }   /* t52a (#49): 「Tab」은 받침 ㅂ 이라 「으로」 */
     static const char * sy[] = { "SEL", "○", "□", "△", "×" };
     for (const char * y : sy) { std::string tag = std::string("{") + y + "}"; s = help_rep(s, tag, g_helpdev == 1 ? help_name(y) : kh_lbl(std::string(y))); }
@@ -444,11 +453,45 @@ static int help_wd(const Canvas & c, const std::string & s0) {
     if (g_help_fix2) return 0;
     std::string sp = help_common(s0), sk = help_kbd(sp); const int w = tw(g_helpdev == 2 ? help_touch(s0, g_help_osk) : g_helpdev == 1 ? sk : kh_lbl(sp)); return w > c.w - 16 ? 0 : w;
 }
-static void helpline(Canvas & c, const std::string & s0) {
+/* K-420: actions that only a key had (put in, delete, save, sort ...) as buttons at the right of the help line while the last input was a finger.
+ * Read from the same help text, so a screen that names a key gets its button without anything to register. */
+struct HBtn { int x, y, w, h; char k; }; static std::vector<HBtn> g_hbtn;
+static char g_hb_arm = 0; static int g_hb_scr = -1, g_hb_now = -1; static unsigned g_hb_ms = 0;
+static std::vector<std::pair<char, std::string> > help_btn_items(const std::string & s_) {
+    const std::string s = help_rep(s_, "、", "  ");   /* some Japanese lines are divided with this */
+    static const struct { const char * t; char k; } KT[] = { { "↑↓←→:", 0 }, { "↑↓:", 0 }, { "←→:", 0 }, { "○:", 0 }, { "×:", 0 }, { "×", 0 }, { "□:", 's' }, { "△:", 'd' }, { "SELECT:", 't' }, { "SEL:", 't' }, { "R3:", 'p' }, { "L R:", 'v' }, { "L/R:", 'v' }, { "L:", 'q' }, { "R:", 'e' } };
+    std::vector<std::pair<char, std::string> > r; std::vector<std::pair<size_t, int> > m;
+    for (size_t p = 0; p < s.size(); p++) { if (p && s[p - 1] != ' ') continue; for (int i = 0; i < (int)(sizeof(KT) / sizeof(KT[0])); i++) if (s.compare(p, strlen(KT[i].t), KT[i].t) == 0) { m.push_back(std::make_pair(p, i)); p += strlen(KT[i].t) - 1; break; } }
+    for (size_t q = 0; q < m.size(); q++) { const char k = KT[m[q].second].k; if (!k) continue; const size_t b = m[q].first + strlen(KT[m[q].second].t), e = q + 1 < m.size() ? m[q + 1].first : s.size();
+        std::string l = s.substr(b, e - b); const size_t br = l.find('('); if (br != std::string::npos && br > 0) l = l.substr(0, br); while (!l.empty() && (l.back() == ' ' || l.back() == ',')) l.pop_back();
+        const size_t dq = l.find("  "); if (dq != std::string::npos) l = l.substr(0, dq); while (!l.empty() && l[0] == ' ') l.erase(0, 1); if (!l.empty() && l[0] >= 'a' && l[0] <= 'z') l[0] = (char)(l[0] - 32); if (!l.empty()) r.push_back(std::make_pair(k, l)); }
+    return r;
+}
+static std::string hbtn_label(const std::pair<char, std::string> & b) { return g_hb_arm == b.first && g_hb_scr == g_hb_now ? std::string(phr_("tb_again")) : b.second; }
+static int help_btns(Canvas & c, const std::string & s0) {   /* returns the x where they begin */
+    g_hbtn.clear(); if (g_helpdev != 2) return c.w; std::vector<std::pair<char, std::string> > v = help_btn_items(s0);
+    for (size_t i = 0; i < v.size();) if (v[i].first == 'v') v.erase(v.begin() + (long)i); else i++;   /* places and tabs are tapped themselves */
+    if (v.empty()) return c.w; const int H = 24; int W = 0; for (size_t i = 0; i < v.size(); i++) W += tw(hbtn_label(v[i])) + 26; while (W > c.w - 60 && v.size() > 1) { W -= tw(hbtn_label(v.back())) + 26; v.pop_back(); }
+    int x = c.w - W - 2; const int y = c.h - H - 1, x0 = x; c.rect(x - 6, y - 1, W + 8, H + 2, K);
+    for (size_t i = 0; i < v.size(); i++) { const std::string l = hbtn_label(v[i]); const int w = tw(l) + 20; const bool on = g_hb_arm == v[i].first; const uint32_t f = on ? 0x5A1010 : 0x14323F, o = on ? OR : CY;
+        c.rect(x + 1, y, w - 2, H, o); c.rect(x, y + 1, w, H - 2, o); c.rect(x + 2, y + 1, w - 4, H - 2, f); c.rect(x + 1, y + 2, w - 2, H - 4, f); text(c, x + 10, y + 4, l, WH, f);
+        HBtn b = { x, y, w, H, v[i].first }; g_hbtn.push_back(b); x += w + 6; }
+    return x0;
+}
+static std::string help_fit(std::string s, int w) {   /* drop the dragging first; what a tap does and the way back stay */
+    std::vector<std::string> v; for (size_t b = 0;;) { const size_t e = s.find("  ", b); v.push_back(s.substr(b, e == std::string::npos ? std::string::npos : e - b)); if (e == std::string::npos) break; b = e + 2; }
+    auto join = [&]() { std::string r; for (size_t i = 0; i < v.size(); i++) r += (i ? "  " : "") + v[i]; return r; };
+    while (tw(join()) > w && v.size() > 2) v.erase(v.begin() + (v.size() > 3 ? 1 : 0));
+    return fit(join(), w);
+}
+static void helpline_(Canvas & c, const std::string & s0);
+static void helpline(Canvas & c, const std::string & s0) { helpline_(c, s0); help_btns(c, s0); }
+static void helpline_(Canvas & c, const std::string & s0) {
     const int maxw = c.w - 16; const bool osk = g_help_osk; g_help_osk = false;
     std::string sp = help_common(s0), sk = help_kbd(sp);
     if (osk && g_helpdev == 1) sk = phr_("키보드로 입력  Enter:완료  Esc:취소  Backspace:지움  한/영 키:한글/영문");
     std::string s = g_helpdev == 2 ? help_touch(s0, osk) : g_helpdev == 1 ? sk : kh_lbl(sp);
+    if (g_helpdev == 2 && !osk) { int bw = 0; const std::vector<std::pair<char, std::string> > v = help_btn_items(s0); for (size_t i = 0; i < v.size(); i++) if (v[i].first != 'v') bw += tw(hbtn_label(v[i])) + 26; if (bw) { const int rw = maxw - bw - 16; g_help_two = false; if (g_help_fix2) c.rect(0, c.h - 32, c.w, 32, K); c.rect(0, c.h - 16, c.w, 16, K); if (rw >= 96) text(c, 8, c.h - 16, help_fit(s, rw), YL, K); return; } }
     const bool f2 = g_help_two; g_help_two = false; bool two = f2 || g_help_fix2 || tw(s) > maxw;
     if (g_help_logfn) g_help_logfn(s0, tw(sp), tw(sk), maxw, tw(sp) > maxw || tw(sk) > maxw);
     if (!two) { c.rect(0, c.h - 16, c.w, 16, K); text(c, 8, c.h - 16, s, YL, K); return; }
@@ -520,7 +563,9 @@ static std::string auto_short(const std::string & t) {
     for (int k = 0; k < 4; k++) {
         size_t n = s.size(); while (n && s[n - 1] == ' ') n--; s.resize(n);
         if (!n || (s[n - 1] != ']' && s[n - 1] != ')')) break;
-        char open = s[n - 1] == ']' ? '[' : '('; size_t p = s.rfind(open, n - 1); if (p == std::string::npos || p == 0) break; s.resize(p);
+        char open = s[n - 1] == ']' ? '[' : '('; size_t p = s.rfind(open, n - 1); if (p == std::string::npos || p == 0) break;
+        { std::string in_ = s.substr(p + 1, n - p - 2); for (auto & c_ : in_) c_ = (char)tolower((unsigned char)c_); if (in_ == "demo") break; }	/* K-362: (Demo) 는 목록 줄임말에서도 남긴다 */
+        s.resize(p);
     }
     for (int k = 0; k < 2; k++) {
         size_t n = s.size(); while (n && s[n - 1] == ' ') n--; s.resize(n);

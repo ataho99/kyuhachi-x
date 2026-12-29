@@ -21,7 +21,7 @@ inline void Ui::d_stem(Canvas & c) {
     for (int gi : tg) { r.push_back(fit(short_of(games[gi]), 250)); col.push_back(0); }
     if (r.empty()) { r.push_back(phr_("(대상 없음)")); col.push_back(GY); }
     int ws = 0; if (stem_lvl == 1) { for (size_t i = 0; i < tg.size(); i++) if (tg[i] == stem_w) ws = (int)i; } else ws = sel;
-    rowlist(c, 40, 48, 256, 7, r, ws, 24, &col);
+    rowlist(c, 40, 48, 256, 7, r, ws, 24, &col); if (stem_lvl == 1) hits.clear();   /* the left list is only shown */
     rbox(c, 320, 24, 304, 224, WH, stem_lvl == 1 ? phr_("원판 후보") : phr_("상세"));
     int wi = (stem_lvl == 1) ? stem_w : (sel >= 0 && sel < (int)tg.size() ? tg[sel] : -1);
     if (wi >= 0 && wi < (int)games.size()) {

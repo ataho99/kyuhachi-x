@@ -13,7 +13,7 @@ inline void Ui::d_about(Canvas & c) {
 }
 inline void Ui::k_about(UKey k, Act & a) {
     do {
-            if (k == UK_OK || k == UK_CANCEL) { g_rdpg = 0; go(S_SET, 5); }
+            if (k == UK_OK || k == UK_CANCEL) { g_rdpg = 0; conf_grp = 3; go(S_CONF, rowidx(S_CONF, 89)); }   /* K-393: 시스템 장의 정보 줄로 */
             break;
     } while (0);
 }

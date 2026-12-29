@@ -94,6 +94,7 @@ static bool gh_evpre(SDL_Event & e, int tag) {
 }
 static void gh_frame_hook(void) {
     if (!gApp.pon_tick || gApp.fb.empty()) return;
+    if (gApp.headless) { kh_burn_upper_eval(SDL_GetTicks()); kh_burn_log_shift_raw(SDL_GetTicks()); }   /* K-367: 헤드리스에서는 GL 스레드가 없어 여기서 기록 */
     { static unsigned lg_ = 0; const unsigned n_ = SDL_GetTicks(); if (lg_ && n_ - lg_ > 40u) gh_log("LOOP gap %ums", n_ - lg_); lg_ = n_; }   /* v076zl: 진단 */
     { static bool mo2_ = false; static unsigned mc2_ = 0, pv2_ = 0; static int cn_ = 0; if (mo2_ && !gApp.menu_open) mc2_ = SDL_GetTicks(); mo2_ = gApp.menu_open; const unsigned t2_ = SDL_GetTicks(); if (mc2_ && t2_ - mc2_ < 1000u && cn_ < 3000) { cn_++; gh_log("LOOP post-close dt=%ums", t2_ - pv2_); } pv2_ = t2_; }   /* v076zm */
     pwr::tick();   /* B: seq step */
@@ -135,11 +136,13 @@ static void gh_frame_hook(void) {
     }
 }
 
-bool RENDER_StartUpdate(void) { gApp.cury = 0; gApp.starts++; return true; }
+static bool g_upd_open = false;   /* K-411: the core ends a frame twice (after the last line, and again from the vertical timer). Only the first one is a picture; the FPS line counted both and showed double */
+bool RENDER_StartUpdate(void) { gApp.cury = 0; gApp.starts++; g_upd_open = true; return true; }
 void RENDER_EndUpdate(bool abort) {
     if (abort) { gApp.aborts++; return; }
     pdg::EmuTimer pd_et;   /* #P2: 프레임 간격·EndUpdate 소요(로그 전용) */
-    gApp.frames++;
+    gApp.frames++; if (g_upd_open) { g_upd_open = false; g_fps_frames++; }
+    if (gApp.headless && gApp.fps_on) gh_fps_text();   /* K-410: keeps counting without a window, for --shot */
     kc::tick();   /* kx-cheat: re-write frozen values every emulated frame */
     gh_frame_hook();
     if (gApp.scr_req) { gApp.scr_req = false; gApp.scr_pend = (!gApp.headless && gApp.use_gl) ? 3 : 1; }   /* t41: GL 은 게시된 프레임이 화면에 올라간 뒤 찍는다 */

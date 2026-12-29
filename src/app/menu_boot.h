@@ -335,9 +335,21 @@ static bool gh_boot_seq(bool full) {
     gh_beep_close();
     return skipped;
 }
+/* K-422: every game is a process of its own. Without this a full screen came back as a window in the middle of the screen when the next game was picked */
+static std::string gh_spawn_win(void) {
+#if !defined(__ANDROID__)
+    if (gApp.win && !gApp.headless) {
+        const std::string d = " --display " + std::to_string(SDL_GetWindowDisplayIndex(gApp.win));
+        if (gh_fs_now()) return " --fullscreen" + d;
+        const Uint32 f = SDL_GetWindowFlags(gApp.win); if (f & SDL_WINDOW_MAXIMIZED) return " --windowed --maximized" + d;
+        if (!(f & SDL_WINDOW_MINIMIZED)) { int x = 0, y = 0; SDL_GetWindowPosition(gApp.win, &x, &y); return " --windowed --winpos " + std::to_string(x) + "," + std::to_string(y); }
+    }
+#endif
+    return std::string();
+}
 static void gh_spawn_menu(void) {
     std::string exe = plat::exe_path();
-    std::string cmd = "\"" + exe + "\" --noboot"; unsigned long perr = 0;
+    std::string cmd = "\"" + exe + "\" --noboot" + gh_spawn_win(); unsigned long perr = 0;
     if (plat::spawn(exe, cmd, gApp.exedir, &perr)) { gh_log("spawn menu OK"); }
     else gh_log("spawn menu FAIL err=%lu", (unsigned long)perr);
 }
@@ -370,7 +382,7 @@ static void gh_spawn_stage(const std::string & entry) {   /* 같은 실행 인�
     std::string exe = plat::exe_path(); std::string cmd = "\"" + exe + "\"";
     for (size_t i = 1; i < gApp.argv_saved.size(); i++) { const std::string & a = gApp.argv_saved[i]; if (a == "--demo") continue; if (a == "--entry") { i++; continue; } cmd += " \"" + a + "\""; }
     if (!gApp.id_given) { cmd += " \""; cmd += (gApp.cur_game >= 0 && gApp.cur_game < (int)gApp.ui_.games.size()) ? gApp.ui_.games[gApp.cur_game].id : std::string(gApp.prof_.id ? gApp.prof_.id : ""); cmd += "\" --noboot"; }
-    cmd += " --entry \"" + aw::u8_to_acp(entry) + "\"";
+    cmd += " --entry \"" + aw::u8_to_acp(entry) + "\"" + gh_spawn_win();
     unsigned long perr = 0;
     if (plat::spawn(exe, cmd, gApp.exedir, &perr)) { gh_log("STAGE 다음 단계 실행: %s", cmd.c_str()); }
     else gh_log("STAGE spawn FAIL err=%lu", (unsigned long)perr);
@@ -379,7 +391,7 @@ static void gh_sendkey(int arg) {
     static const KBD_KEYS K9[9] = { KBD_f10, KBD_1, KBD_2, KBD_3, KBD_4, KBD_5, KBD_6, KBD_7, KBD_kana };
     if (arg < 0 || arg > 8) return;
     if ((int)K9[arg] < 256 && kh_never[(int)K9[arg]]) { gh_log("sendkey #%d blocked (never_map)", arg); gApp.osd = phr_("이 작품에서는 보낼 수 없는 키입니다"); gApp.osd_until = SDL_GetTicks() + 2000; return; }
-    gApp.key_down = K9[arg]; gApp.key_release_at = SDL_GetTicks() + 100; KEYBOARD_AddKey(gApp.key_down, true);
+    gApp.key_down = K9[arg]; gApp.key_release_at = SDL_GetTicks() + 100; gh_kb_addkey(gApp.key_down, true);
     gh_log("sendkey #%d", arg);
 }
 static bool gh_play_commit(void) { unsigned s = gApp.play_ms / 1000; if (!s || gApp.cur_game < 0 || gApp.cur_game >= (int)gApp.ui_.games.size()) return false; gApp.ui_.games[gApp.cur_game].play_s += (int)s; gApp.play_ms -= s * 1000; return true; }
@@ -397,7 +409,7 @@ static void gh_menu_run(void) {
 
     if (gApp.headless || !gApp.use_gl) return;
     const uint64_t mt0c_ = SDL_GetPerformanceCounter(); auto now_ = [&]() -> double { return (double)(SDL_GetPerformanceCounter() - mt0c_) * 1000.0 / (double)SDL_GetPerformanceFrequency(); }; double mprev_ = 0.0;   /* v076zl: 진단 계측(로그만) */
-    tlay::release_all(); tlay::g_show = 0; tlay::g_edit = 0; tlay::g_pick = 0;   /* t862c2: 메뉴가 열려 있는 동안 터치 키를 숨긴다 */
+    tlay::release_all(); tlay::g_show = 0; tlay::g_edit = 0; tlay::g_pick = 0; gh_ts_menu_opened();   /* t862c2: 메뉴가 열려 있는 동안 터치 키를 숨긴다 */
     gh_log("MENU-T a tlay %.2f", now_());
     static unsigned mo_open_n = 0; const unsigned mo_pre0 = SDL_GetTicks();   /* t831 D: 메뉴 열기 앞단 계측(첫 열기 vs 이후) */
     kc::presave = gh_autosave;   /* kx-cheat: auto slot is saved before a cheat write */
@@ -410,7 +422,7 @@ static void gh_menu_run(void) {
     static uint32_t snap[640 * 400], buf[640 * 400], dimb[640 * 400]; ov::Canvas sc = { snap, 640, 400 }, c = { buf, 640, 400 };
     sc.rect(0, 0, 640, 400, ov::K); if (!gApp.fb.empty()) ov::blit_scaled(sc, gApp.fb.data(), gApp.fbw, gApp.fbh, 0, 0, 640, 400); msq::dim_of(dimb, snap);
     gh_log("MENU-T c snapshot+dim %.2f", now_());
-    ui::Ui & U = gApp.ui_; U.in_game = true; U.cur = gApp.cur_game; U.scr = ui::S_GAME; U.sel = 0; kh_lk_fill(U.ln_name, U.ln_pct);
+    ui::Ui & U = gApp.ui_; U.in_game = true; U.can_auto = gApp.boot_tick && !gApp.resume_slot && !gh_w98_starting(); U.cur = gApp.cur_game; U.scr = ui::S_GAME; U.sel = 0; kh_lk_fill(U.ln_name, U.ln_pct);
     if (gApp.tset_req) { gApp.tset_req = false; U.tmini = true; U.conf_grp = 2; U.scope = 0; U.scope_lock = 1; U.enter_conf_cfg(); U.go(ui::S_CONF, 0); U.sel = 0; } else U.tmini = false;   /* t862e: TK 길게 누름 → 터치 설정 작은 창 */
     if (gApp.menu_goto) { const int mg_ = gApp.menu_goto; gApp.menu_goto = 0; if (mg_ == 1) U.open_cheat(); else if (mg_ == 2) { U.swapdrv = 0; U.go(ui::S_SWAP, 0); } }   /* v076k */
     gh_log("MENU-T d ui-setup %.2f", now_());
@@ -430,7 +442,7 @@ static void gh_menu_run(void) {
         SDL_Event e;
         while (SDL_PollEvent(&e)) {
             if (gh_evpre(e, 1)) continue;
-            if (e.type == SDL_QUIT) { GH_QUITSET(); done = true; break; }
+            if (e.type == SDL_QUIT) { gh_autosave_leave("window closed in the menu"); GH_QUITSET(); done = true; break; }
             if (gh_wm_hotkey(e)) continue;
 #if defined(__ANDROID__)
             if (e.type == SDL_FINGERDOWN || e.type == SDL_FINGERMOTION || e.type == SDL_FINGERUP) { if (e.type == SDL_FINGERDOWN) { gh_vibe_menu(); ov::g_helpdev = 2; ov::g_curvis = false; } gh_touch_feed(e); continue; }   /* t862d: 손가락 = 3번째 입력 장치 */   /* t55a: menu touch */
@@ -444,9 +456,9 @@ static void gh_menu_run(void) {
             case ui::A_SAVE: { std::string d = gApp.savedir + "\\" + gApp.prof_.id; plat::mkdir(gApp.savedir.c_str()); plat::mkdir(d.c_str());
                 bool ok = gh_do_save(gh_slot_n(gApp.cur_game, a.slot), false); gh_osd(ok ? phr_("슬롯 ") + ui::Ui::slot_lbl(a.slot) + phr_(" 에 저장했습니다") : std::string(phr_("저장에 실패했습니다")), 2000); done = true; break; }
             case ui::A_LOAD: { if (!U.games[gApp.cur_game].slot[a.slot].used) { gh_osd(phr_("비어 있는 슬롯입니다"), 1500); break; }
-                bool ok = gh_do_load(gh_slot_n(gApp.cur_game, a.slot)); gh_osd(ok ? phr_("슬롯 ") + ui::Ui::slot_lbl(a.slot) + phr_(" 을 불러왔습니다") : std::string(phr_("불러오기에 실패했습니다")), 2000); done = true; break; }
+                bool ok = gh_do_load(gh_slot_r(gApp.cur_game, a.slot)); gh_osd(ok ? a.slot == 5 || a.slot == 6 ? std::string(phr_("sv_before_ok")) : phr_("슬롯 ") + ui::Ui::slot_lbl(a.slot) + phr_(" 을 불러왔습니다") : gh_load_fail_msg(phr_("불러오기에 실패했습니다")), ok || g_load_why_.empty() ? 2000 : 9000); done = true; break; }
             case ui::A_DELSLOT: gh_delete_slot(gApp.cur_game, a.slot); break;
-            case ui::A_APPLY: if (U.save_now) { ui::settings_save(U, gApp.cfgpath); U.save_now = false; U.dirty = false; } gh_apply_settings(U.eff(), true); kh_western = U.eff().pad == 1; gh_apply_profile_input(gApp.prof_, true); gh_apply_touch_input(true); break;   /* t48e (#646): 조작 설정 변경을 바로 입력 층에 · t859-K: 터치 8칸도 */
+            case ui::A_APPLY: if (U.save_now) { ui::settings_save(U, gApp.cfgpath); U.save_now = false; U.dirty = false; } gh_apply_settings(U.eff(), true); kh_western = U.eff().pad == 1; gh_apply_profile_input(gApp.prof_, true); gh_apply_touch_input(true); break;   /* t48e (#646): 패드 버튼 변경을 바로 입력 층에 · t859-K: 터치 8칸도 */
             case ui::A_SHOT: gApp.scr_req = true; break;
             case ui::A_LINEGAIN: kh_lk_set(a.entry, a.arg, gApp.cur_game); break;   /* t844 */   /* t41: 메뉴가 닫힌 뒤 다음 프레임에서 찍는다 */
             case ui::A_WINMULT: gh_win_apply(a.arg, false); break;
@@ -456,9 +468,10 @@ static void gh_menu_run(void) {
             case ui::A_KBBTN: {
  int v = kbov::g_btn_on ? 0 : 1; kbov::g_btn_on = v != 0; U.g.kbbtn = v; if (gApp.cur_game >= 0 && gApp.cur_game < (int)ui::Ui::MAXG && U.has_t[gApp.cur_game]) U.t[gApp.cur_game].kbbtn = v; U.kb_btn = v; U.dirty = true; kbov::g_dirty = true; gh_osd(v ? phr_("키보드 버튼을 표시합니다") : phr_("키보드 버튼을 숨깁니다 (Alt+K · 메뉴로 키보드 켜기)"), 2500); break; }
             case ui::A_SENDKEY: sendk = true; sendarg = a.arg; done = true; break;
-            case ui::A_EXTRA: if (a.arg == 7) { tlay::release_all(); tlay::g_edit = 1; tlay::g_pick = 0; tlay::g_ver++; done = true; } break;   /* t862c: 터치 배치 편집 시작(메뉴를 닫고 게임 화면에서 편집) */
+            case ui::A_EXTRA: if (a.arg == 7) { if (gh_ts_on()) ts3::g_edit = 1; else { tlay::release_all(); tlay::g_edit = 1; tlay::g_pick = 0; tlay::g_ver++; } done = true; } break;   /* t862c: 터치 배치 편집 시작(메뉴를 닫고 게임 화면에서 편집) */
             case ui::A_DISKSWAP: { auto fit_ = gApp.fdfiles.find(U.games[gApp.cur_game].id); bool ok = false;
-                if (fit_ != gApp.fdfiles.end() && a.arg >= 0 && a.arg < (int)fit_->second.size() && a.slot >= 0 && a.slot < 2) { ok = gh_attach(a.slot, fit_->second[a.arg].c_str(), true); if (ok) U.games[gApp.cur_game].cur_fd[a.slot] = U.games[gApp.cur_game].fds[a.arg]; }
+                if (kh88_active && fit_ != gApp.fdfiles.end() && a.arg >= 0 && a.arg < (int)fit_->second.size() && a.slot >= 0 && a.slot < 2) { ok = kh88_menu_swap(a.slot, fit_->second[a.arg].c_str()); if (ok) U.games[gApp.cur_game].cur_fd[a.slot] = U.games[gApp.cur_game].fds[a.arg]; }	/* K-359: 88 drives swap inside the engine */
+                else if (fit_ != gApp.fdfiles.end() && a.arg >= 0 && a.arg < (int)fit_->second.size() && a.slot >= 0 && a.slot < 2) { ok = gh_attach(a.slot, fit_->second[a.arg].c_str(), true); if (ok) U.games[gApp.cur_game].cur_fd[a.slot] = U.games[gApp.cur_game].fds[a.arg]; }
                 gh_log("DISKSWAP drive=%c idx=%d %s", a.slot ? 'B' : 'A', a.arg, ok ? "OK" : "FAIL");
                 gh_osd(ok ? std::string(a.slot ? "B" : "A") + phr_(" 드라이브 : ") + U.games[gApp.cur_game].cur_fd[a.slot] : std::string(phr_("디스크 교체에 실패했습니다")), 3000); done = true; break; }
             case ui::A_MAINMENU: gh_autosave(); gh_play_commit(); ui::settings_save(U, gApp.cfgpath); if (gh_crt_enabled()) { gh_crt_sfx("crt_off.wav"); gh_crt_run(false, buf); } if (gApp.inwin_enabled && !gApp.headless && gApp.use_gl) gApp.inwin_req = 2; else gh_spawn_menu(); GH_QUITSET(); done = true; break;   /* t51a: 창 안 메뉴 */

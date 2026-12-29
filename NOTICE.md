@@ -1,30 +1,53 @@
 # Third-party notices
 
-Kyuhachi X is distributed under GPL-2.0 (see `LICENSE`). It bundles or links the following.
+Kyuhachi X is distributed under GPL-2.0-or-later (see `LICENSE`). It bundles or links the following.
 
 | Component | License | Where |
 |---|---|---|
-| DOSBox-X (parts, modified) | GPL-2.0 | `core_patches/`, `core_added/`, `core_mirror/` (includes the CD image code and the Neko Project II sound code that DOSBox-X carries), pinned in `third_party/DOSBOX_X.lock` |
-| SDL2 | zlib | linked |
-| zlib | zlib | linked |
-| libpng | libpng | linked |
+| DOSBox-X (parts, modified; © The DOSBox Team, © The DOSBox-X Team, Jonathan Campbell and contributors; https://github.com/joncampbell123/dosbox-x) | GPL-2.0-or-later | `core_patches/`, `core_added/`, `core_mirror/` (includes the CD image code that DOSBox-X carries), pinned in `third_party/DOSBOX_X.lock`. Components that DOSBox-X took from other projects are listed in the rows marked "via DOSBox-X" |
+| PC-98 FM board emulation and PC-98 GDC / LIO drawing (Neko Project II, © ねこさん開発ちーむ / the NP2 development team), via DOSBox-X | BSD 3-clause (modified BSD, as stated by NP2 and in the DOSBox-X `CREDITS.md`) | Windows and Android; notice: `licenses/NekoProjectII_NOTICE.txt`; `src/hardware/snd_pc98/*` (modified), `src/hardware/vga_pc98_gdc_draw.cpp`, and on Android `src/ints/pc98_lio.cpp` |
+| QCOW image support (© 2016 Michael Greger), via DOSBox-X | GPL-2.0-or-later | Windows and Android |
+| MAME FM cores `fmopl.cpp` (Jarek Burczynski, Tatsuyuki Satoh) and `ymf262.cpp` (Jarek Burczynski), via DOSBox-X | GPL-2.0-or-later | Windows and Android; used only in IBM PC mode |
+| Nuked OPL3 (© 2013-2020 Nuke.YKT, © 2026 Tony Gies) and Nuked CQM (© 2026 Nuke.YKT), via DOSBox-X | LGPL-2.1-or-later | Windows and Android; used only in IBM PC mode |
+| ESFMu (© 2023 Kagamiin~), via DOSBox-X | LGPL-2.1-or-later | Windows and Android; used only in IBM PC mode |
+| EMU8000 wavetable (follows 86Box `snd_emu8k.c` by Sarah Walker), via DOSBox-X | GPL-2.0-or-later | Windows and Android; used only in IBM PC mode |
+| IBM Music Feature Card emulation (© 2017-2020 Loris Chiocca), via DOSBox-X | GPL-2.0-or-later | Android only |
+| NE2000 emulation (© 2002 MandrakeSoft S.A.), via DOSBox-X | LGPL-2.0-or-later | Android only |
+| CD-audio decoders taken from SDL_sound and DOSBox Staging (© 2001-2017 Ryan C. Gordon, © 2018-2021 The DOSBox Staging Team), with dr_libs and stb_vorbis inside, via DOSBox-X | GPL-2.0-or-later / LGPL-2.1-or-later; dr_libs and stb_vorbis public domain | Windows and Android |
+| libchdr (© Aaron Giles, © Romain Tisserand) with LZMA SDK (public domain) and Zstandard (© Meta Platforms, Inc.), via DOSBox-X | libchdr and Zstandard BSD 3-clause, LZMA SDK public domain | Windows and Android; full texts: `licenses/libchdr_LICENSE_BSD-3-Clause.txt`, `licenses/Zstandard_LICENSE_BSD.txt`, `licenses/LZMA_SDK_LICENSE.txt` |
+| DOS programs from FreeDOS, included as the binaries that DOSBox-X carries; they appear only on the built-in DOS drive Z: — XCOPY and MEM (Rene Ableidinger; Joe Cosentino), MOVE (Joe Cosentino), FIND (Jim Hall), SORT (James Lynch), FC (FreeDOS project), EDLIN (Gregory Pietsch), EDIT (Shaun Raven), CHKDSK (Imre Leber), APPEND (Eduardo Casino), and the CPIDOS code page files; source code: every version of each program under https://www.ibiblio.org/pub/micro/pc-stuff/freedos/files/dos/ and, for XCOPY 1.9a, https://www.ibiblio.org/pub/micro/pc-stuff/freedos/files/repositories/latest/base/ (also https://github.com/FDOS) | GPL-2.0 | Windows and Android; run inside the emulated machine, not linked with this program |
+| DEBUG and COMP (Paul Vojta), from FreeDOS, via DOSBox-X; same source | MIT | Windows and Android; as above |
+| CWSDPMI r7 (© 2010 CW Sandmann, PC-98 build by the DOSBox-X project), via DOSBox-X; source: https://www.ibiblio.org/pub/micro/pc-stuff/freedos/files/repositories/1.3/util/ and https://github.com/joncampbell123/dosbox-x | GPL-2.0 (as listed by FreeDOS) | Windows and Android; as above |
+| DSXMENU, IPSMAKE and IPSPATCH (Jonathan Campbell, DOSLIB, https://github.com/joncampbell123/doslib), via DOSBox-X | LGPL-2.1 | Windows and Android; as above |
+| SDL_net (© 1997-2022 Sam Lantinga), via DOSBox-X | zlib | Android only |
+| SDL2 (© 1997-2025 Sam Lantinga, https://www.libsdl.org) | zlib | linked |
+| zlib (© 1995-2024 Jean-loup Gailly and Mark Adler, https://zlib.net) | zlib | linked |
+| libpng (© 1995-2024 The PNG Reference Library Authors, © 2018-2024 Cosmin Truta, © 2000-2002, 2004, 2006-2018 Glenn Randers-Pehrson, © 1996-1997 Andreas Dilger, © 1995-1996 Guy Eric Schalnat, Group 42, Inc.) | libpng | linked |
 | FluidSynth (SoundFont synthesizer, © FluidSynth project contributors, https://www.fluidsynth.org) | LGPL-2.1 | statically linked; full text: `licenses/FluidSynth_LICENSE_LGPL-2.1.txt`, authors: `licenses/FluidSynth_AUTHORS.txt` |
 | munt libmt32emu 2.8.6 (Roland MT-32/CM-32L emulation library, © munt project contributors) | LGPL-2.1 | `../third_party/munt` (read only, statically linked; full text below in `LICENSE`. Control/PCM ROMs are the user's own and are never bundled) |
-| MidiConverters rcp2mid.c / mmd2mid.c / midi_funcs.h (© Valley Bell, https://github.com/ValleyBell/MidiConverters) — K-090 ported to memory-input/SMF-memory-output in `src/midi/kh_rcpm.h` (no file I/O, no exit, no globals, bounds-checked; original headers kept) | GPL-2.0 (same as this program; full text in `LICENSE`) | ported code: `src/midi/kh_rcpm.h` |
-| Neodgm (NeoDunggeunmo), © 2017-2021 Eunbin Jeong (Dalgona.) | SIL OFL 1.1 | source: `legacy/work_t52i/OFL_neodgm.txt` |
-| built-in bitmap font (derived from Neodgm by the Kyuhachi team, embedded in the program as `src/gensei_embed.h`) | SIL OFL 1.1 | built in |
-| Galmuri (menu font sheets `res/fonts/menu/galmuri14.bmp`, `galmuri14b.bmp`, and on Android `galmuri11.bmp`, `galmuri11bold.bmp`, `galmurimono11.bmp`, rasterized by the Kyuhachi team; https://github.com/quiple/galmuri) | SIL OFL 1.1 | `res/fonts/menu/LICENSE_Galmuri_OFL.md` |
+| QUASI88-libretro (PC-8801 emulator core, © Showzoh Fukunaga / RetroArch team) — built as `kh88.dll` for PC-88 titles; the MAME sound driver (snddrv) and fmgen are not compiled or linked (guest chip writes are forwarded to this app's YM2608) | BSD-3-Clause | `third_party/quasi88/`; full text: `licenses/QUASI88_LICENSE_BSD-3-Clause.txt` |
+| MidiConverters rcp2mid.c / mmd2mid.c / midi_funcs.h (© Valley Bell, https://github.com/ValleyBell/MidiConverters) — K-090 ported to memory-input/SMF-memory-output in `src/midi/kh_rcpm.h` (no file I/O, no exit, no globals, bounds-checked; original headers kept) | GPL (the repository carries the GPL version 2 text; its source files do not name a version; full text in `LICENSE`) | ported code: `src/midi/kh_rcpm.h` |
+| Neodgm (NeoDunggeunmo), © 2017-2021 Eunbin Jeong (Dalgona.) | SIL OFL 1.1 | full text: `licenses/Neodgm_OFL-1.1.txt` |
+| Menu font `kyuhachi_font.fnt`, `kyuhachi_font_sbcs.fnt` (also embedded in the program as `src/gensei_embed.h`): Hangul and Latin from Neodgm v1.601, modified by the Kyuhachi team (gaps opened in 45 Hangul with ㅎ/ㄶ/ㅀ/ㅊ finals); kanji, kana and symbols from GNU Unifont | SIL OFL 1.1 | built in |
+| Default Korean game fonts `res/fonts/kyuhachi_font.bmp` and `res/fonts/kr_tangba_bold.bmp`: Hangul from Tangba 16, and in the bold one Latin from Tangba Mono 16 (© 2025 Monad ABXY; © 2024 The Batang and Gungsuh Project Authors; https://github.com/MonadABXY/tangba-font), rasterized by the Kyuhachi team; `kyuhachi_font.bmp` has 97 Hangul redrawn so they stay readable when a game draws text twice, and `kr_tangba_bold.bmp` is a modified, bolder version; kanji, kana and symbols from GNU Unifont | SIL OFL 1.1 | `licenses/Tangba_OFL-1.1.txt` |
+| GNU Unifont glyphs in the fonts above and in `kr_maruminya.bmp` (taken from `UnifontExMono-16.bdf` 15.0.06 as carried by DOSBox-X; © 1998-2023 Roman Czyborra, Paul Hardy, Qianqian Fang, Andrew Miller, Johnnie Weaver, David Corbett, Nils Moskopp, Rebecca Bettencourt, Minseo Lee, stgiga, et al.; https://unifoundry.com/unifont/) | SIL OFL 1.1 or GPL-2.0-or-later with the GNU font embedding exception | `licenses/Unifont_OFL-1.1.txt` |
+| PC-98 line, block, control and card-suit glyphs and the 98 half-width Hangul in the fonts above | drawn by the Kyuhachi team, GPL-2.0-or-later like the program | built in |
+| Galmuri (menu font sheets `res/fonts/menu/galmuri14.bmp`, `galmuri14b.bmp`, `galmuri11.bmp`, `galmuri11bold.bmp`, `galmurimono11.bmp`, rasterized by the Kyuhachi team; https://github.com/quiple/galmuri) | SIL OFL 1.1 | `res/fonts/menu/LICENSE_Galmuri_OFL.md` |
 | M-Galmuri (menu font sheets `res/fonts/menu/mg*.bmp` and game font `res/fonts/kr_mg15.bmp`, rasterized by the Kyuhachi team; https://github.com/MonadABXY/mgalmuri-font) | SIL OFL 1.1 | `res/fonts/menu/OFL_MGalmuri.txt`, `README_MGalmuri.md` |
-| MaruMinya (Android game fonts `fonts/jp_maruminya.bmp` from x12y12pxMaruMinya by hicc, `fonts/kr_maruminya.bmp` from x12y12pxMaruMinyaHangul by quiple, rasterized by the Kyuhachi team; https://github.com/hicchicc/x12y12pxMaruMinya, https://quiple.dev) | SIL OFL 1.1 | in the APK only; `licenses/MaruMinya_OFL-1.1.txt` |
-| `fonts/jp_default.bmp` (Android) | not identified | in the APK only; Japanese bitmap sheet in Anex86 layout, original author not identified |
-| Shinonome 16 dot Gothic (`shnmk16.bdf`, JIS X 0208), converted to `res/fonts/shinonome16_jp.fnt` | Public Domain | notice: `legacy/work_t52i/shinonome16_LICENSE.txt` |
-| SDL_GameControllerDB (`gamecontrollerdb.txt`) | zlib | notice: `legacy/work_t48e4/LICENSE_gamecontrollerdb.txt` |
-| Sharp-Shimmerless shader | CC0 | converted, built in |
+| MaruMinya (game fonts `fonts/jp_maruminya.bmp` from x12y12pxMaruMinya by hicc, `fonts/kr_maruminya.bmp` from x12y12pxMaruMinyaHangul by quiple, rasterized by the Kyuhachi team; https://github.com/hicchicc/x12y12pxMaruMinya, https://quiple.dev) | SIL OFL 1.1 (the kanji and some symbols and half-width glyphs in `kr_maruminya.bmp` are the Unifont and Kyuhachi ones above) | Windows and Android; full text: `licenses/MaruMinya_OFL-1.1.txt` |
+| `res/fonts/jp_default.bmp` (Windows and Android) — based on the file FREECG98.BMP that DOSBox-X carries, rendered from GNU Unifont Japanese 13.0.05 (© Unifont contributors, https://unifoundry.com/unifont/), with some extended glyphs from izmg16; see https://github.com/joncampbell123/dosbox-x/issues/2132 | Unifont: SIL OFL 1.1 or GPL-2.0-or-later with the GNU font embedding exception; izmg16: public domain; the half-width glyphs that came from an earlier FREECG98 sheet were redrawn by the Kyuhachi team or replaced with Unifont ones | Windows and Android; default font for Japanese games |
+| Shinonome 16 dot Gothic (`shnmk16.bdf`, JIS X 0208), converted to `res/fonts/shinonome16_jp.fnt` | Public Domain | notice: `licenses/Shinonome_LICENSE.txt` |
+| SDL_GameControllerDB (`gamecontrollerdb.txt`) | zlib | full text: `licenses/SDL_GameControllerDB_LICENSE.txt` |
+| Sharp-Shimmerless shader (zadpos, https://github.com/Woohyun-Kang/Sharp-Shimmerless-Shader) | CC0 | converted, built in; `pc98_sharp.glsl` |
+| CRT - Guest mini shader (crt-gdv-mini, © 2017-2018 guest(r), edited by metallic77, https://github.com/libretro/glsl-shaders) | GPL-2.0-or-later | converted and modified by the Kyuhachi team; `pc98_crt.glsl` (header kept) |
+| Disk drive and power-on sounds (`res/disk-noises/fdd_*.wav`, `hdd_*.wav`, `boot_*.wav`, `hum_loop.wav`) — recordings by Joseph SARDIN (BigSoundBank), Klerrp, Exacom and korndeftones123 (Freesound); `boot_noise.wav` and `boot_beep.wav` are synthesized | CC0 1.0 | details: `CREDITS.txt`, `CREDITS_hdd.txt`, `CREDITS_boot.txt` in the same folder |
+| Sample MIDI files (`music/*.mid`, nine pieces by Bach, Beethoven and Grieg) from the Mutopia Project (https://www.mutopiaproject.org) | Public Domain | list with links: `MIDI_출처.txt` in the same folder |
 | CRT power-on / power-off sound effects (`res/disk-noises/crt_on.wav`, `crt_off.wav`) — "TV_CRT_PAL_TurnOn.wav" (https://freesound.org/people/firefreak/sounds/65400/) and "TV_CRT_PAL_TurnOff.wav" (freesound 65399, https://freesound.org/people/firefreak/sounds/65399/) by firefreak, licensed CC BY 3.0 (https://creativecommons.org/licenses/by/3.0/). Modified by the Kyuhachi team: decoded from the freesound preview mp3 (not the original wav) and converted to 44.1 kHz mono 16-bit; cut to 1.5 s (65400, 0.060–1.560 s) and 0.6 s (65399, 0.968–1.568 s) with short fades; gain applied (power-on level matched to the existing disk noises, power-off kept at its original ratio) | CC BY 3.0 | `res/disk-noises/` |
 
 The full license texts of the bundled fonts and the GPL are in the `LICENSE` file shipped with each package.
 
-Not distributed: game images, NEC BIOS / font ROMs, FREECG98, original game fonts, YM2608 rhythm samples.
+Not distributed: game images, NEC BIOS / font ROMs, YM2608 rhythm samples.
+Since 2026-12-26 the bundled fonts hold no glyphs from the original game font "gensei16", from the "kr_shinsun" sheet or from the earlier FREECG98 half-width sheet, whose licenses are not documented; `tools/not_shipped/` checks every build for them.
 - stb_image v2.32 (https://github.com/nothings/stb, Sean Barrett) — public domain / MIT. PNG decoding for user touch-marker images (src/ui/stb_image.h, unmodified).
 - stb_truetype v1.28 (https://github.com/nothings/stb, Sean Barrett) - public domain / MIT. Bakes the user's own TTF/OTF into bitmap fonts at runtime; fonts are read from the user's device and not bundled (src/text/stb_truetype.h, unmodified).
 

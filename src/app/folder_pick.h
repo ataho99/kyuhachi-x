@@ -40,6 +40,31 @@ static void gh_all_files_ask(void) {   /* opens this app's all-files-access sett
     gh_log("FOLDER all-files-access settings opened (pkg %s)", us.c_str());
 }
 static bool fp_isdir(const std::string & p) { struct stat st; return stat(p.c_str(), &st) == 0 && S_ISDIR(st.st_mode); }
+/* K-415: the same question to Android itself (StorageManager.getStorageVolumes, Android 11 and later give the folder), for phones that hide the mount lines */
+static void fp_cards_sys(std::vector<std::string> & out) {
+    JNIEnv * env = (JNIEnv *)SDL_AndroidGetJNIEnv(); jobject act = (jobject)SDL_AndroidGetActivity(); if (!env || !act || env->PushLocalFrame(64) != 0) return;
+    auto bad = [&]() { if (env->ExceptionCheck()) { env->ExceptionClear(); return true; } return false; };
+    do {
+        jmethodID gs = env->GetMethodID(env->GetObjectClass(act), "getSystemService", "(Ljava/lang/String;)Ljava/lang/Object;"); if (bad() || !gs) break;
+        jobject sm = env->CallObjectMethod(act, gs, env->NewStringUTF("storage")); if (bad() || !sm) break;
+        jmethodID gv = env->GetMethodID(env->GetObjectClass(sm), "getStorageVolumes", "()Ljava/util/List;"); if (bad() || !gv) break;
+        jobject ls = env->CallObjectMethod(sm, gv); if (bad() || !ls) break; jclass lc = env->FindClass("java/util/List"), vc = env->FindClass("android/os/storage/StorageVolume"), fc = env->FindClass("java/io/File"); if (bad() || !lc || !vc || !fc) break;
+        jmethodID sz = env->GetMethodID(lc, "size", "()I"), gt = env->GetMethodID(lc, "get", "(I)Ljava/lang/Object;"), gp = env->GetMethodID(fc, "getAbsolutePath", "()Ljava/lang/String;"); if (bad() || !sz || !gt || !gp) break;
+        jmethodID gd = env->GetMethodID(vc, "getDirectory", "()Ljava/io/File;"); if (bad() || !gd) break;   /* before Android 11: no such call */
+        const jint n = env->CallIntMethod(ls, sz); if (bad()) break;
+        for (jint i = 0; i < n && i < 16; i++) { jobject v = env->CallObjectMethod(ls, gt, i); if (bad() || !v) continue; jobject d = env->CallObjectMethod(v, gd); if (bad() || !d) continue; jstring js = (jstring)env->CallObjectMethod(d, gp); if (bad() || !js) continue;
+            const char * c = env->GetStringUTFChars(js, NULL); std::string p = c ? c : ""; if (c) env->ReleaseStringUTFChars(js, c);
+            if (p.compare(0, 9, "/storage/") != 0) continue; p = p.substr(9); if (p.empty() || p.find('/') != std::string::npos || p == "emulated" || p == "self" || !fp_isdir("/storage/" + p)) continue;
+            bool have = false; for (auto & o : out) if (o == p) have = true; if (!have) out.push_back(p); }
+    } while (false);
+    env->PopLocalFrame(NULL);
+}
+/* K-415 (issue 23): SD cards and USB drives. An app may not list /storage itself on today's Android, only what is under it when the name is known; the names are in /proc/mounts. */
+static void fp_cards(std::vector<std::string> & out) {
+    out.clear(); FILE * f = fopen("/proc/mounts", "r"); if (!f) { fp_cards_sys(out); return; } char b[1024];
+    while (fgets(b, sizeof b, f)) { const char * p = strstr(b, " /storage/"); if (!p) continue; p += 10; std::string n; while (*p && *p != ' ' && *p != '/') n += *p++; if (n.empty() || n == "emulated" || n == "self" || !fp_isdir("/storage/" + n)) continue; bool have = false; for (auto & o : out) if (o == n) have = true; if (!have) out.push_back(n); }
+    fclose(f); fp_cards_sys(out); std::sort(out.begin(), out.end());
+}
 static void fp_subs(const std::string & dir, std::vector<std::string> & subs) {   /* subfolders, sorted */
     subs.clear(); DIR * d = opendir(dir.c_str()); if (!d) return; struct dirent * e;
     while ((e = readdir(d))) { std::string n = e->d_name; if (n.empty() || n[0] == '.') continue;
@@ -79,7 +104,7 @@ static void fp_last_save(const std::string & d) { if (d.empty()) return; FILE * 
 struct FpRow { std::string label, path; int kind; };   /* kind 0 use,1 up,2 open,3 cancel,4 perm,5 info, 6 file(toggle), 7 confirm(파일 모드) */
 static void fp_roots(std::vector<FpRow> & rows) {
     rows.clear(); std::vector<std::string> bases, sds; bases.push_back("/storage/emulated/0");
-    std::vector<std::string> st; fp_subs("/storage", st); for (auto & n : st) if (n != "emulated" && n != "self") {
+    std::vector<std::string> st; fp_subs("/storage", st); { std::vector<std::string> m; fp_cards(m); for (auto & n : m) { bool have = false; for (auto & o : st) if (o == n) have = true; if (!have) st.push_back(n); } } gh_log("FOLDER cards=%d", (int)st.size()); for (auto & n : st) if (n != "emulated" && n != "self") {
         sds.push_back("/storage/" + n); bases.push_back("/storage/" + n); }
     for (auto & b : bases) { static const char * nm[] = { "Kyuhachi", "Download" }; for (int i = 0; i < 2; i++) {
         std::string p = b + "/" + nm[i]; if (fp_isdir(p)) { FpRow r = { std::string("[") + fpt(10) + "] " + p, p, 2 }; rows.push_back(r);

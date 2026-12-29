@@ -25,7 +25,14 @@ set(ANA "Y:/dbx_ws/ana/src/vs")
 set(R4  "Y:/dbx_ws/r004b/src/src")
 
 # K-004: Android versionCode 단일 원천 (gradle이 읽음)
-set(KH_VERSION_CODE 174)   # K-121: versionCode 154
+set(KH_VERSION_CODE 175)
+# K-367: 굽기 판 이름 (예: -DKH_BUILD_TAG=K367). 비우면 버전 표시가 지금과 똑같다. 공개 빌드는 비운다.
+set(KH_BUILD_TAG "" CACHE STRING "build tag shown next to version (empty = none)")
+if(KH_BUILD_TAG)
+  set(KH_BUILD_TAG_STR " ${KH_BUILD_TAG}")
+else()
+  set(KH_BUILD_TAG_STR "")
+endif()
 # ---- 빌드 이름에서 만드는 헤더 (옛 빌드: kh_version.h · gensei_build_id.h)
 math(EXPR KH_VER_BUILD_N "${KH_VER_BUILD}")
 file(WRITE ${GEN}/kh_version.h.tmp "/* kh_version.h -- single source of the version (ASCII only: also read by rc.exe).
@@ -35,11 +42,12 @@ file(WRITE ${GEN}/kh_version.h.tmp "/* kh_version.h -- single source of the vers
 #define KH_VERSION_H
 #define KH_VER_MAJOR 0
 #define KH_VER_MINOR 8
-#define KH_VER_PATCH 1
+#define KH_VER_PATCH 3
 #define KH_VER_BUILD ${KH_VER_BUILD_N}
 #define KH_BUILD \"${KH_BUILD}\"
-#define KH_VER_BASE \"0.8.2\"   /* E1R: display base, no tag */
-#define KH_VERSION \"0.8.2\"   /* release: no build tag */
+#define KH_VER_BASE \"0.8.3\"   /* E1R: display base, no tag */
+#define KH_VERSION \"0.8.3\"   /* release: no build tag */
+#define KH_BUILD_TAG_STR \"${KH_BUILD_TAG_STR}\"   /* K-367: 굽기 판 이름 접미("" 또는 " K367" 꼴) */
 #endif
 ")
 file(WRITE ${GEN}/gensei_build_id.h.tmp "#define GENSEI_BUILD_ID \"r024${KH_BUILD}\"\n")
@@ -83,6 +91,7 @@ kh_obj(kh_bios      ${KH_BIOS_SRC})
 kh_obj(kh_savestate ${SRC}/pc98_savestate.cpp  ${KH_FI})
 kh_obj(kh_fmstate   ${SRC}/pc98_fm_state.cpp)
 kh_obj(kh_mixer     ${KH_MIXER_SRC})
+kh_obj(kh_dosprg    ${KH_CORE_GEN}/dos/dos_programs.cpp)   # K-398: 0023 without the IBM PC only DOS programs (prebuilt dos_programs.obj replaces)
 kh_obj(kh_dlocal    ${KH_CORE_GEN}/drive_local_K062d.cpp)   # K-062d: 0020 host-dir bypass (prebuilt drive_local.obj replaces)
 kh_obj(kh_p86io     ${CMAKE_SOURCE_DIR}/core_mirror/hardware/snd_pc98/cbus/pcm86io_K117.cpp)   # K-117: pcm86io HOST P86 확장 계측 (prebuilt pcm86io.obj replaces, 재생 동작 불변·KH_P86LOG=1 일 때만 로그)
 kh_obj(kh_ide       ${CMAKE_SOURCE_DIR}/core_mirror/hardware/ide_K118.cpp)   # K-118: ide HOST IDE 계측 (prebuilt ide.obj replaces, 동작 불변·KH_P86LOG=1 일 때만 로그)
@@ -98,7 +107,7 @@ kh_obj(kh_adpg      ${CMAKE_SOURCE_DIR}/core_mirror/hardware/snd_pc98/sound/adpc
 foreach(t kh_host)
   target_include_directories(${t} PRIVATE ${KH_INC_BASE})
 endforeach()
-foreach(t kh_bios kh_savestate kh_fmstate kh_mixer kh_dlocal kh_p86io kh_ide kh_bd kh_pic kh_io kh_fm kh_cpu kh_cdimg kh_adpc kh_adpg)
+foreach(t kh_bios kh_savestate kh_fmstate kh_mixer kh_dlocal kh_dosprg kh_p86io kh_ide kh_bd kh_pic kh_io kh_fm kh_cpu kh_cdimg kh_adpc kh_adpg)
   target_include_directories(${t} PRIVATE ${KH_INC_BASE} ${KH_INC_CORE})
 endforeach()
 target_include_directories(kh_cpu PRIVATE ${ANA}/../src/cpu)
@@ -155,12 +164,21 @@ set(KH_PRE_D_K062D "")
 foreach(o ${KH_PRE_D})
   if(o MATCHES "drive_local\\.obj$")
     list(APPEND KH_PRE_D_K062D "$<TARGET_OBJECTS:kh_dlocal>")
+  elseif(o MATCHES "dos_programs\\.obj$")
+    list(APPEND KH_PRE_D_K062D "$<TARGET_OBJECTS:kh_dosprg>")
   elseif(o MATCHES "cdrom_image\\.obj$")
     list(APPEND KH_PRE_D_K062D "$<TARGET_OBJECTS:kh_cdimg>")
   else()
     list(APPEND KH_PRE_D_K062D "${o}")
   endif()
 endforeach()
+kh_obj(kh_pcshim ${SRC}/ibmpc_shim.cpp)
+kh_obj(kh_pcs3 ${SRC}/ibmpc_vga_s3.cpp)
+kh_obj(kh_pcxga ${SRC}/ibmpc_vga_xga.cpp)
+target_include_directories(kh_pcs3 PRIVATE ${KH_INC_BASE} ${KH_INC_CORE})
+target_include_directories(kh_pcxga PRIVATE ${KH_INC_BASE} ${KH_INC_CORE})
+kh_obj(kh_adlib ${KH_CORE_GEN}/hardware/adlib.cpp)   # IBM PC sound
+target_include_directories(kh_adlib PRIVATE ${KH_INC_BASE} ${KH_INC_CORE})
 add_library(kh_stubnames OBJECT ${SRC}/stubs_1_names.cpp)
 target_compile_options(kh_stubnames PRIVATE /nologo /MT /EHsc)
 
@@ -175,7 +193,7 @@ add_custom_command(OUTPUT ${CMAKE_BINARY_DIR}/kyuhachi.res
 # ---- 링크 (옛 스크립트와 같은 순서: 미리 빌드 목록 → host → menu → s9 → s17(bios·savestate·fmstate) → paging → mixer → 나머지 → stubs → 라이브러리 → res)
 file(READ ${SRC}/stubs_1.altrsp KH_ALT)
 set(KH_LIBS_SYS opengl32.lib kernel32.lib user32.lib advapi32.lib shell32.lib ole32.lib oleaut32.lib winmm.lib ws2_32.lib gdi32.lib imm32.lib setupapi.lib version.lib iphlpapi.lib uuid.lib comdlg32.lib dbghelp.lib shlwapi.lib)
-set(KH_RSP "/nologo\n\"/LIBPATH:${KH_MSVC}/lib/x64\"\n\"/LIBPATH:${KH_SDK}/Lib/${KH_SDKV}/ucrt/x64\"\n\"/LIBPATH:${KH_SDK}/Lib/${KH_SDKV}/um/x64\"\n/MACHINE:X64\n/DEBUG\n/SUBSYSTEM:WINDOWS\n/ENTRY:mainCRTStartup\n\"/OUT:${CMAKE_BINARY_DIR}/KyuhachiX.exe\"\n")
+set(KH_RSP "/nologo\n\"/LIBPATH:${KH_MSVC}/lib/x64\"\n\"/LIBPATH:${KH_SDK}/Lib/${KH_SDKV}/ucrt/x64\"\n\"/LIBPATH:${KH_SDK}/Lib/${KH_SDKV}/um/x64\"\n/MACHINE:X64\n/DEBUG\n/STACK:8388608\n/SUBSYSTEM:WINDOWS\n/ENTRY:mainCRTStartup\n\"/OUT:${CMAKE_BINARY_DIR}/KyuhachiX.exe\"\n")
 foreach(o ${KH_PRE_A_K118})
   string(APPEND KH_RSP "\"${o}\"\n")
 endforeach()
@@ -191,6 +209,10 @@ string(APPEND KH_RSP "\"$<TARGET_OBJECTS:kh_mixer>\"\n")
 foreach(o ${KH_PRE_D_K062D})
   string(APPEND KH_RSP "\"${o}\"\n")
 endforeach()
+foreach(o ${KH_PRE_PC})
+  string(APPEND KH_RSP "\"${o}\"\n")
+endforeach()
+string(APPEND KH_RSP "\"$<TARGET_OBJECTS:kh_adlib>\"\n\"$<TARGET_OBJECTS:kh_pcshim>\"\n\"$<TARGET_OBJECTS:kh_pcs3>\"\n\"$<TARGET_OBJECTS:kh_pcxga>\"\n")
 string(APPEND KH_RSP "\"${CMAKE_BINARY_DIR}/stubs_1.obj\"\n\"$<TARGET_OBJECTS:kh_stubnames>\"\n")
 string(APPEND KH_RSP "${KH_ALT}\n")
 foreach(o ${KH_PRE_LIBS})
@@ -353,10 +375,50 @@ if(KH_USE_FLUIDSYNTH)
   string(APPEND KH_RSP "\"$<TARGET_FILE:libfluidsynth>\"\n")
   set(KH_FLUID_DEPS kh_fluid kh_mpuhook kh_midi libfluidsynth)
 endif()
+# K-358: PC88 engine kh88.dll (QUASI88-libretro checkout in third_party/quasi88).
+# snddrv (MAME) and fmgen are NOT compiled/linked: xmame_* lives in
+# kh88_snd_stub.c (empty bodies) and guest chip writes go to the host via
+# kh88_set_opn_out/kh88_set_beep_out (see third_party/quasi88/src/LIBRETRO/kh88_api.h).
+set(KH88_DEPS "")
+if(WIN32)
+  set(KH88_DIR "${CMAKE_SOURCE_DIR}/third_party/quasi88")
+  set(KH88_LC "${KH88_DIR}/src/LIBRETRO/libretro-common")
+  set(KH88_SRCS
+    ${KH88_DIR}/src/quasi88.c ${KH88_DIR}/src/emu.c ${KH88_DIR}/src/memory.c
+    ${KH88_DIR}/src/status.c ${KH88_DIR}/src/getconf.c ${KH88_DIR}/src/pc88main.c
+    ${KH88_DIR}/src/pcg8100.c ${KH88_DIR}/src/crtcdmac.c ${KH88_DIR}/src/soundbd.c
+    ${KH88_DIR}/src/pio.c ${KH88_DIR}/src/screen.c ${KH88_DIR}/src/intr.c
+    ${KH88_DIR}/src/pc88sub.c ${KH88_DIR}/src/fdc.c ${KH88_DIR}/src/image.c
+    ${KH88_DIR}/src/monitor.c ${KH88_DIR}/src/menu.c ${KH88_DIR}/src/menu-screen.c
+    ${KH88_DIR}/src/q8tk.c ${KH88_DIR}/src/q8tk-glib.c ${KH88_DIR}/src/suspend.c
+    ${KH88_DIR}/src/keyboard.c ${KH88_DIR}/src/romaji.c ${KH88_DIR}/src/pause.c
+    ${KH88_DIR}/src/z80.c ${KH88_DIR}/src/z80-debug.c ${KH88_DIR}/src/snapshot.c
+    ${KH88_DIR}/src/screen-16bpp.c ${KH88_DIR}/src/screen-snapshot.c
+    ${KH88_DIR}/src/utf16.c
+    ${KH88_DIR}/src/MINI/event.c ${KH88_DIR}/src/MINI/wait.c
+    ${KH88_DIR}/src/LIBRETRO/graph.c ${KH88_DIR}/src/LIBRETRO/main.c
+    ${KH88_DIR}/src/LIBRETRO/disks.c ${KH88_DIR}/src/LIBRETRO/libretro.c
+    ${KH88_DIR}/src/LIBRETRO/file-op.c ${KH88_DIR}/src/LIBRETRO/kh88_api.c
+    ${KH88_DIR}/src/LIBRETRO/kh88_snd_stub.c
+    ${KH88_LC}/compat/fopen_utf8.c ${KH88_LC}/compat/compat_strcasestr.c
+    ${KH88_LC}/compat/compat_posix_string.c ${KH88_LC}/compat/compat_strl.c
+    ${KH88_LC}/encodings/encoding_utf.c
+    ${KH88_LC}/file/file_path.c ${KH88_LC}/file/file_path_io.c ${KH88_LC}/file/retro_dirent.c
+    ${KH88_LC}/streams/file_stream.c
+    ${KH88_LC}/string/rstrtod.c ${KH88_LC}/string/stdstring.c
+    ${KH88_LC}/time/rtime.c ${KH88_LC}/vfs/vfs_implementation.c)
+  add_library(kh88 SHARED ${KH88_SRCS})
+  target_compile_definitions(kh88 PRIVATE QUASI88_MINI CLIB_DECL= USE_SOUND=1 KH88_BUILD_DLL __LIBRETRO__ "ROM_DIR=\"\"" "DISK_DIR=\"\"" "TAPE_DIR=\"\"")
+  target_compile_options(kh88 PRIVATE /nologo /O2 /MT /W3 /utf-8 /FIstdint.h /wd4996 /wd4244 /wd4267 /wd4018 /wd4101 /wd4146 /wd4305 /wd4477 /wd4819)
+  target_include_directories(kh88 PRIVATE ${KH88_DIR}/src ${KH88_DIR}/src/LIBRETRO ${KH88_LC}/include ${KH88_LC}/include/compat ${KH88_LC}/include/encodings ${KH88_LC}/include/file ${KH88_LC}/include/streams ${KH88_LC}/include/string ${KH88_LC}/include/vfs)
+  target_include_directories(kh_host PRIVATE ${KH88_LC}/include)   # K-358: libretro.h for kh88_host.h
+  string(APPEND KH_RSP "\"$<TARGET_LINKER_FILE:kh88>\"\n")
+  set(KH88_DEPS kh88)
+endif()
 file(GENERATE OUTPUT ${CMAKE_BINARY_DIR}/link.rsp CONTENT "${KH_RSP}")
 
 add_custom_command(OUTPUT ${CMAKE_BINARY_DIR}/KyuhachiX.exe
   COMMAND "${KH_LINK}" @${CMAKE_BINARY_DIR}/link.rsp
-  DEPENDS kh_host kh_bios kh_savestate kh_fmstate kh_mixer kh_stubnames ${KH_FLUID_DEPS} ${KH_MT32_DEPS} ${CMAKE_BINARY_DIR}/stubs_1.obj ${CMAKE_BINARY_DIR}/kyuhachi.res ${CMAKE_BINARY_DIR}/link.rsp
+  DEPENDS kh_adlib kh_pcshim kh_pcs3 kh_pcxga kh_host kh_bios kh_savestate kh_fmstate kh_mixer kh_stubnames ${KH_FLUID_DEPS} ${KH_MT32_DEPS} ${KH88_DEPS} ${CMAKE_BINARY_DIR}/stubs_1.obj ${CMAKE_BINARY_DIR}/kyuhachi.res ${CMAKE_BINARY_DIR}/link.rsp
   VERBATIM)
 add_custom_target(kyuhachi ALL DEPENDS ${CMAKE_BINARY_DIR}/KyuhachiX.exe)

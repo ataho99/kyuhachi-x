@@ -129,8 +129,11 @@ static void kh_hard_exit(int rc) {
     for (;;) { }   /* 복귀 방지 — exit_group은 복귀하지 않는다 */
 }
 #endif
+static void gh_ibm_sync(void);
 static void gh_finish(int rc) {
+    gh_ibm_sync();
     gh_log("exit rc=%d frames=%llu", rc, gApp.frames);
+    kh88_stop88();	/* K-359: flush/close 88 engine disk writes before the hard exit below */
     unsigned fz0_ = SDL_GetTicks();   /* K-038d: 끝내기 잔류 위치 특정용 단계 시각 */
 #ifdef KH_USE_FLUIDSYNTH
 #if defined(_WIN32)   /* K-173: 게임 종료 — 열린 외부 장치 음 걸림 없게 */
@@ -194,9 +197,14 @@ static void gh_finish(int rc) {
    흐름: RunMachine 을 빠져나온 직후(에뮬이 안 도는 때) 정리 → 「불러오는 중」 → (메인 메뉴면 같은 창에서 gh_ui_main) → 새 프로필 읽기·범위 판정 → 디스크 다시 연결 →
    원본 reboot 순서(CPU_Snap_Back_To_Real_Mode · CPU_Snap_Back_Forget · VM_EVENT_RESET · MAPPER_ReleaseAllKeys/LosingFocus · VM_EVENT_RESET_END) → main 이 RunMachine 을 다시 부른다.
    실패(디스크 연결 · 프로필 · 범위 밖 · 예외 · 8초 부팅 신호 없음)는 현행 재실행 경로(gh_spawn_stage / gh_spawn_menu / gh_spawn_game + gh_finish 의 _exit)로 폴백 - 새 창을 만들기 전에 이 프로세스가 끝나므로 창은 늘 하나. */
+/* K-413: a file started directly is in the list of this run only. A new process does not know its id ("unknown profile", back to the home screen): give it the file */
+static std::string gh_spawn_what(const std::string & id) {
+    { const std::string p = gh_direct_path(id); if (!p.empty()) return "--gamefile \"" + aw::sys_from_ini(p) + "\""; }
+    return "\"" + id + "\"";
+}
 static void gh_spawn_game(const std::string & id, const std::string & entry, int resume) {   /* 메뉴에서 고른 작품을 새 프로세스로(폴백 전용) */
     std::string exe = plat::exe_path();
-    std::string cmd = "\"" + exe + "\" \"" + id + "\" --noboot"; if (!entry.empty()) cmd += " --entry \"" + aw::u8_to_acp(entry) + "\""; if (resume > 0) cmd += " --resume " + std::to_string(resume);
+    std::string cmd = "\"" + exe + "\" " + gh_spawn_what(id) + " --noboot"; if (!entry.empty()) cmd += " --entry \"" + aw::u8_to_acp(entry) + "\""; if (resume > 0) cmd += " --resume " + std::to_string(resume); cmd += gh_spawn_win();
     unsigned long perr = 0;
     if (plat::spawn(exe, cmd, gApp.exedir, &perr)) { gh_log("spawn game OK: %s", cmd.c_str()); }
     else gh_log("spawn game FAIL err=%lu", (unsigned long)perr);
@@ -208,20 +216,21 @@ static void gh_fe_fallback(void) {
     kbov::release_all(); fflush(NULL);
     std::string exe = plat::exe_path(), entry = prof::g_entry_req, cmd;
     if (!gApp.inw_sel_id.empty()) {
-        cmd = "\"" + exe + "\" \"" + gApp.inw_sel_id + "\"";
+        cmd = "\"" + exe + "\" " + gh_spawn_what(gApp.inw_sel_id);
         if (!entry.empty()) cmd += " --entry \"" + aw::u8_to_acp(entry) + "\"";
     } else {
         cmd = "\"" + exe + "\" --gamefile \"" + aw::u8_to_acp(gApp.fe_direct) + "\"";
         if (!entry.empty()) cmd += " --entry \"" + aw::u8_to_acp(entry) + "\"";
     }
-    if (gApp.headless) cmd += " --headless";   /* K-184: 시험 자동화(헤드리스 부모)가 창을 띄우는 자식을 낳지 않게 */
+    cmd += gh_spawn_win(); if (gApp.headless) cmd += " --headless";   /* K-184: 시험 자동화(헤드리스 부모)가 창을 띄우는 자식을 낳지 않게 */
     unsigned long perr = 0;
     if (plat::spawn(exe, cmd, gApp.exedir, &perr)) gh_log("FE fallback spawn OK: %s", cmd.c_str());
     else gh_log("FE fallback spawn FAIL err=%lu cmd=%s", (unsigned long)perr, cmd.c_str());
 }
-static std::string gh_conf_sig(const GProfile & p) {   /* 시작 때 한 번만 코어 설정에 들어가는 프로필 값(cycles · 글꼴 · extra · sound). 다르면 같은 창 재부팅으로 못 바꾸므로 폴백 */
+static bool gh_font_switch();   /* main_core.h, K-420 */
+static std::string gh_conf_sig(const GProfile & p) {   /* 시작 때 한 번만 코어 설정에 들어가는 프로필 값(cycles · 글꼴 경로 · extra · sound). 다르면 같은 창 재부팅으로 못 바꾸므로 폴백 */
     auto kv = [&](const char * k) { auto it = p.kv.find(k); return it == p.kv.end() ? std::string() : it->second; };
-    return p.cycles + "|" + p.font + "|" + kv("font_kind") + "|" + p.extra + "|" + kv("sound");
+    return p.cycles + "|" + p.font + "|" + p.extra + "|" + kv("sound");   /* K-362: font_kind 는 빼고 — 자동 판정값이라 작품마다 달라 창 안 전환이 늘 폴백됐고, 글꼴은 gh_font_switch 가 파일 이름으로 견준다(K-421)(main_core.h) */
 }
 static bool gh_prof_isdos(const GProfile & p) {
     bool dosfd = p.kv.count("dosfd") && p.kv.at("dosfd") == "1" && (p.disk[0] != NULL || p.disk[1] != NULL) && p.disk[2] == NULL && p.disk[3] == NULL;
@@ -293,6 +302,7 @@ static bool gh_inwin_cycle(void) {
         if (gh_prof_isdos(np)) return fail("다음이 내장 DOS/CD 부팅(범위 밖)");
         if (gApp.cdguest || !np.cd.empty()) return fail("게스트 CD 장착 작품(범위 밖)");   /* K-137: 리셋이 IDE 를 새로 만들어 CD 가 빠진다 -> 프로세스 재실행 */
         bool samegame = (kind == 1) && (sel_id == gApp.pid);   /* K-041c: 「게임 재시작」은 같은 작품·같은 항목 재부팅 — HDD(C/D)도 같은 디스크 재연결이면 허용(메뉴 확인 「예」·토큰 공통) */
+        if (sel_id != gApp.pid) return fail("다른 게임");   /* K-421: resetting the machine in the same window leaves things of the last game behind; Dead of the Brain -> Daikoukai Jidai hung (INT 1 without end) */
         if (!samegame) {
             if (np.disk[2] || np.disk[3] || gApp.prof_.disk[2] || gApp.prof_.disk[3] || imageDiskList[2] || imageDiskList[3]) return fail("HDD 칸 있음(범위 밖)");
             if (!np.disk[0] && !np.disk[1]) return fail("부팅 가능한 디스크 없음");
@@ -302,14 +312,15 @@ static bool gh_inwin_cycle(void) {
             if (!np.disk[0] && !np.disk[1] && !np.disk[2] && !np.disk[3]) return fail("부팅 가능한 디스크 없음");
             if (np.bootletter < 'A' || np.bootletter > 'D') return fail("부팅 드라이브가 A-D 가 아님");
         }
-        if (gh_conf_sig(np) != gh_conf_sig(gApp.prof_)) return fail("코어 설정(cycles·글꼴·extra·sound)이 지금과 다름");
+        if (gh_conf_sig(np) != gh_conf_sig(gApp.prof_)) { std::string cs_now_ = gh_conf_sig(gApp.prof_), cs_next_ = gh_conf_sig(np); return fail("코어 설정(cycles·글꼴경로·extra·sound)이 지금과 다름 now=[" + cs_now_ + "] next=[" + cs_next_ + "]"); }   /* K-362: 어느 칸이 다른지 로그에 남긴다 */
         if (gApp.inwin_testfail == "attach") return fail("시험 주입: 디스크 연결 실패");
         if (gh_inwin_loading(450)) { gh_log("창 닫기 요청(전환 중)"); gh_finish(0); }
         gApp.prof_ = np; gApp.pid = sel_id;
         for (size_t i = 0; i < gApp.ui_.games.size(); i++) if (gApp.ui_.games[i].id == sel_id) gApp.cur_game = (int)i;
         if (!gApp.imgdir_given && !gApp.prof_.imgdir.empty()) gApp.imgdir = gApp.prof_.imgdir;
         gApp.disks.clear(); for (int i = 0; i < 4; i++) gApp.disk_ix[i] = -1;
-        for (int i = 0; i < (samegame ? 4 : 2); i++) if (gApp.prof_.disk[i] && !(gApp.noB && i == 1)) if (!gh_attach(i, gApp.prof_.disk[i])) return fail(std::string("디스크 연결 실패: ") + gApp.prof_.disk[i]);   /* K-041c: 같은 작품 재시작은 C/D(HDD)도 다시 연결 */
+        { bool tgt88_ = kh88_pc88_mode();   /* K-362: 전환 목표가 PC-88 이면 PC-98 게스트에는 그 디스크를 걸지 않는다(88 부트섹터를 98이 부팅하면 죽는다) — 자는 게스트용 sleep 이미지로 대신하고 엔진은 시작 때 켠다 */
+          for (int i = 0; i < (samegame ? 4 : 2); i++) if (gApp.prof_.disk[i] && !(gApp.noB && i == 1)) { if (tgt88_ && i < 2) { if (!kh88_attach_sleep(i)) return fail("sleep 이미지 연결 실패"); } else if (!gh_attach(i, gApp.prof_.disk[i])) return fail(std::string("디스크 연결 실패: ") + gApp.prof_.disk[i]); } }   /* K-041c: 같은 작품 재시작은 C/D(HDD)도 다시 연결 */
         if (gApp.cur_game >= 0 && gApp.cur_game < (int)gApp.ui_.games.size()) gh_rebuild_fds(gApp.prof_, gApp.ui_.games[gApp.cur_game]);
         { auto mk = gApp.prof_.kv.find("mouse"); gApp.mouse_game = (mk != gApp.prof_.kv.end() && !mk->second.empty() && mk->second != "none") || !gApp.amouse.empty(); gh_log("mouse: 이 작품의 마우스 = %s (창 안 전환)", mk == gApp.prof_.kv.end() ? "(미지정)" : mk->second.c_str()); }
         gh_apply_profile_input(gApp.prof_);
@@ -319,6 +330,7 @@ static bool gh_inwin_cycle(void) {
             gh_refresh_game_slots(gApp.cur_game); gh_apply_settings(gApp.ui_.effective(gApp.cur_game), false);
             if (gApp.win) SDL_SetWindowTitle(gApp.win, gh_window_title(gApp.ui_.games[gApp.cur_game], gApp.titlelegacy).c_str());
         }
+        if (!gh_font_switch()) return fail("글꼴이 다름");
         gh_stage_init();
 #if defined(_WIN32) && defined(KH_USE_FLUIDSYNTH)   /* K-173: 같은 창 재시작 — 이전 곡 음 걸림 없게 */
         kh_midi_all_notes_off();
@@ -333,7 +345,7 @@ static bool gh_inwin_cycle(void) {
         DispatchVMEvent(VM_EVENT_RESET);
         MAPPER_ReleaseAllKeys(); MAPPER_LosingFocus();
         /* 호스트 쪽 부팅 상태 되돌림(설계 §4) */
-        gApp.boot_tick = 0; tlay::g_show = 0; gApp.pon_tick = SDL_GetTicks() | 1u; gApp.pon_pic = PIC_Ticks; gApp.loading = true;
+        gApp.boot_tick = 0; tlay::g_show = 0; gApp.pon_tick = SDL_GetTicks() | 1u; gApp.pon_pic = PIC_Ticks; g_auto_own_.clear();   /* K-421: a fresh start of the game: its automatic save is again the one from before */ gApp.loading = true;
         gApp.next_bk = 0; gApp.bk_started = false; gApp.bk_t = 0; gApp.bk_paused = false; gApp.bk_last = SDL_GetTicks(); gApp.bkp_a = gApp.bkp_b = false;
         gApp.next_key = 0; gApp.play_last = 0; gApp.menu_open = false; gApp.key_down = KBD_NONE; gApp.swap_done = false; kbov::wake();
         gensei_out_sumsq = 0.0; gensei_out_n = 0ull;

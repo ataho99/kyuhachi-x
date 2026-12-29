@@ -36,6 +36,7 @@
 #include "ui/screens/phos.h"
 #include "ui/screens/conf.h"
 #include "ui/screens/save.h"
+#include "ui/screens/dfiles.h"   /* K-415 */
 #include "ui/screens/game.h"
 #include "ui/screens/keys.h"
 #include "ui/screens/help.h"
@@ -61,6 +62,7 @@
  * UI 무효화 = 입력(U::key) + 500ms 하트비트(bgfx==0과 동일) + 상태키(scr/sel/cur/fxe/모양/언어/목록수).
  * 합성은 캐시 복사+별점 수준(d=star*F/100+glow, 메뉴 전체 재그리기 없음). K-104 센서 안 깨우기·아래 화면·게임·소리 불변. */
 inline void Ui::draw(Canvas & c) {
+    kbt::g_dos = dos_scope();   /* K-409 */
     c.shim = !in_game && g.shim != 0 && !c.xf();
     ov::g_flat = (g.menuflat >= 1) && scr != S_OSK && !tmini;   /* K-092: 플랫 모양. K-092b: 1 플랫·2 플랫(가운데) 모두 상자 없음. 화면 키보드·작은 창·아래 화면은 그대로 */
     ov::g_center = (g.menuflat == 2) && scr != S_OSK && !tmini;   /* K-092b: 가운데 모드 */
@@ -144,7 +146,7 @@ inline ov::PanelXf Ui::draw_panel_xf(std::vector<uint32_t> & out, int pw, int ph
     return X;
 }
 inline void Ui::draw_body(Canvas & c, bool for_cache, uint32_t fill) {
-    g_pause_full = false; hits.clear(); ov::g_chit.clear();   /* v076zg: 틀 쓰는 화면이 다시 켠다 */
+    g_pause_full = false; hits.clear(); ov::g_chit.clear(); ov::g_hbtn.clear(); ov::g_tap2 = tap2(); if (ov::g_hb_arm && (ov::g_hb_scr != (int)scr || SDL_GetTicks() - ov::g_hb_ms > 4000u)) ov::g_hb_arm = 0; ov::g_hb_now = (int)scr; pb_keys.clear();   /* v076zg: 틀 쓰는 화면이 다시 켠다 */
     jp_refresh();   /* t52h (#134) */
     c.bgfill = false;
     const bool pn_ = g_ui_panel_fn && g_ui_panel_fn();   /* v076o: 아래 화면에 메뉴가 있으면 배경 효과 상시 */
@@ -157,6 +159,7 @@ inline void Ui::draw_body(Canvas & c, bool for_cache, uint32_t fill) {
         const int fxe = bgfx_pv() >= 0 ? bgfx_pv() : g.bgfx;   /* kx-bg: the effect page previews the cursor row */
         if ((!in_game || pn_) && fxe > 0) { c.bgfill = true; if (!c.nobg) bgx::draw(c, g, ts_ms, fxe); }   /* kx-bg: behind everything */
     }
+    ov::g_help_noback = scr == S_MAIN || (!ov::g_panel_lower && (g.backpos < 0 || g.backpos > 3));   /* the lower screen always has its own back button */
     switch (scr) {
     case S_MAIN: d_main(c, 0); break;
     case S_START: if (start_ret == S_PICK) { d_pick(c); d_main(c, 3); } else d_main(c, 1); break;
@@ -168,7 +171,7 @@ inline void Ui::draw_body(Canvas & c, bool for_cache, uint32_t fill) {
     case S_PICK: d_pick(c); break;
     case S_SCREEN: d_screen(c); break;
     case S_CONF: d_conf(c); break;
-    case S_SAVE: d_save(c); break;
+    case S_SAVE: d_save(c); break; case S_DFILES: d_dfiles(c); break;
     case S_EXTRA: d_extra(c); break;
     case S_GAME: d_game(c); break;
     case S_KEYS: d_keys(c); break;
@@ -191,16 +194,8 @@ inline void Ui::draw_body(Canvas & c, bool for_cache, uint32_t fill) {
 #endif
         int bx0 = 0, by0 = 0;   /* kx-touch: thick outline-only arrow (interior transparent) with a faint glow; position = setting backpos */
         if (sb && back_arrow_on() && back_xy(bx0, by0)) {
-            auto in = [](int x, int y) { const int dy = y < 14 ? 14 - y : y - 14; return (x >= 0 && x < 14 && dy <= x) || (x >= 13 && x < 34 && dy <= 5); };
-            const int ox = bx0 + 6, oy = by0 + 2;
-            for (int y = -3; y < 31; y++) for (int x = -3; x < 38; x++) {
-                if (in(x, y)) {
-                    if (!(in(x - 1, y) && in(x + 1, y) && in(x, y - 1) && in(x, y + 1) && in(x - 2, y) && in(x + 2, y) && in(x, y - 2) && in(x, y + 2)))
-                        c.set(ox + x, oy + y, WH);
-                } else if (in(x - 1, y) || in(x + 1, y) || in(x, y - 1) || in(x, y + 1)) c.set(ox + x, oy + y, 0x16525E);
-                else if (in(x - 2, y) || in(x + 2, y) || in(x, y - 2) || in(x, y + 2) || in(x - 1, y - 1) || in(x + 1, y - 1) || in(x - 1, y + 1) || in(x + 1, y + 1))
-                    c.set(ox + x, oy + y, 0x0A2C34);
-            }
+            const int ox = (g.backpos & 1) ? 606 : 2, oy = by0 + ((g.backpos & 2) ? 5 : 1);   /* 32 x 21: ends before the title text and above the frame of the window */
+            ov::back_btn([&](int x, int y, uint32_t col) { c.set(ox + x, oy + y, col); }, 32, 21, 5);
         }
 
     }
@@ -209,6 +204,7 @@ inline void Ui::draw_body(Canvas & c, bool for_cache, uint32_t fill) {
 inline Act Ui::key(UKey k) {
     k108_ok = false;   /* K-108: 입력은 UI 캐시 무효(다음 draw에서 재구축) */
     Act a; if (k == UK_NONE) return a;
+    if (kh_burn_upper_key()) return a;   /* K-367: 어둡게 한 위 화면을 깨운 그 키는 메뉴로 안 넘긴다 */
     if (new_scr()) { Act r2 = key2(k); if (pend.t != A_NONE) { r2 = pend; pend = Act(); } return r2; }
     if (scr == S_QUIT) { k_quit(k, a); return a; }
     if (scr == S_GAME && g_pause_full && g_ui_panel_fn && g_ui_panel_fn() && (k == UK_UP || k == UK_DOWN || k == UK_LEFT || k == UK_RIGHT)) {   /* v076zn: 아래 화면 일시정지 = 2열 격자 — 방향키 상하좌우 */
@@ -224,14 +220,14 @@ inline Act Ui::key(UKey k) {
     int n = nitems(), & cs = curSel(); if (n < 1) n = 1;
     if (k == UK_UP || k == UK_DOWN) {
         if (scr == S_PICK && reorder) { int p2 = pick + (k == UK_UP ? -1 : 1); if (pick < (int)vis.size() && p2 >= 0 && p2 < (int)vis.size()) { std::swap(vis[pick], vis[p2]); pick = p2; renumber_order(); dirty = true; } return a; }
-        cs = (k == UK_UP) ? (cs + n - 1) % n : (cs + 1) % n; if (scr == S_PICK && pick < (int)vis.size()) sync_cur(); return a;
+        cs = (k == UK_UP) ? (cs + n - 1) % n : (cs + 1) % n; if (scr == S_SAVE && in_game && save_mode && cs == 0) cs = (k == UK_UP) ? n - 1 : 1; if (scr == S_PICK && pick < (int)vis.size()) sync_cur(); return a;
     }
     switch (scr) {
     case S_MAIN: k_main(k, a); break;
     case S_PICK: k_pick(k, a); break;
     case S_ADD: k_add(k, a); break;
     case S_SCREEN: case S_CONF: return k_screen_conf(k, a);
-    case S_SAVE: k_save(k, a); break;
+    case S_SAVE: k_save(k, a); break; case S_DFILES: k_dfiles(k, a); break;
     case S_START: k_start(k, a); break;
     case S_SWAP: k_swap(k, a); break;
     case S_SWAPI: k_swapi(k, a); break;

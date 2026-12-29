@@ -44,7 +44,9 @@ Our changes to DOSBox-X are in two layers.
 
 ## 3. Android
 
-`tools/build_and.sh <TAG>` (Linux or WSL) builds the native library and the APK.
+`tools/build_and.sh <TAG>` (Linux or WSL) builds the native library and the APK. The link step fills unresolved functions with empty stubs, so the script stops if one of our own functions (`kh…`, `gh…`, `k###…`) ends up among them; the list is `build/<TAG>_and/stub_syms.txt`.
+
+Public/release builds leave `KH_BUILD_TAG` empty (internal test builds may set it, e.g. `K367`, to show the build name next to the version). The same variable works for the Windows build (`cmake/build.sh`).
 
 Tell it where the downloads are. By default it looks in `../third_party` next to the repository:
 

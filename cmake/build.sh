@@ -26,7 +26,7 @@ NJ="$BT/Common7/IDE/CommonExtensions/Microsoft/CMake/Ninja/ninja.exe"
 export INCLUDE="$MS/include;$SK/Include/$SV/ucrt;$SK/Include/$SV/um;$SK/Include/$SV/shared"
 export LIB="$MS/lib/x64;$SK/Lib/$SV/ucrt/x64;$SK/Lib/$SV/um/x64"
 export WSLENV=INCLUDE:LIB
-"$CMW" -S "$SRCW" -B "$OUTW" -G Ninja "-DCMAKE_MAKE_PROGRAM=$NJ" "-DCMAKE_CXX_COMPILER=$MS/bin/Hostx64/x64/cl.exe" "-DCMAKE_LINKER=$MS/bin/Hostx64/x64/link.exe" "-DCMAKE_RC_COMPILER=$SK/bin/$SV/x64/rc.exe" "-DCMAKE_MT=$SK/bin/$SV/x64/mt.exe" -DCMAKE_BUILD_TYPE=Release -DKH_BUILD="$NAME" -DKH_VER_BUILD="$VB" -DKH_USE_FLUIDSYNTH="$FLUID" -DKH_USE_MT32="$MT32" -DFETCHCONTENT_FULLY_DISCONNECTED=ON -DFETCHCONTENT_UPDATES_DISCONNECTED=ON "-DGCEM_INCLUDE_DIR=$GCEM_SENTINEL_W" 2>&1 | tr -d '\r'
+"$CMW" -S "$SRCW" -B "$OUTW" -G Ninja "-DCMAKE_MAKE_PROGRAM=$NJ" "-DCMAKE_CXX_COMPILER=$MS/bin/Hostx64/x64/cl.exe" "-DCMAKE_LINKER=$MS/bin/Hostx64/x64/link.exe" "-DCMAKE_RC_COMPILER=$SK/bin/$SV/x64/rc.exe" "-DCMAKE_MT=$SK/bin/$SV/x64/mt.exe" -DCMAKE_BUILD_TYPE=Release -DKH_BUILD="$NAME" -DKH_VER_BUILD="$VB" -DKH_BUILD_TAG="${KH_BUILD_TAG:-}" -DKH_USE_FLUIDSYNTH="$FLUID" -DKH_USE_MT32="$MT32" -DFETCHCONTENT_FULLY_DISCONNECTED=ON -DFETCHCONTENT_UPDATES_DISCONNECTED=ON "-DGCEM_INCLUDE_DIR=$GCEM_SENTINEL_W" 2>&1 | tr -d '\r'
 echo "== configure rc=${PIPESTATUS[0]}"
 # K-011c: link.rsp CP949 변환 (configure가 UTF-8로 재생성, link.exe는 한글 경로를 CP949로 읽음 — 빌드 산출물만 변환, 소스 무변경)
 if [ -f "$P/build/$OUTN/link.rsp" ]; then
@@ -43,4 +43,6 @@ mkdir -p "$P/build/$OUTN" && cp "$SRCL/res/strings/"strings_*.txt "$P/build/$OUT
 if [ -f "$SRCL/tools/gen_menu_map.py" ]; then mkdir -p "$P/docs"; python3 "$SRCL/tools/gen_menu_map.py" "$SRCL/src" "$SRCL/res/strings/strings_ko.txt" "$P/docs/menu_map.tsv" "$P/build/$OUTN/menu_map.tsv" || { echo "거부: 메뉴 지도 생성/문자열 대조 실패"; exit 6; }; cp "$P/build/$OUTN/menu_map.tsv" "$P/docs/menu_map.tsv"; echo "== menu_map.tsv 갱신 ($P/docs/menu_map.tsv)"; else echo "주의: gen_menu_map.py 없음(지도 생략)"; fi
 # 회귀 방지: hanacd 기능 소스가 있으면 exe 에 장착 문구가 있어야 한다(별도 워크트리 수정이 병합 때 되돌려진 사건, 2026-11-16)
 if grep -q cdguest "$SRCL/src/app/main_setup.h" 2>/dev/null; then LC_ALL=C grep -a -q 'cd 를 게스트 IDE CD 장치로 장착' "$P/build/$OUTN/KyuhachiX.exe" || { echo "거부: hanacd 장착 문자열이 exe 에 없음(회귀)"; exit 4; }; fi
+# K-399: things we decided not to ship (tools/not_shipped/not_shipped.tsv) must not be in the finished program or the fonts beside it
+python3 "$SRCL/tools/not_shipped/check_not_shipped.py" "$P/build/$OUTN/KyuhachiX.exe" "$SRCL/res/fonts/"*.bmp "$SRCL/res/fonts/"*.fnt || { echo "거부: 싣지 않기로 한 것이 들어 있음"; exit 5; }
 [ -s "$P/build/$OUTN/KyuhachiX.exe" ]   # exit status = exe exists (the strings copy above must not hide a failed build)

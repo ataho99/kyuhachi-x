@@ -14,7 +14,7 @@ extern unsigned gensei_ba_calls, gensei_ba_under, gensei_ba_drops; extern double
 /* ------------------------------------------------------------------ r012: 공유 상태(OSD·UI·배속) */
 extern uint32_t emulator_speed;       /* dosbox.cpp: 시계 배율(%) */
 void MENU_mute(bool enabled);         /* mixer.cpp(믹서 사본) */
-static void gh_osd(const std::string & s, unsigned int ms = 1500) { gApp.osd = s; gApp.osd_until = SDL_GetTicks() + ms; }
+static void gh_osd(const std::string & s, unsigned int ms = 1500) { gApp.osd = s; if (gApp.dosgame) { const size_t p_ = gApp.osd.find("Alt+M"); if (p_ != std::string::npos) gApp.osd.insert(p_, "Ctrl+"); }   /* K-409: 도스에서는 Alt+M 이 게임 키라 Ctrl 을 같이 */ gApp.osd_until = SDL_GetTicks() + ms; }
 static unsigned g_cfg_n = 0, g_cfg_bad = 0;
 static void gh_cfg_report(bool ok, const char * path) {   /* #646: every settings save is logged; a failed one shows a line on screen */
     g_cfg_n++; if (!ok) g_cfg_bad++; gh_log("SETTINGS save %s n=%u bad=%u %s", ok ? "OK" : "FAILED", g_cfg_n, g_cfg_bad, path);
@@ -36,26 +36,33 @@ static bool gh_font_init(const std::string & exedir) {
     ov::font_load_mem(emb_font_sb, emb_font_sb_n, emb_font_db, emb_font_db_n); gApp.builtin_res_font = true;
     gh_osd(phr_("글꼴 파일 없음 → 내장 글꼴로 실행 (run\\res\\fonts 확인)"), 12000); return ov::g_font_ok;
 }
-static void gh_fps_draw(ov::Canvas & oc) {   /* FPS / speed display: frames per second of the host + emulated-time / wall-time ratio, refreshed once a second */
+static unsigned long long g_fps_frames = 0;   /* K-411: pictures, counted in RENDER_EndUpdate */
+static const char * gh_fps_text(void) {   /* FPS / speed display: frames per second of the host + emulated-time / wall-time ratio, refreshed once a second */
     static Uint32 t0 = 0; static unsigned long long f0 = 0; static unsigned p0 = 0; static char buf[48] = "FPS --";
-    Uint32 now = SDL_GetTicks(); unsigned long long f = (unsigned long long)gApp.frames; unsigned p = (unsigned)PIC_Ticks;
-    if (t0 == 0 || now - t0 >= 1000u) { if (t0 != 0) { double dt = (double)(now - t0); snprintf(buf, sizeof buf, "FPS %.1f | SPEED %d%%", (double)(f - f0) * 1000.0 / dt, (int)((double)(p - p0) * 100.0 / dt + 0.5)); } t0 = now; f0 = f; p0 = p; }
-    ov::osd_draw(oc, buf, false, 8);
+    Uint32 now = SDL_GetTicks(); unsigned long long f = g_fps_frames; unsigned p = (unsigned)PIC_Ticks;
+    if (t0 == 0 || now - t0 >= 1000u) { if (t0 != 0 && p >= p0 && f >= f0) {   /* K-420: a load sets the clock back; no reading for that second */ double dt = (double)(now - t0); snprintf(buf, sizeof buf, "FPS %.1f | SPEED %d%%", (double)(f - f0) * 1000.0 / dt, (int)((double)(p - p0) * 100.0 / dt + 0.5)); } t0 = now; f0 = f; p0 = p; }
+    return buf;
 }
+static bool g_osd_low = false;   /* K-422: the touch menu button is on the screen (gh_ts_update). A note of several lines goes below it, it covered the first letters. The FPS line starts to the right of it */
+static void gh_fps_draw(ov::Canvas & oc) { ov::osd_draw(oc, std::string(g_osd_low ? "     " : "") + gh_fps_text(), false, 8); }
 static void gh_fps_toggle(void) {
     int v = gApp.fps_on ? 0 : 1; gApp.fps_on = v != 0;
     if (gApp.cur_game >= 0 && gApp.cur_game < (int)ui::Ui::MAXG && (gApp.ui_.ovm[gApp.cur_game] & (1u << 16))) gApp.ui_.t[gApp.cur_game].fpsd = v; else gApp.ui_.g.fpsd = v;   /* #587: 이 작품에 개별 FPS 값이 있으면 그것을, 없으면 전역을 */
     gApp.ui_.dirty = true; gh_osd(v ? "FPS ON" : "FPS OFF");
 }
+static bool g_fps_cover = false;   /* K-420: open touch tiles lie where the FPS line is */
 static void gh_boost_osd_draw(ov::Canvas & oc, const std::string & other_osd, bool other_on) {   /* 오른쪽 위: 배속 중 계속 표시 + 그 밑에 다른 안내 */
     int y = 8; if (gApp.boost_on && gApp.bosd_on) { ov::osd_draw(oc, "▶▶ x" + std::to_string(gApp.boost_xv), true, 8); y = 38; }
     if (other_on && y == 8 && gApp.fps_on && ov::tw(other_osd) + 32 + ov::tw("FPS 999.9 | SPEED 999%") + 24 > oc.w) y = 38;   /* K-341: 긴 안내가 왼쪽 위 FPS 상자와 겹치면 한 줄 아래로 */
-    if (other_on) { ov::osd_draw(oc, other_osd, true, y); y += 30; } if (!gApp.bk_osd.empty()) ov::osd_draw(oc, gApp.bk_osd, true, y); if (gApp.fps_on) gh_fps_draw(oc);   /* t47a: 자동 입력 단계 줄 */
+    if (other_on && g_osd_low && y < 78 && other_osd.find('\n') != std::string::npos) y = 78;
+    if (other_on) { ov::osd_draw(oc, other_osd, true, y); y += 30; } if (!gApp.bk_osd.empty()) ov::osd_draw(oc, gApp.bk_osd, true, y); if (gApp.fps_on && !g_fps_cover) gh_fps_draw(oc);   /* t47a: 자동 입력 단계 줄 */
 }
 /* ---- t46x: 화면 키보드 오버레이 (경로 B) — 키 표(플랫폼 무관) + 상태·그리기. SDL 입력층은 gh_kbd_event 한 함수(아래 글루). */
 #include "input/kh_kbtable.h"
 #include "input/kh_kbov.h"
 #include "ui/kh_kbov_draw.h"   /* S6: kbov drawing half */
+#include "input/kh_tsimple.h"   /* K-420 */
+#include "ui/kh_tsimple_draw.h"
 #include "input/kh_vpad.h"
 #include "ui/kh_vpad_draw.h"
 #include "input/kh_tlay.h"   /* t862a */
@@ -155,6 +162,8 @@ static KBD_KEYS gh_keyname(std::string n) {
     if (n == "shift") return KBD_leftshift; if (n == "kana") return KBD_kana; if (n == "pageup" || n == "rollup") return KBD_pageup; if (n == "pagedown" || n == "rolldown") return KBD_pagedown;
     if (n.size() == 2 && n[0] == 'f' && n[1] >= '1' && n[1] <= '9') { static const KBD_KEYS F[9] = { KBD_f1, KBD_f2, KBD_f3, KBD_f4, KBD_f5, KBD_f6, KBD_f7, KBD_f8, KBD_f9 }; return F[n[1] - '1']; }
     if (n == "f10") return KBD_f10;
+    if (n.size() == 3 && n[0] == 'k' && n[1] == 'p' && n[2] >= '0' && n[2] <= '9') { static const KBD_KEYS KP[10] = { KBD_kp0, KBD_kp1, KBD_kp2, KBD_kp3, KBD_kp4, KBD_kp5, KBD_kp6, KBD_kp7, KBD_kp8, KBD_kp9 }; return KP[n[2] - '0']; }   /* K-358: tenkey names for bootkeys */
+    if (n == "stop") return KBD_stop; if (n == "copy") return KBD_copy; if (n == "help") return KBD_help;
     return KBD_NONE;
 }
 static bool gh_parse_keys(const std::string & s, std::vector<GKey> & out) {
@@ -201,17 +210,30 @@ static std::vector<std::string> gh_xdb_extra_dirs(void);   /* K-330: 아래 정�
 static std::string gh_xdb_gamefolder(void) {   /* 켤 때는 목록을 설정보다 먼저 만든다 → 아직 비어 있으면 settings.ini 에서 직접 읽는다 */
     if (!gApp.gamefolder_cli.empty()) return gApp.gamefolder_cli; if (!gApp.ui_.gamefolder.empty()) return aw::u8_to_acp(gApp.ui_.gamefolder);
     std::string r; if (FILE * f = fopen(gApp.cfgpath.c_str(), "rb")) { char ln[2048]; while (r.empty() && fgets(ln, sizeof ln, f)) if (strncmp(ln, "gamefolder=", 11) == 0) r = prof::trim(ln + 11); fclose(f); }
+#if !defined(__ANDROID__)
+    if (r == "games") return gApp.exedir + "\\games";   /* K-411 */
+#endif
     return aw::u8_to_acp(r);
 }
 static std::vector<std::string> gh_xdb_paths(void) {
     std::vector<std::string> ds, out; { const std::string bi = gApp.exedir + "\\gamedb_ko.ini"; if (plat::exists(bi)) out.push_back(bi); }   /* K-347: 앱에 든 한글판 DB. 맨 앞 = 가장 약하다(db 폴더 파일의 빈칸 아닌 칸이 이긴다) */
-    const std::string gf = gh_xdb_gamefolder(); if (!gf.empty()) ds.push_back(aw::join(gf, "db"));
+    const std::string gf = gh_xdb_gamefolder(); if (!gf.empty()) {
+        ds.push_back(aw::join(gf, "db"));
+        /* K-404: 게임 폴더를 roms 로 잡고 그 안에 pc98 · pc88 이 나뉘어 있을 때 - 한 단계 아래의 db 도 읽는다 */
+        std::vector<std::string> fs_, sb_; aw::list_dir(gf, fs_, &sb_); std::sort(sb_.begin(), sb_.end());
+        for (auto & s_ : sb_) if (!s_.empty() && s_[0] != '_' && s_[0] != '.' && aw::lower(s_) != "db" && aw::lower(s_) != "saves") ds.push_back(aw::join(aw::join(gf, s_), "db"));
+    }
     for (auto & d : gh_xdb_extra_dirs()) ds.push_back(aw::join(d, "db"));   /* K-330 */
     ds.push_back(gApp.exedir + "\\db"); { const std::string u = khd::user_sub(gApp.exedir, "db"); if (!u.empty()) ds.push_back(u); }
     std::set<std::string> seen;
     for (auto & d : ds) { if (!seen.insert(aw::ShaCache::hnorm(d)).second || !aw::dir_exists(d)) continue; std::vector<std::string> fs, sb; aw::list_dir(d, fs, &sb);
         std::sort(fs.begin(), fs.end(), [](const std::string & a, const std::string & b) { const std::string x = aw::lower(a), y = aw::lower(b); return x == y ? a < b : x < y; });
         for (auto & f : fs) if (f.size() > 4 && aw::lower(f.substr(f.size() - 4)) == ".ini") out.push_back(aw::join(d, f)); }
+    {   /* K-373: 이름이 my_games.ini(대소문자 무시)인 파일만 전체 맨 끝으로 보낸다 (편집 툴 저장분이 팩보다 이기게). 그들끼리 차례와 나머지 차례는 그대로 */
+        std::vector<std::string> head_, tail_;
+        for (auto & p : out) (aw::lower(aw::base_of(p)) == "my_games.ini" ? tail_ : head_).push_back(p);
+        if (!tail_.empty()) { out.swap(head_); out.insert(out.end(), tail_.begin(), tail_.end()); }
+    }
     return out;
 }
 static std::string gh_xdb_key(void) { std::string k; for (auto & p : gh_xdb_paths()) k += p + "=" + aw::ListCache::fkey(p) + ";"; return k.empty() ? std::string("none") : aw::hex64(aw::fnv(k)); }
@@ -372,6 +394,38 @@ static bool gh_apply_cmd(prof::Profile & q, const std::vector<std::string> & dir
     }
     return false;
 }
+/* K-408: 이 작품의 추가 DB btn_* 줄. 메뉴의 버튼 화면이 처음 값을 보이는 데만 쓴다(폴더마다 한 번 찾아 둔다) */
+static const std::map<std::string, std::string> & gh_xdb_paddef(const std::string & dir) {
+    static std::map<std::string, std::map<std::string, std::string> > memo; auto im = memo.find(dir); if (im != memo.end()) return im->second;
+    std::map<std::string, std::string> & r = memo[dir]; gh_db_load_once(); if (prof::xdb().by.empty()) return r;
+    std::vector<std::string> hs; prof::Ini gi; if (prof::ini_load(dir + "\\game.ini", gi) && gi.count("game") && gi["game"].count("sha1s")) hs = prof::split_list(gi["game"]["sha1s"]);
+    if (hs.empty()) { std::vector<std::string> fs; gh_list_dir(dir, fs, NULL); for (auto & f : fs) if (aw::img_ext(f)) { const std::string fp = aw::join(dir, f); uint64_t sz = 0, mt = 0; if (aw::file_stat(fp, sz, mt) && sz && sz < (96ull << 20)) hs.push_back(gApp.shacache.sha1(fp)); } }
+    if (!prof::orig_set(hs)) for (auto & h : hs) if (const prof::XDb::Ent * x = prof::xdb().find(h)) { for (auto & kv : x->pad) if (kv.first.compare(0, 4, "btn_") == 0) r[kv.first] = kv.second; break; }
+    return r;
+}
+/* Windows 98 games: Windows only for now. On Android they are left out of the list and do not start (KH_NOW98=1 tries that on Windows). */
+static bool gh_w98_here(void) {
+    if (!KH_OTHER_MACHINES) return false;   /* K-421 */
+#if defined(__ANDROID__)
+    return false;
+#else
+    static const bool no = getenv("KH_NOW98") != NULL; return !no;
+#endif
+}
+static bool gh_w98_kv(const std::map<std::string, std::string> & kv) { if (!KH_OTHER_MACHINES) return false;   /* K-421 */ auto it = kv.find("w98"); return it != kv.end() && it->second == "1"; }
+/* K-420: a file started directly keeps its disk copy in saves\\<file name>. Another folder can hold another game's file of the same name (disk1.hdi): then the copy there is not ours.
+ * origin.ini says which file a copy was made from. Not ours = that file is still there, is not this one, and has other contents. Then <file name>-<mark of this folder> is used, and from then on always.
+ * Moved or renamed folders, copies without a record and the same disk in two places keep the plain name, as before. */
+static std::string gh_direct_home(const std::string & bn, const std::string & imgdir, const std::vector<std::string> & disks) {
+    std::string par = imgdir; for (auto & c : par) if (c == '\\') c = '/'; while (!par.empty() && par.back() == '/') par.pop_back();
+    char h[16]; snprintf(h, sizeof h, "%06llx", (unsigned long long)(aw::fnv(par) & 0xffffffull)); const std::string own = bn + "-" + h; if (aw::dir_exists(gApp.savedir + "\\" + own)) return own;
+    std::vector<std::string> names(1, bn); for (auto & d : disks) if (!d.empty()) names.push_back(aw::base_of(d));
+    FILE * f = fopen((gApp.savedir + "\\" + bn + "\\disk\\origin.ini").c_str(), "rb"); if (!f) return bn; bool other = false; std::vector<char> b(4096);
+    while (!other && fgets(b.data(), (int)b.size(), f)) { std::string l = b.data(); const size_t q = l.find('\t'), e = q == std::string::npos ? q : l.find('\t', q + 1); if (e == std::string::npos) continue; const std::string nm = l.substr(0, q), was = l.substr(q + 1, e - q - 1); bool mine = false; for (auto & n : names) if (n == nm) mine = true; if (!mine) continue;
+        std::string x = was, y = aw::join(imgdir, nm); for (auto & c : x) if (c == '\\') c = '/'; for (auto & c : y) if (c == '\\') c = '/'; if (x == y) { other = false; break; }   /* made from this very file */
+        uint64_t s1 = 0, m1 = 0, s2 = 0, m2 = 0; if (!aw::file_stat(was, s1, m1) || !aw::file_stat(aw::join(imgdir, nm), s2, m2)) continue; other = s1 != s2 || gApp.shacache.sha1(was) != gApp.shacache.sha1(aw::join(imgdir, nm)); }
+    fclose(f); if (other) gh_log("direct start: saves\\%s belongs to a file of the same name in another folder, using %s", bn.c_str(), own.c_str()); return other ? own : bn;
+}
 static bool gh_profile(const std::string & id, GProfile & p, bool quick = false) {
     p = GProfile();
     gh_db_load_once();
@@ -406,7 +460,7 @@ static bool gh_profile(const std::string & id, GProfile & p, bool quick = false)
     if (have_ini && !prof::xdb().by.empty()) {   /* K-326 */
         auto & G = gi["game"]; bool hit = false; for (auto & kv : q.kv) if (kv.first.compare(0, 4, "__x.") == 0) { hit = true; break; }
         if (!hit) { bool big = false; for (auto & i : imgs) if (i.sha1.empty()) big = true;   /* 96MB 넘는 이미지는 여기서 해시하지 않는다 - 등록 때 적어 둔 sha1s 로 */
-            if (big) for (auto & h : prof::split_list(G["sha1s"])) if (const prof::XDb::Ent * x = prof::xdb().find(h)) { prof::xdb_meta(q, *x); hit = true; for (auto & kv : x->run) if (kv.first.compare(0, 8, "special_") == 0 && !q.kv.count(kv.first)) q.kv[kv.first] = kv.second; prof::special_apply(q, false); } }
+            if (big && !q.kv.count("__orig") && !prof::orig_set(prof::split_list(G["sha1s"]))) for (auto & h : prof::split_list(G["sha1s"])) if (const prof::XDb::Ent * x = prof::xdb().find(h)) { prof::xdb_meta(q, *x); hit = true; for (auto & kv : x->run) if (kv.first.compare(0, 8, "special_") == 0 && !q.kv.count(kv.first)) q.kv[kv.first] = kv.second; prof::special_apply(q, false); } }
         if (hit) { std::string bt; for (auto & i : imgs) { if (i.sha1.empty() || !bt.empty()) continue; for (auto & d : gApp.db) for (auto & m : d.media) if (m.second.find(i.sha1) != std::string::npos && d.g.count("title")) bt = d.g.find("title")->second; }
             if (!gh_xdb_autotitle(G, bt)) q.kv["__xhand"] = "1"; } }
     { std::vector<std::string> cd_; cd_.push_back(imgdir); if (dir != imgdir) cd_.push_back(dir);
@@ -416,12 +470,12 @@ static bool gh_profile(const std::string & id, GProfile & p, bool quick = false)
     for (auto & sw : q.swap) sw = aw::sys_from_ini(sw);
     if (q.kv.count("srcdir")) q.kv["srcdir"] = aw::sys_from_ini(q.kv["srcdir"]);
     if (!q.dbhit_title.empty() && !q.kv.count("dbhit")) q.kv["dbhit"] = q.dbhit_title;
-    gApp.pst_id = path ? id.substr(id.find_last_of("\\/") + 1) : id; if (!q.id.empty() && have_ini) gApp.pst_id = q.id;
+    gApp.pst_id = path ? id.substr(id.find_last_of("\\/") + 1) : id; if (!q.id.empty() && have_ini) gApp.pst_id = q.id; if (path && gApp.pst_id.find_first_of("\\/:") != std::string::npos) gApp.pst_id = gApp.pst_id.substr(gApp.pst_id.find_last_of("\\/:") + 1); if (path && gApp.pst_id == id.substr(id.find_last_of("\\/") + 1) && !quick) gApp.pst_id = gh_direct_home(gApp.pst_id, imgdir, q.disk);   /* K-420: resolve() was given the whole path as the id; it names folders under saves */
     if (!q.id.empty() && !have_ini && q.src == "DB") gApp.pst_id = path ? gApp.pst_id : id;   /* 슬롯·로그 폴더 이름은 폴더 이름을 유지(저장 호환) */
     gApp.pst_pool.push_back(gApp.pst_id); p.id = gApp.pst_pool.back().c_str(); p.title = q.title.empty() ? gApp.pst_id : q.title; p.engine = q.engine; p.src = q.src; p.reason = q.reason;
     for (int i = 0; i < 4; i++) { if (q.disk[i].empty()) { p.disk[i] = NULL; } else { gApp.pst_pool.push_back(q.disk[i]); p.disk[i] = gApp.pst_pool.back().c_str(); } }
     p.bootletter = q.bootletter; p.swap = q.swap; p.install_required = q.install_required; p.imgdir = imgdir;
-    p.ov = q.ov; p.pad = q.pad; p.kv = q.kv;
+    p.ov = q.ov; p.pad = q.pad; p.kv = q.kv; p.pad_def = q.pad_def;
     if (q.kv.count("cycles")) p.cycles = q.kv["cycles"]; if (q.kv.count("font")) p.font = aw::sys_from_ini(q.kv["font"]); if (q.kv.count("extra")) p.extra = q.kv["extra"];   /* K-018j2: disk/swap/srcdir/cd와 같이 UTF-8→시스템 문자열 (kv font= 한글 절대경로가 변환 없이 fopen에 못 읽히던 것을 고침. K-029c 코드 확정) */
     if (q.kv.count("never_map")) p.never_map = q.kv["never_map"];
     if (q.kv.count("keys")) gh_parse_keys(q.kv["keys"], p.keys);
@@ -465,7 +519,7 @@ static bool gh_disk_guard(const std::string & id) {
     GProfile p; if (id.empty() || !gh_profile(id, p, true)) return true;   /* unknown profile: the normal path reports it */
     std::string dir = gApp.imgdir_given ? gApp.imgdir : (p.imgdir.empty() ? gApp.imgdir : p.imgdir);
     std::vector<std::string> need;
-    for (int i = 0; i < 4; i++) if (p.disk[i]) need.push_back(dir + "\\" + p.disk[i]);
+    for (int i = 0; i < 4; i++) if (p.disk[i]) need.push_back(p.disk[i][0] && p.disk[i][1] == ':' ? std::string(p.disk[i]) : dir + "\\" + p.disk[i]);
     for (auto & sw : p.swap) need.push_back(dir + "\\" + sw);
     if (!p.cd.empty()) need.push_back(p.cd);
     for (auto & path : need) {
@@ -485,7 +539,7 @@ static bool gh_orig_present(const std::string & id, std::string & missing) {
     GProfile p; if (id.empty() || !gh_profile(id, p, true)) return true;
     std::string dir = gApp.imgdir_given ? gApp.imgdir : (p.imgdir.empty() ? gApp.imgdir : p.imgdir);
     std::vector<std::string> need;
-    for (int i = 0; i < 4; i++) if (p.disk[i]) need.push_back(dir + "\\" + p.disk[i]);
+    for (int i = 0; i < 4; i++) if (p.disk[i]) need.push_back(p.disk[i][0] && p.disk[i][1] == ':' ? std::string(p.disk[i]) : dir + "\\" + p.disk[i]);
     for (auto & sw : p.swap) need.push_back(dir + "\\" + sw);
     for (auto & path : need) { FILE * f = fopen(path.c_str(), "rb"); if (f) { fclose(f); continue; } missing = path; return false; }
     return true;

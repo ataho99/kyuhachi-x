@@ -5,7 +5,7 @@
 #if defined(__ANDROID__)
 /* t85: min key-hold table (key id < 256); gh_kbhold_tick() is called every frame from gfx_events.h */
 static unsigned gh_kbhold_down[256]; static bool gh_kbhold_pend[256]; static unsigned gh_kbhold_due[256];
-static void gh_kbhold_tick(void) { unsigned now = SDL_GetTicks(); for (int i = 0; i < 256; i++) if (gh_kbhold_pend[i] && (int)(now - gh_kbhold_due[i]) >= 0) { gh_kbhold_pend[i] = false; gh_kbhold_down[i] = 0; KEYBOARD_AddKey((KBD_KEYS)i, false); } }
+static void gh_kbhold_tick(void) { unsigned now = SDL_GetTicks(); for (int i = 0; i < 256; i++) if (gh_kbhold_pend[i] && (int)(now - gh_kbhold_due[i]) >= 0) { gh_kbhold_pend[i] = false; gh_kbhold_down[i] = 0; gh_kb_addkey((KBD_KEYS)i, false); } }
 #endif
 /* ---- 키보드 → PC-98 */
 static KBD_KEYS gh_sdlkey(SDL_Keycode k) {
@@ -25,6 +25,7 @@ static KBD_KEYS gh_sdlkey(SDL_Keycode k) {
     case SDLK_BACKSLASH: return KBD_backslash; case SDLK_BACKQUOTE: return KBD_grave;
     case SDLK_KP_0: return KBD_kp0; case SDLK_KP_1: return KBD_kp1; case SDLK_KP_2: return KBD_kp2; case SDLK_KP_3: return KBD_kp3; case SDLK_KP_4: return KBD_kp4; case SDLK_KP_5: return KBD_kp5;
     case SDLK_KP_6: return KBD_kp6; case SDLK_KP_7: return KBD_kp7; case SDLK_KP_8: return KBD_kp8; case SDLK_KP_9: return KBD_kp9;
+    case SDLK_KP_PLUS: return KBD_kpplus; case SDLK_KP_MINUS: return KBD_kpminus; case SDLK_KP_MULTIPLY: return KBD_kpmultiply; case SDLK_KP_DIVIDE: return KBD_kpdivide; case SDLK_KP_PERIOD: return KBD_kpperiod;   /* K-422 */
     default: return KBD_NONE;
     }
 }
@@ -34,7 +35,7 @@ static bool gh_kb_send(int k, bool d) {   /* 코어로 보냄. 부팅 전·never
     KBD_KEYS kk = (KBD_KEYS)k;
     if (!gApp.boot_tick || kk == KBD_NONE) return false;
     if ((int)kk < 256 && kh_never[(int)kk]) return false;
-    KEYBOARD_AddKey(kk, d); gApp.kbsent_total++; if (gApp.ui_.scr == ui::S_OSK) gApp.kbsent_text++; return true;
+    gh_kb_addkey(kk, d); gApp.kbsent_total++; if (gApp.ui_.scr == ui::S_OSK) gApp.kbsent_text++; return true;
 }
 static bool gh_kb_ibm(void) { return pc98_force_ibm_layout; }
 static bool gh_kb_caps(void) { return pc98_caps(); }
@@ -51,7 +52,7 @@ static void gh_ov_act(int a) {
 #endif
         gh_log("OVBTN menu -> g_menu_req"); }
     else if (a == 2) { std::string p = gh_slot_path(); bool ok = gh_do_save(p, false); gh_log("OVBTN save quick %s", ok ? "OK" : "FAIL"); gh_osd(ok ? phr_("퀵 슬롯에 저장했습니다") : phr_("저장에 실패했습니다"), 2000); }
-    else if (a == 3) { std::string p = gh_slot_path(); bool ok = gh_do_load(p); gh_log("OVBTN load quick %s", ok ? "OK" : "FAIL"); gh_osd(ok ? phr_("퀵 슬롯을 불러왔습니다") : phr_("불러오기에 실패했습니다"), 2000); }
+    else if (a == 3) { std::string p = gh_slot_path(true); bool ok = gh_do_load(p); gh_log("OVBTN load quick %s", ok ? "OK" : "FAIL"); gh_osd(ok ? std::string(phr_("퀵 슬롯을 불러왔습니다")) : gh_load_fail_msg(phr_("불러오기에 실패했습니다")), ok || g_load_why_.empty() ? 2000 : 9000); }
     else if (a == 6) { ui::Ui & U_ = gApp.ui_; U_.g.touchbar = U_.g.touchbar ? 0 : 1; ui::settings_save(U_, gApp.cfgpath); kbov::g_dirty = true; gh_log("OVBTN tbar -> touchbar=%d (settings.ini 저장)", U_.g.touchbar); gh_osd(U_.g.touchbar ? phr_("터치 키 켜짐") : phr_("터치 키 꺼짐"), 1500); }   /* t860 #2068 */
     else if (a == 7) { gApp.tset_req = true; gApp.menu_req = true; ov::g_helpdev = 2; ov::g_curvis = false; gh_log("OVBTN tbar 길게 -> 터치 설정 창 요청 (g_menu_req)"); }
     else if (a == 4) { gApp.boost_tog = !gApp.boost_tog; gh_boost_update(); gh_log("OVBTN boost toggle -> tog=%d on=%d", (int)gApp.boost_tog, (int)gApp.boost_on); }
@@ -84,7 +85,7 @@ static void gh_kb_cursor(void) {   /* 키보드가 보이는 동안은 커서를
     if (kbov::g_vis) { if (gApp.kb_prevcur < 0) gApp.kb_prevcur = SDL_ShowCursor(SDL_QUERY) == SDL_ENABLE ? 1 : 0; SDL_ShowCursor(SDL_ENABLE); }
     else if (gApp.kb_prevcur >= 0) { SDL_ShowCursor(gApp.kb_prevcur ? SDL_ENABLE : SDL_DISABLE); gApp.kb_prevcur = -1; }
 }
-static void gh_kb_toggle(void) { kbov::set_visible(!kbov::g_vis); gh_kb_cursor(); gh_osd(kbov::g_vis ? phr_("화면 키보드 켜짐 (Alt+K 로 끔)") : phr_("화면 키보드 꺼짐"), 1500); }
+static void gh_kb_toggle(void) { kbov::set_visible(!kbov::g_vis); gh_kb_cursor(); gh_osd(kbov::g_vis ? ts3::g_show ? T("자판 단추를 누르면 꺼집니다") : phr_("화면 키보드 켜짐 (Alt+K 로 끔)") : phr_("화면 키보드 꺼짐"), 1500); }
 /* 빌드 5a: 패드 버튼에 배정한 큐하치 기능 (kh_input12 가 부른다). 메뉴가 열려 있거나 부팅 전이면 무시, 배속 누름의 놓기는 항상 받는다 */
 static void gh_next_disk(void) {   /* build 5a-2: next disk of the swap list (drive B if it holds a disk, else A) */
     ui::Ui & U = gApp.ui_; const int gi = gApp.cur_game;
@@ -94,7 +95,7 @@ static void gh_next_disk(void) {   /* build 5a-2: next disk of the swap list (dr
     const int slot = U.games[gi].cur_fd[1].empty() ? 0 : 1; const int n = (int)fit->second.size(); int idx = -1;
     for (int i = 0; i < n && i < (int)U.games[gi].fds.size(); i++) if (U.games[gi].fds[i] == U.games[gi].cur_fd[slot]) idx = i;
     const int nx = (idx + 1) % n;
-    const bool ok = gh_attach(slot, fit->second[nx].c_str(), true);
+    const bool ok = kh88_on() ? kh88_menu_swap(slot, fit->second[nx].c_str()) : gh_attach(slot, fit->second[nx].c_str(), true);   /* K-404: 88 은 엔진 안에서 */
     if (ok && nx < (int)U.games[gi].fds.size()) U.games[gi].cur_fd[slot] = U.games[gi].fds[nx];
     gh_log("DISKSWAP(pad) drive=%c idx=%d %s", slot ? 'B' : 'A', nx, ok ? "OK" : "FAIL");
     gh_osd(ok ? std::string(slot ? "B" : "A") + std::string(" ") + phr_("pad_drv") + std::string(" ") + (nx < (int)U.games[gi].fds.size() ? U.games[gi].fds[nx] : std::string()) : std::string(phr_("pad_swapfail")), 3000);
@@ -168,6 +169,7 @@ static bool gh_kbd_event(const SDL_Event & e) {
     if (!kbov::active()) return false;
     if (!fin && gApp.relmouse && !kbov::g_vis && !kbov::any_owned()) return false;   /* 마우스 가둠 중(키보드 숨김)에는 창 좌표를 믿을 수 없다 → 버튼 사용 불가, Alt+K·메뉴로 켠다 */
     int vx = -1000, vy = -1000; if (!gh_kb_win2virt(mx, my, vx, vy) && !kbov::any_owned()) return false;
+    if (e.type == SDL_MOUSEBUTTONDOWN && e.button.which == SDL_TOUCH_MOUSEID && kbov::in_ui(vx, vy) && !(ctlzone::key_at(vx, vy) >= 0 && ctlzone::show())) return true;   /* K-422: a finger comes as a mouse press first and as a finger right after. Taking both pressed the key twice and let it go once, so it stayed down */
     int btn = (e.type == SDL_MOUSEMOTION || fin) ? SDL_BUTTON_LEFT : e.button.button;
     if (btn != SDL_BUTTON_LEFT) { bool in = kbov::in_ui(vx, vy); if (in && ph != 2) { gApp.kb_cons++; return true; } return false; }
     { int bk_ = ctlzone::key_at(vx, vy); if (ph == 0 && bk_ >= 0 && ctlzone::show()) { if (kbov::in_ui(vx, vy)) gh_log("TAPOWNER 겹침 x=%d y=%d -> 터치 바 키 %d (오버레이 건너뜀)", vx, vy, bk_); return false; } }   /* t860 #2085: 바가 맨 위에 그려지므로 겹친 자리는 바가 받는다(한 번의 터치 = 한 곳) */
@@ -188,10 +190,12 @@ static bool g_vpad_inited = (vpad::g_fire = gh_vpad_fire, true);
 static bool gh_ov_padconn(void) { return !kh_pads.empty(); }   /* t848: 패드 연결 시 오버레이 숨김 */
 static bool g_ovpad_inited = (kbov::g_pad_fn = gh_ov_padconn, true);
 static bool g_hwkey_seen = false;   /* v076c #3851: 물리 키보드 키 이벤트가 한 번이라도 왔는가(화면 키보드는 SDL 키 이벤트를 만들지 않음) */
-static bool gh_hwin(void) { return !kh_pads.empty() || g_hwkey_seen; }
+static bool gh_hwin(void) {   /* K-420: a keyboard or a phone's sensor key can pass for a pad; one with neither an X button nor a stick is not one */
+    if (g_hwkey_seen) return true; for (auto & p : kh_pads) if (p.second && (SDL_GameControllerHasButton(p.second, SDL_CONTROLLER_BUTTON_X) || SDL_GameControllerHasAxis(p.second, SDL_CONTROLLER_AXIS_LEFTX))) return true; return false; }
 static bool g_hwin_inited = (kbov::g_hwin_fn = gh_hwin, true);
 static bool gh_vpad_update(vpad::Geo & g, int & ww, int & wh, int & dw, int & dh) {   /* decides whether the pad is shown and active */
     bool ok = !(gApp.headless || !gApp.win || !gApp.use_gl || !gApp.boot_tick || gApp.menu_open || (gApp.loading && !gApp.noload));
+    if (ok && gApp.ui_.g.touchui == 0) ok = false;   /* K-420 */
     if (ok && !kbov::topctl_on()) ok = false;   /* v076c #3851: 위 화면 조작 표시 */
     if (ok && vpad::g_mode == 0) ok = false;
     if (ok && vpad::g_mode == 2 && (!kh_pads.empty() || SDL_GetNumTouchDevices() <= 0)) ok = false;   /* auto: touch screen and no real pad */
@@ -221,9 +225,11 @@ static void gh_tlay_paths(void) {   /* t862c: 배치 저장 파일(설정 폴더
     snprintf(tlay::g_expath, sizeof tlay::g_expath, "%s\\touchlay_share.ini", std::string(gApp.exedir).c_str());
 #endif
 }
+#include "tsimple_host.h"
 static bool gh_tlay_update(tlay::Geo & g, int & ww, int & wh, int & dw, int & dh) {
     bool ok = !(gApp.headless || !gApp.win || !gApp.use_gl || !gApp.boot_tick || gApp.menu_open || (gApp.loading && !gApp.noload));
     if (ok && !kbov::topctl_on()) ok = false;   /* v076c #3851: 위 화면 조작 표시 */
+    if (ok && gh_ts_on()) ok = false;   /* K-420 */
     if (ok && gApp.ui_.g.touchbar == 0) ok = false;
     if (ok && vpad::g_show) ok = false;   /* 기존 가상 패드(옆 띠)가 켜져 있으면 양보 */
     if (ok && SDL_GetNumTouchDevices() <= 0) ok = false;
@@ -267,7 +273,7 @@ static bool gh_tlay_event(const SDL_Event & e) {
     }
     return tlay::pointer(g, TLAY_MODE(), TLAY_DIR(), dw, dh, id, ph, x, y, wall);
 }
-static void gh_vpad_tick(void) { vpad::Geo g; int a = 0, b = 0, c = 0, d = 0; gh_vpad_update(g, a, b, c, d); gh_tlay_tick(); }
+static void gh_vpad_tick(void) { vpad::Geo g; int a = 0, b = 0, c = 0, d = 0; gh_vpad_update(g, a, b, c, d); gh_tlay_tick(); gh_ts_tick(); }
 static bool gh_vpad_testpos(const char * nm, int & wx, int & wy) {   /* test only: window position of a pad button */
     static const char * N[vpad::NB] = { "UP", "DOWN", "LEFT", "RIGHT", "O", "X", "SEL", "START" };
     vpad::Geo g; int ww = 0, wh = 0, dw = 0, dh = 0; if (!gh_vpad_update(g, ww, wh, dw, dh)) return false;
@@ -277,6 +283,7 @@ static bool gh_vpad_testpos(const char * nm, int & wx, int & wy) {   /* test onl
     return false;
 }
 static bool gh_vpad_event(const SDL_Event & e) {
+    if (gh_ts_event(e)) return true;   /* K-420 */
     if (gh_tlay_event(e)) return true;   /* t862a: 새 배치 엔진 먼저 */
     vpad::Geo g; int ww = 0, wh = 0, dw = 0, dh = 0;
     if (!gh_vpad_update(g, ww, wh, dw, dh)) return false;
@@ -338,14 +345,14 @@ static void gh_ctl_fire(int kid, bool down) {
         gh_log("CTL menu -> g_menu_req"); } return; }
     if (kid == ctlzone::K_KBD) { if (down) gh_kb_toggle(); return; }
     /* t859-K: kid 0..7 = 터치 8칸. 배정표 kh_touch[] 조회(기본값 = 구 고정표 left/right/up/down/enter/esc/space/tab). */
-    if (kid >= 0 && kid < 8) { KBD_KEYS kk = kh_touch[kid]; if (kk == KBD_NONE) { gh_log("CTL key %d none, skip", kid); return; } KEYBOARD_AddKey(kk, down); gh_log("CTL key %d (%d) %s", kid, (int)kk, down ? "down" : "up"); }
+    if (kid >= 0 && kid < 8) { KBD_KEYS kk = kh_touch[kid]; if (kk == KBD_NONE) { gh_log("CTL key %d none, skip", kid); return; } gh_kb_addkey(kk, down); gh_log("CTL key %d (%d) %s", kid, (int)kk, down ? "down" : "up"); }
 }
 /* E2: 그리기 시점 가시 조건. E-6(메뉴 열림時は 안 그림) + want_kbm 과 같은 조건의 읽기 전용 쌍둥이(손가락 이벤트를 소비하지 않음). */
 static void gh_tlay_fire(int k, bool d) { gh_ctl_fire(k < 8 ? k : (k == tlay::T_L ? ctlzone::BTN_L : ctlzone::BTN_R), d); }   /* t862b: 8 L 9 R */
 static bool g_tlay_inited = (tlay::g_fire = gh_tlay_fire, true);
 static const char * g_tlay_labv[160];
 static bool gh_tlay_initlab(void) { for (int i = 0; i < kbt::g_nkeys && i < 160; i++) g_tlay_labv[i] = kbt::g_keys[i].label; return true; }
-static void gh_tlay_firex(int idx, bool d) { if (idx >= 0 && idx < kbt::g_nkeys) { const int kv = kbov::kbd_of(idx); gh_log("TLAY extra key idx=%d %s %s", idx, kbt::g_keys[idx].label, d ? "down" : "up"); if (kv >= 0) KEYBOARD_AddKey((KBD_KEYS)kv, d); } }   /* t863: 추가 키 = 화면 키보드 표의 키 */
+static void gh_tlay_firex(int idx, bool d) { if (idx >= 0 && idx < kbt::g_nkeys) { const int kv = kbov::kbd_of(idx); gh_log("TLAY extra key idx=%d %s %s", idx, kbt::g_keys[idx].label, d ? "down" : "up"); if (kv >= 0) gh_kb_addkey((KBD_KEYS)kv, d); } }   /* t863: 추가 키 = 화면 키보드 표의 키 */
 static void gh_tlay_kbshow(bool v) { kbov::set_visible(v); gh_kb_cursor(); }
 static bool gh_tlay_pickfn(int k) { return tlay::pick_key(k); }
 static bool g_tlay_inited2 = (gh_tlay_initlab(), tlay::g_lab = g_tlay_labv, tlay::g_nlab = kbt::g_nkeys, tlay::g_firex = gh_tlay_firex, tlay::g_kbshow = gh_tlay_kbshow, kbov::g_pickfn = gh_tlay_pickfn, true);
@@ -558,23 +565,24 @@ static bool gh_game_event(const SDL_Event & e) {
 #endif
             gh_log("BACK 물리 뒤로가기 -> 게임 중 메뉴 열기"); } return true; }   /* v076zc #4028: 게임 중 뒤로가기 = 메뉴 열기(닫기는 메뉴 쪽 UK_CANCEL 이 AC_BACK 을 이미 받음). 앱은 안 꺼짐 */
         if (k == SDLK_PRINTSCREEN) { if (d && gApp.boot_tick) gApp.scr_req = true; return true; }
-        if (k == SDLK_F11) { if ((e.key.keysym.mod & KMOD_ALT) || (SDL_GetModState() & KMOD_ALT)) { if (d) { gApp.boost_tog = !gApp.boost_tog; gh_boost_update(); } return true; }   /* t52d (#129): Alt+F11 = 배속 토글(ScrollLock 없는 키보드용) */
+        if (k == SDLK_F11 && gApp.dosgame && !((e.key.keysym.mod | SDL_GetModState()) & KMOD_CTRL)) { }   /* K-409: 도스에서는 Ctrl 을 같이 눌러야 앱 키 */
+        else if (k == SDLK_F11) { if ((e.key.keysym.mod & KMOD_ALT) || (SDL_GetModState() & KMOD_ALT)) { if (d) { gApp.boost_tog = !gApp.boost_tog; gh_boost_update(); } return true; }   /* t52d (#129): Alt+F11 = 배속 토글(ScrollLock 없는 키보드용) */
             gApp.boost_hold = d; gh_boost_update(); return true; }
         if (k == SDLK_SCROLLLOCK) { if (d) { gApp.boost_tog = !gApp.boost_tog; gh_boost_update(); } return true; }
-        if (k == SDLK_F10) return true;
+        if (k == SDLK_F10 && !gApp.dosgame) return true;   /* K-409: 도스 게임은 F10 을 쓴다 */
         KBD_KEYS kk = gh_sdlkey(k);
         if (kk != KBD_NONE && gApp.boot_tick && !((int)kk < 256 && kh_never[(int)kk])) {
 #if defined(__ANDROID__)
             /* t85 (#453-1): adb/touch send KEYDOWN->KEYUP within 3 ms and the game never saw the key (keytrace). Android keeps every key down for at least 100 ms */
             if ((int)kk < 256) {
                 unsigned now = SDL_GetTicks();
-                if (d) { gh_kbhold_down[(int)kk] = now; gh_kbhold_pend[(int)kk] = false; KEYBOARD_AddKey(kk, true); }
+                if (d) { gh_kbhold_down[(int)kk] = now; gh_kbhold_pend[(int)kk] = false; gh_kb_addkey(kk, true); }
                 else if (gh_kbhold_down[(int)kk] != 0 && now - gh_kbhold_down[(int)kk] < 100u) { gh_kbhold_pend[(int)kk] = true; gh_kbhold_due[(int)kk] = gh_kbhold_down[(int)kk] + 100u; }
-                else { gh_kbhold_down[(int)kk] = 0; KEYBOARD_AddKey(kk, false); }
+                else { gh_kbhold_down[(int)kk] = 0; gh_kb_addkey(kk, false); }
                 return true;
             }
 #endif
-            KEYBOARD_AddKey(kk, d);
+            gh_kb_addkey(kk, d);
         }
         return true; }
     case SDL_MOUSEMOTION: {   /* r020 (#249-2): 호스트 마우스 → 코어 PC-98 버스마우스. 창 픽셀 이동량을 640 폭 기준으로 환산 */

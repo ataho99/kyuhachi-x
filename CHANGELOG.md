@@ -1,5 +1,79 @@
 # Changelog
 
+## v0.8.3
+
+**Install over your current version; do not uninstall it first.** Saves and settings from 0.8.2 carry on as they are.
+
+If you have many games, **the first start after installing** takes longer because the list is rebuilt (about 36 seconds for 285 games). The screen shows how far it is. Later starts are quick.
+
+### New
+- **New touch controls (Android).** Only the buttons you need are on the screen, and you can drag them. Their size is in the settings. In games that use a mouse, the screen works as a trackpad. The button style is Framed, Letters or Off, and the colour follows the menu colour. If you had moved the buttons of the older layout yourself, that layout is kept.
+- **Take saves out of a game's disk and put them back.** Save data > Files on disk. You can carry your progress over to a newer patch.
+- **Your place is lost less often.** It is saved automatically even when you leave with the home button or the window's X. In a game you have just started, this begins after three minutes, to protect the place you were at before. The place just before a load is also kept, as "Before loading".
+- **Snow falls behind the menus.** If you had stars there, they change to snow. If you had chosen another effect or turned it off, nothing changes. Change it or turn it off in Settings > Menu & Fonts > Background effect.
+- **Burn-in guard.** When nothing is touched for a while, the bottom screen of a dual-screen device turns off and the menu dims. The default is 3 minutes, and it can be turned off.
+- **Game database editor (Windows and Android).** Change game titles and descriptions from Tools.
+- **Finding a pad button is easier.** On the Pad buttons screen, choose the first row and press a button on the pad to jump to its row. The whole D-pad can be switched to the number pad at once.
+- **Cover pictures.** Make a covers folder inside your games folder and put a png with the same name as the game file in it. It is shown in the information box.
+- More Korean-patched games are recognised (Lunatic Dawn, Mobile Suit Gundam 0083, Gatchaman and others).
+
+### Changed
+- The default font for Korean-patched games is now Tangba. If you keep a font file next to the game, nothing changes.
+- The settings menu is sorted by kind.
+- (Two-screen devices) Menus that popped up as small windows on the lower screen are now large buttons for the finger.
+- Rusty (Korean version) now walks with the D-pad right away. If you changed the D-pad yourself, yours is kept.
+- Unused parts were removed, so the app is smaller. The top line now shows only the name and version.
+
+### Fixed
+Screen and controls
+- (Android) Some menu rows did not react to touch, including Save and Load during a game.
+- (Android) On-screen keyboard: when the same key was pressed several times in a row, only the first press worked.
+- (Android) The CPU core, sound buffer and font folder settings went back to their defaults when the app was restarted.
+- (Android) Korean versions with a renamed file showed wrong kanji. Saves made that way also show Korean again when resumed.
+- (Android) The app closed while playing floppy games on x86 devices such as Android emulators for PC.
+- The number pad keys + - * / . did not work.
+- (Windows) When you started another game while in full screen, it went back to a window.
+- (Windows) Maximizing the window saved that size, so the window did not go back to its normal size.
+- Gamepad buttons you had assigned yourself did not work, and L2 / R2 did not work on some pads.
+- On dual-screen devices, the pad stopped working after the text keyboard had been used.
+- In Korean versions, the ellipsis and 、 。 sat too high.
+- The 0.8.2 notes said new installs start games at 16:10, but they started at 4:3. Your own setting is kept.
+- The FPS number was twice the real one.
+
+Saves
+- (Android) If the app was closed while a state was being saved, the previous save could be lost too.
+- A save made inside a game disappeared if the app was closed right after it.
+- Starting from a frontend or a file could start another game that has the same file name in a different folder. Saving there also overwrote that game's quick save.
+- Menu saves were not kept for a game started directly from a file and not in the list.
+- (Android) Saves disappeared from view after the game folder was unset. The files were still there and are shown again.
+- Moving further down in the save screen saved into a slot that was not shown. Saves made there now appear at the bottom of the list.
+- An auto save that could not be opened was overwritten by the next one.
+- Settings were lost if the app closed or the storage was full while saving them.
+- Nothing was said when in-game saves could not be kept or when the original image had changed. A note is shown now.
+- Saving while CD music was playing and then resuming stopped at a black screen without music.
+- Loading a state just as the CD started to spin made the game stop at the next CD read.
+- In Policenauts, resuming after the app had been restarted stopped at the next voice line, or the line came about 10 seconds late.
+
+List
+- With many games the screen stayed black while the list was being built. It now shows how far it is.
+- (Android) After a fresh install the list showed no games even though access had been allowed.
+- (Android) SD cards and USB storage did not appear when choosing the game folder.
+- (Android) Choosing another game in a launcher app such as Nori brought back the game that was already running.
+- (Android) Games could not be started from another app with Share.
+- (Windows) Images placed directly in the `games` folder did not appear.
+- Several games with Korean or Japanese names in one folder were merged into one entry.
+- Series merged into one entry by an older version stayed merged after an update. The missing games now appear as new entries and your saves stay.
+- After installing a game to a hard disk, the blank disk made by the app showed up in the list under another game's name.
+- "Reset this game's settings" left its language, pad and font, or sent an installed game back to its install disk.
+- Settings of a game opened from another app were sometimes lost.
+- Some Japanese originals were taken for the Korean version, and some games got the wrong start disk.
+- (Windows) Copying the whole app folder made every game appear twice.
+
+Other
+- CDs (`.cue`) with mp3, wav, flac or ogg music did not open.
+- (Windows) Japanese games showed Korean letters in place of kanji.
+- The mouse was off in games that had only been put in the folder.
+
 ## v0.8.2
 
 ### New
@@ -11,6 +85,7 @@
 - A `_sha1.tsv` file in the game folder is used, when present, to skip hashing images on first registration.
 
 ### Changed
+- Fresh installs now start games at 16:10. Existing installs keep their saved aspect ratio (and 4:3 if none was saved); Settings > Screen > Factory reset also returns to 16:10. (Windows and Android, PC-98 and PC-88.)
 - (Android) The built-in game database is now replaced when the app is updated. Until now the copy from the first install was kept forever. If you had edited it, your file is kept as `.old`.
 - Long game descriptions scroll up line by line instead of being cut off after three lines.
 - The animated background effect on the lower screen is back and on by default (Settings > Screen). During play it now runs at the upper screen's frame rate and costs about as much CPU as with the effect off. Installs where 0.8.1 had switched it off get the new default.

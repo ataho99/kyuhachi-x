@@ -1,0 +1,21 @@
+Neko Project II (NP2)
+
+Parts of NP2 reach Kyuhachi X through DOSBox-X: the PC-98 FM board emulation (src/hardware/snd_pc98/*, modified),
+the PC-98 GDC drawing (src/hardware/vga_pc98_gdc_draw.cpp) and, on Android, src/ints/pc98_lio.cpp.
+DOSBox-X CREDITS.md lists them as "Neko Project II; BSD 3-clause". Those files carry no licence text of their own.
+
+Copyright holder: ねこさん開発ちーむ (the NP2 development team)
+Licence: modified (3-clause) BSD licence
+
+What NP2 says about itself, quoted from section 11.2 of x11/README.ja (Xnp2, NONAKA Kimihiro),
+read on 2026-12-29 at https://raw.githubusercontent.com/nakatamaho/np2/HEAD/x11/README.ja :
+
+    本ソフトウェアの著作権、その他の知的財産権は、日本法に準拠する為、
+    ねこさん開発ちーむが所有しています。
+
+    ねこープロジェクトのソースコードは修正 BSD ライセンスです。Xnp2 固有部分の
+    ソースコードも修正 BSD ライセンスとします。再配布時の著作権表示の義務は
+    ありません。
+
+In English: the rights belong to the NP2 development team; the source code is under the modified BSD licence;
+there is no obligation to show the copyright when redistributing.

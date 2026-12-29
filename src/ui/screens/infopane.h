@@ -31,6 +31,7 @@ template <class E_> inline std::string midi_disp_value(const E_ & env, int setti
     return std::string(midi_path_name(setting)) + " \xE2\x86\x92 " + midi_path_name(r);
 }
 inline void Ui::info_title(Canvas & c, const UiGame & gb, bool blk, int X, int W, bool big, int tyo) {
+    if (gb.istool && scr == S_MAIN) { const char * m = phr_("아직 추가한 작품이 없습니다."); text(c, X + (W - tw(m)) / 2, tyo >= 0 ? tyo : flat_on(c) ? 60 : 34, m, GY, K); return; }   /* 0.8.3: no game yet. It said Diagnostics */
     const uint32_t tc = blk ? WH : YL;
     const std::string ti = kh_disp(gb.title);   /* K-057 B안: 그리기 직전 변환(파일 접근 쪽 gb.title 원본은 그대로) */
     const int w1 = tw(ti), sw = big ? w1 * 3 / 2 : w1, ty = tyo >= 0 ? tyo : big ? (flat_on(c) ? 62 : 36) : (flat_on(c) ? 60 : 34);   /* K-095: 플랫은 머리글(12~28)과 한 줄 띄움. 기본은 픽셀 불변. K-105: 작은 제목 합성 굵기(2x1) 제거 - 내장 8x16/16x16 글꼴의 1px 틈(M·W·레·를·뷁)을 메워 네모로 보이던 것. 노랑+가운데는 유지, 보통 글자와 같은 점으로 그린다 */
@@ -66,7 +67,7 @@ inline void Ui::info_title(Canvas & c, const UiGame & gb, bool blk, int X, int W
 
 /* 타이틀 캡처 칸(w x h). 마지막 저장 그림이 있으면 비율 유지로 맞춰 그리고(남는 곳은 검정), 없으면 안내 글. g 가 NULL 이면 빈 칸. */
 inline void Ui::info_cap(Canvas & c, const UiGame * g, int x, int y, int w, int h) {
-    c.rect(x - 1, y - 1, w + 2, h + 2, GY); c.rect(x, y, w, h, K);
+    c.rect(x - 1, y - 1, w + 2, h + 2, GY); c.rect(x, y, w, h, K); if (cover_draw(c, g, x, y, w, h)) return;
     bool okc = g && !g->thmb.empty() && g->tw_ >= 64 && g->th_ >= 40 && g->thmb.size() >= (size_t)g->tw_ * (size_t)g->th_;   /* t855 (#1727): 크기가 이상하거나 */
     if (okc) { size_t lit = 0; const size_t n = (size_t)g->tw_ * (size_t)g->th_, st = n > 4000 ? n / 4000 : 1; size_t tot = 0; for (size_t q = 0; q < n; q += st) { tot++; if (g->thmb[q] & 0xF0F0F0) lit++; } if (lit * 100 < tot * 3) okc = false; }   /* 거의 검은(3% 미만) 그림도 깨진 캡처로 본다 */
     if (okc) {   /* t855: 저장 그림 둘레의 검은 여백은 잘라내고 그림 부분만 칸에 맞춘다(노바 캡처: 환세쾌도전 그림이 칸 가운데에 작게 찍히던 것) */
@@ -91,17 +92,18 @@ inline void Ui::info_cols(Canvas & c, const UiGame & gb, const UiGame & g, bool 
         if (!gb.company.empty()) inf.push_back({ phr_("발매사"), gb.company, vc });
         if (!gb.year.empty()) inf.push_back({ phr_("연도"), gb.year, vc });
         if (!gb.genre.empty()) inf.push_back({ phr_("장르"), gb.genre, vc });
-        if (inf.size() < 3 && !g.disknote.empty()) { std::string dk = g.disknote; if (tw(dk) > RW) { size_t p; while ((p = dk.find(" + ")) != std::string::npos) dk.replace(p, 3, "+"); } inf.push_back({ phr_("디스크"), dk, vc }); }
+        if (Ui::gm_mach(gb) > 1) inf.push_back({ phr_("기종"), Ui::mach_name(Ui::gm_mach(gb)), vc });   /* K-362 · K-409 */
+        if (inf.size() < 3 && !g.disknote.empty()) { std::string dk = disk_tr(g.disknote); if (tw(dk) > RW) { size_t p; while ((p = dk.find(" + ")) != std::string::npos) dk.replace(p, 3, "+"); } inf.push_back({ phr_("디스크"), dk, vc }); }
         if (inf.size() < 3 && !gb.patch.empty()) inf.push_back({ phr_("제작"), gb.patch, vc });
         if (inf.size() < 3 && !gb.bootst.empty() && gb.bootst != "NA") { const std::string & st = gb.bootst; if (st == "OK") inf.push_back({ phr_("기동"), gb.bootconf == "눈" ? phr_("바로 됨") : phr_("바로됨(자동)"), vc }); else if (st == "SYS") inf.push_back({ phr_("기동"), phr_("시스템 필요"), OR }); else if (st == "HDI") inf.push_back({ phr_("기동"), phr_("HD 설치 필요"), OR }); else if (st == "NOSYS") inf.push_back({ phr_("기동"), phr_("시스템 없음"), OR }); else if (st == "FAIL") inf.push_back({ phr_("기동"), phr_("안 됨"), GY }); }
-        if (inf.size() < 3) { int ns = 0; for (int q = 0; q < 5; q++) if (g.slot[q].used) ns++; if (ns > 0) inf.push_back({ phr_("저장"), std::to_string(ns) + "/5", vc }); }
+        if (inf.size() < 3) { int ns = 0; for (int q = 0; q < 10; q++) if (q != 5 && q != 6 && g.slot[q].used) ns++; if (ns > 0) inf.push_back({ phr_("저장"), std::to_string(ns), vc }); }
         if (inf.empty() && dim) { rr(phr_("발매사"), std::string(), vc); }
         for (auto & r : inf) rr(r.l, r.v, r.c);
     } else { rr(phr_("발매사"), gb.company, vc); rr(phr_("연도"), gb.year, vc); rr(phr_("장르"), gb.genre, vc); }
     if (rows >= 6) {
-        { std::string dk = g.disknote.empty() ? std::string("-") : g.disknote;   /* 칸이 좁으면 「FD 2장 + HDD」→「FD 2장+HDD」→「FD 2+HDD」 */
+        { std::string dk = g.disknote.empty() ? std::string("-") : disk_tr(g.disknote);   /* 칸이 좁으면 「FD 2장 + HDD」→「FD 2장+HDD」→「FD 2+HDD」 */
           if (tw(dk) > RW) { size_t p; while ((p = dk.find(" + ")) != std::string::npos) dk.replace(p, 3, "+"); }
-          if (tw(dk) > RW) { size_t p = dk.find("장"); if (p != std::string::npos) dk.erase(p, std::string("장").size()); }
+          if (tw(dk) > RW) { const std::string u_ = phr_("장"); size_t p = dk.find(u_); if (p != std::string::npos) dk.erase(p, u_.size()); }
           rr(phr_("디스크"), dk, vc); }
         rr(phr_("제작"), gb.patch, vc);
     }
@@ -126,7 +128,7 @@ inline void Ui::d_main_info(Canvas & c) {
     const UiGame * gm = game(); const int X = 344, W = 276, CAPY = 70; const bool k103sq_ = (this->g.menu_ar == 1); const int CW = k103sq_ ? 173 : 144, CH = 90;   /* K-103 두 판: 4:3판(눌림) 173x90 → 화면 16:10, 16:10 정본(직행) 144x90 → 화면 16:10. K-098 173x90은 4:3판 값 그대로. */
     static const UiGame none = UiGame();
     const UiGame & g = gm ? *gm : none; const bool blk = gm && !blk_cur().empty(); const std::string bk = kh_jtr(blk_cur());
-    int LB = 0; { const char * const lb[9] = { phr_("발매사"), phr_("연도"), phr_("장르"), phr_("판정"), phr_("사유"), phr_("안내"), phr_("디스크"), phr_("제작"), phr_("기동") }; for (int q = 0; q < 9; q++) { int t = tw(lb[q]) + 8; if (t > LB) LB = t; } }
+    int LB = 0; { const char * const lb[10] = { phr_("발매사"), phr_("연도"), phr_("장르"), phr_("판정"), phr_("사유"), phr_("안내"), phr_("디스크"), phr_("제작"), phr_("기동"), phr_("기종") }; for (int q = 0; q < 10; q++) { int t = tw(lb[q]) + 8; if (t > LB) LB = t; } }   /* K-362: 기종 포함 */
     const int RX = X + CW + 8, RV = RX + LB, RW = X + W - RV;
     if (!gm) text(c, X, 34, phr_("(고른 작품 없음)"), GY, K); else info_title(c, g, blk, X, W, false);
     info_cap(c, gm, X, CAPY, CW, CH);
@@ -158,16 +160,20 @@ inline void Ui::info_pane(Canvas & c, const UiGame * gm, int gi) {
     static const UiGame none = UiGame(); const UiGame & g = gm ? *gm : none; prof_w = 0;
     const int X = 268, W = 344;
     const bool fl_ = flat_on(c);   /* K-095: 플랫은 머리글(12~28)과 한 줄 띄움. 기본은 픽셀 불변 */
-    if (!gm) { const int y0_ = fl_ ? 60 : 34; text(c, X, y0_, phr_("(고른 작품 없음)"), GY, K); text(c, X, fl_ ? 110 : 100, phr_("작품 선택에서 작품을 고르면"), GY, K); text(c, X, fl_ ? 130 : 120, phr_("여기에 정보가 나옵니다."), GY, K); return; }
+    if (!gm) { const int y0_ = fl_ ? 60 : 34; text(c, X, y0_, phr_("(고른 작품 없음)"), GY, K); text(c, X, fl_ ? 110 : 100, phr_("작품 선택에서 작품을 고르면"), GY, K); text(c, X, fl_ ? 130 : 120, phr_("여기에 정보가 나옵니다."), GY, K); if (khd::android_branch() && !khd::user_writable_flag()) { const std::vector<std::string> wl_ = wrap_text(phr_("작품 추가 > 목록 갱신에서 파일 권한을 주세요"), W, 2); for (size_t q_ = 0; q_ < wl_.size(); q_++) text(c, X, (fl_ ? 130 : 120) + 20 + (int)q_ * 18, wl_[q_], CY, K); }   /* K-368/K-370: 권한 없이 게임 0개면 까닭 한 줄 */
+        return; }
     const bool blk = !blk_cur().empty(); const std::string bk = kh_jtr(blk_cur());
     const bool hasJp_ = gm && !gm->title_jp.empty() && gm->title_jp != gm->title;
     std::string pt_; if (gm && (!gm->patch_by.empty() || !gm->patch.empty())) pt_ = std::string(phr_("패치")) + ": " + gm->patch_by + (gm->patch_by.empty() || gm->patch.empty() ? "" : " ") + gm->patch;   /* K-346: 제목 아래 한 줄 — 패치 만든 이·판(같은 게임의 다른 패치판을 가린다) */
+    if (gm && Ui::gm_mach(*gm) > 1) pt_ += (pt_.empty() ? "" : " · ") + std::string(phr_("기종")) + ": " + Ui::mach_name(Ui::gm_mach(*gm));   /* K-362 · K-409 */
+    if (gm && !gm->savekeys.empty()) pt_ += (pt_.empty() ? "" : " · ") + std::string(phr_("저장")) + " " + gm->savekeys + (gm->loadkeys.empty() ? "" : " · " + std::string(phr_("불러오기")) + " " + gm->loadkeys);   /* K-366 */
     const int dn_ = (hasJp_ ? 18 : 0) + (pt_.empty() ? 0 : 18);   /* 제목 아래에 놓이는 줄만큼 제목을 올린다 */
     const bool k103sq_ = (this->g.menu_ar == 1); const int TOPY = fl_ ? 46 : 32, CAPY = fl_ ? (hasJp_ ? 104 : 97) : (hasJp_ ? 80 : 70), RT_ = k103sq_ ? 192 : 160, CH = std::min((fl_ ? 236 : 230) - CAPY, 36800 / RT_ + TOPY - CAPY), CW = CH * RT_ / 100;   /* 음원 줄 삭제로 캡처 아래 끝을 더 내림(비율 유지: 16:10 1.6 · 4:3판 1.92, 4:3판은 폭 368 안으로 높이 제한) */ { const int NH = CAPY + CH - TOPY, NW = CW * NH / CH; info_cap(c, gm, 256 + (368 - NW) / 2, TOPY, NW, NH); if (gm) { const int bx_ = 256 + (368 - NW) / 2, by_ = CAPY + CH - 20 - dn_; c.darken(bx_, by_, bx_ + NW, CAPY + CH); c.darken(bx_, by_, bx_ + NW, CAPY + CH);
         const int sv_ = (gi >= 0 && gi < MAXG) ? effective(gi).midi_path : this->g.midi_path; const unsigned cs_ = (gi >= 0 && gi < MAXG) ? effective(gi).ch_seen : 0u;   /* 음원 배지(캡처 우상단): 기본 FM, 게임이 MIDI 통로를 연 적이 있으면(ch_seen bit7) 「♪」 + 쓰는 재료 */
         const std::string bd_ = (cs_ & 0x80u) ? std::string("\xE2\x99\xAA ") + midi_res_short(env, sv_) : std::string("FM"); const int bw_ = tw(bd_) + 10, bxx_ = bx_ + NW - bw_ - 3, byy_ = TOPY + 3;
         c.rect(bxx_ - 1, byy_ - 1, bw_ + 2, 20, CY); c.rect(bxx_, byy_, bw_, 18, K); text(c, bxx_ + 5, byy_ + 1, bd_, CY, K); } }   /* 캡처: 제목 높이부터 (아래 끝 그대로) */
     info_title(c, g, blk, X, W, false, CAPY + CH - 18 - dn_);
+    if (gm->id.empty() && khd::android_branch() && !khd::user_writable_flag()) { const std::vector<std::string> wl_ = wrap_text(phr_("작품 추가 > 목록 갱신에서 파일 권한을 주세요"), W, 2); for (size_t q_ = 0; q_ < wl_.size(); q_++) text(c, X, CAPY + CH + 6 + (int)q_ * 18, wl_[q_], CY, K); return; }   /* K-370: 빈 목록 플레이스홀더(기기 첫 화면)에서도 까닭을 띄운다 */
     if (!pt_.empty()) { const std::string s_ = fit(pt_, W); const int px_ = X + (W - tw(s_)) / 2, py_ = CAPY + CH - 18; for (int oy_ = -1; oy_ <= 1; oy_++) for (int ox_ = -1; ox_ <= 1; ox_++) if (ox_ || oy_) text(c, px_ + ox_, py_ + oy_, s_, K, NOBG); text(c, px_, py_, s_, WH, NOBG); }   /* 제목은 캡처 아래쪽, 발매사 줄 바로 위에 */   /* K-102: box smaller (16:10 kept, canvas ~1.92) + title gap. K-103: 4:3판 211x110·173x90(눌리면 화면 16:10), 16:10 정본 176x110·144x90(직행 화면 16:10). */
     auto jw = [](const std::string & s) { size_t p = s.find(" ("), q = s.find(" · "), m = p < q ? p : q; return m == std::string::npos ? s : s.substr(0, m); };
     struct Cell { std::string lab, v; uint32_t col; };
@@ -176,7 +182,7 @@ inline void Ui::info_pane(Canvas & c, const UiGame * gm, int gi) {
         ev = std::string(phr_(e.label.c_str())) + " (" + std::to_string(idx + 1) + "/" + std::to_string((int)v.size()) + ")"; if (ent_warn(gi, ei)) evc = OR; multi = v.size() > 1; } }
     std::string jl = blk ? phr_("사유") : !dn_cur().empty() ? phr_("안내") : phr_("판정"); std::string jv = blk ? bk : !dn_cur().empty() ? jw(kh_jtr(dn_cur())) : g.jshort.empty() ? std::string() : jw(kh_jtr(g.jshort)); const uint32_t jc = (blk || !dn_cur().empty()) ? OR : WH;
     Cell c1[3] = { { phr_("발매사"), g.company, WH }, { jl, jv, jc }, { phr_("플레이"), play_str(g.play_s), WH } };   /* 장르·저장 줄 삭제(슨상), 판정(사유·안내)은 유지 */
-    Cell c2[3] = { { phr_("연도"), g.year, WH }, { phr_("디스크"), g.disknote, WH }, { phr_("실행"), ev, evc } };
+    Cell c2[3] = { { phr_("연도"), g.year, WH }, { phr_("디스크"), disk_tr(g.disknote), WH }, { phr_("실행"), ev, evc } };
     int L1 = 0, L2 = 0; for (int q = 0; q < 3; q++) { L1 = std::max(L1, tw(c1[q].lab) + 8); L2 = std::max(L2, tw(c2[q].lab) + 8); }
     L1 = std::max(L1, tw(phr_("사유")) + 8); L1 = std::max(L1, tw(phr_("안내")) + 8);
     const int X2 = X + 180, V1 = X2 - 8 - (X + L1), V2 = X + W - (X2 + L2);
@@ -186,6 +192,7 @@ inline void Ui::info_pane(Canvas & c, const UiGame * gm, int gi) {
         { const std::string v = c1[r].v.empty() ? std::string("-") : c1[r].v; text(c, X, y, c1[r].lab, CY, K); text(c, X + L1, y, fit(v, V1), c1[r].col, K); }
         { std::string v = c2[r].v.empty() ? std::string("-") : c2[r].v; text(c, X2, y, c2[r].lab, CY, K);
           if (r == 1 && tw(v) > V2) { size_t p; while ((p = v.find(" + ")) != std::string::npos) v.replace(p, 3, "+"); if (tw(v) > V2) { size_t p2 = v.find("장"); if (p2 != std::string::npos) v.erase(p2, std::string("장").size()); } }
+          if (r == 2 && !multi && tw(v) > V2 - 14) v = v.substr(0, v.find(" ("));   /* K-409: 「基本 (1/1)」 이 안 들어가면 숫자를 뺀다 */
           if (r == 2) { text(c, X2 + L2, y, fit(v, V2 - 14), c2[r].col, K); if (multi) { text(c, X2 + L2 + V2 - 12, y, "▶", CY, K); prof_x = X2; prof_y = y - 3; prof_w = X + W - X2; prof_h = 22; } }   /* t855 틀 고정: 값 폭(V2-14)과 ▶ 자리는 실행 방법 수와 상관없이 고정 */
           else text(c, X2 + L2, y, fit(v, V2), c2[r].col, K); }   /* K-006 */
     }

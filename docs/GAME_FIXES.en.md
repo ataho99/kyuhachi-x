@@ -13,6 +13,12 @@ For each game: **why it failed, how it was fixed, and what the fix can do to oth
 | Gensei Kitan | start disk not found, closes at once | games with built-in settings | 0.8.2 |
 | Games on `.ccd` images | silence or the wrong song from the second track | every `.ccd` game | 0.8.2 |
 | Games using the PC-98 sound driver (AVSDRV) | app closes after resuming | every game (at start) | 0.8.2 |
+| Policenauts | stops at the next voice line after resuming | every game (when a state is loaded) | 0.8.3 |
+| Policenauts | stops at the next CD read if loaded just as the CD started | every CD game (when a state is loaded) | 0.8.3 |
+| Policenauts | no CD music after resuming, then a black screen | every game with CD music | 0.8.3 |
+| Policenauts | the next line comes about 10 seconds late after resuming | every CD game (when a state is saved) | 0.8.3 |
+| Rusty | the D-pad does not move the player | this game only (by disk content) | 0.8.3 |
+| Series merged into one entry | an old registration differs from a fresh one | folders holding several games of a series | 0.8.3 |
 | Branmarker, Eimmy to Yobanaide | stop at the first voiced line | every game (default speed) | 0.8.0, 0.8.2 |
 
 ## Policenauts
@@ -28,6 +34,12 @@ For each game: **why it failed, how it was fixed, and what the fix can do to oth
 - **Fix**: the CD image in the folder is used; a `.ccd` or `.cue` sheet is preferred because it lists the music tracks.
 - **Other games**: applies to **every game with a hard disk and a CD image**. An unrelated CD image in the same folder may get attached. Change it in This-game settings.
 - **Code**: `auto_profile` in `src/settings/kh_prof.h` (K-312)
+
+**Resuming a saved state (0.8.3)**
+- **Why**: the state did not hold what the CD drive was doing. After loading, the drive was idle, so the game waited for an answer that never came: for the end of the music, for the next voice line, or for a read that had been under way.
+- **Fix**: the position of the music (`cdaudio`) and the command the drive was working on (`cddrive`) are saved as small optional parts and carried on after loading. States from older versions still open, and older versions can open the new ones.
+- **Other games**: the parts are written for every game that uses a CD. A 0.8.2 state made at the very moment of a read does not have them and can still be late once.
+- **Code**: `core_mirror/dos/cdrom_image_K316.cpp`, `core_mirror/hardware/ide_K118.cpp`, `src/pc98_savestate.cpp` (K-402, K-408, K-409, K-420)
 
 ## Kuro no Danshou
 
@@ -75,3 +87,17 @@ For each game: **why it failed, how it was fixed, and what the fix can do to oth
 ## Adding an entry
 
 Four lines under the game's name: **why, fix, other games, code.** Under "other games", always say how the game is recognised (name, sha1, CD layout, chip state) and how to turn the fix off.
+
+## Rusty
+
+- **Why**: the game is played with the number pad keys 8, 2, 4 and 6, not the arrow keys. The D-pad sends arrow keys by default.
+- **Fix**: the game database gives this game's D-pad the number pad keys. If you changed the D-pad yourself, yours wins.
+- **Other games**: only the Korean-patched hard disk image with the same content. For another image, set the whole D-pad to the number pad in the pad button screen.
+- **Code**: `[pad:ko_8d1a9c17a54e]` in `gamedb_ko.ini`, read by `pad_def` in `src/settings/kh_prof.h` (K-408)
+
+## Series merged into one entry
+
+- **Why**: older versions registered all images in a folder as one game, so two games of a series became one entry.
+- **Fix**: at the first start after an update, and on Refresh list, entries that were registered automatically are brought in line with a fresh install. The old `game.ini` is kept as `.bak`, missing games are added as new entries, and saves stay where they are.
+- **Other games**: any folder that holds several games of a series. Several disks of one game are not split.
+- **Code**: `register_core` and `migrate_patch` in `src/settings/kh_addwork.h`, `src/app/ui_env.h` (K-385)

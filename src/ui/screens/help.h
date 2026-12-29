@@ -38,13 +38,27 @@ inline void Ui::d_help(Canvas & c) {   /* t52i (B2·B3): 조작 안내 = 한 장
     ln[7] = phr_("        터치: 메뉴 화면의 줄과 탭을 직접 눌러 고름");
     ln[8] = phr_("저장    메뉴(△)의 저장/불러오기 (슬롯 5칸)");
 #endif
-    if (pnl_) { std::vector<std::pair<std::string, uint32_t> > rl; for (int i = 0; i < 12; i++) { std::string t = help_btn(ln[i]); const size_t p = t.find_first_not_of(" "); if (p != std::string::npos && ln[i][0] == ' ' && !rl.empty()) rl.back().first += "  " + t.substr(p); else rl.push_back(std::make_pair(t, ln[i][0] != ' ' ? (uint32_t)CY : (uint32_t)WH)); } pb_read(*this, c, phr_("조작 안내"), rl, phr_("○ 또는 ×:돌아가기")); return; }
+    if (pnl_) {   /* K-389: 아래 화면에서는 한 줄에 한 가지씩, 누르는 것 → 하는 일 꼴로 (빈칸·없는 글자 없음) */
+        static const char * PL[] = {
+            phr_("일시정지 메뉴 열기: 위 화면 버튼 · 아래 화면 줄 · 삼각형/F12 · SELECT+START"),   /* K-390: 여는 법 넷을 한 줄에 */
+            phr_("정하기: 결정 버튼을 누릅니다"),
+            phr_("뒤로 가기: 취소 버튼을 누릅니다"),
+            phr_("줄 넘기기: 끌어서 넘깁니다"),
+            phr_("빠르게 넘기기: 빨리 넘김 버튼을 누릅니다"),
+            phr_("배속: 누르는 동안 R2 · F11"),
+            phr_("배속 켜고 끄기: L3 · ScrollLock"),
+            phr_("저장·불러오기: 메뉴에서 저장하고 불러옵니다"),
+            phr_("PC-98 키 보내기: 메뉴에서 키를 골라 보냅니다"),
+            phr_("비율·효과: 설정에서 정합니다") };
+        std::vector<std::pair<std::string, uint32_t> > rl;
+        for (size_t i = 0; i < sizeof(PL) / sizeof(PL[0]); i++) rl.push_back(std::make_pair(help_btn(std::string(PL[i])), i == 0 ? (uint32_t)CY : (uint32_t)WH));   /* K-390: 기기 버튼 이름(라벨 설정)을 따름 */
+        pb_read(*this, c, phr_("조작 안내"), rl, phr_("○ 또는 ×:돌아가기")); return; }
     for (int i = 0; i < 12; i++) text(c, 40, 46 + i * 26, help_btn(ln[i]), ln[i][0] != ' ' ? CY : WH, K);   /* K-060b B-02: 12줄·피치 26 (상자 344 안에 들어감) */
     helpline(c, phr_("○ 또는 ×:돌아가기"));
 }
 inline void Ui::k_help(UKey k, Act & a) {
     do {
-        if (k == UK_OK || k == UK_CANCEL) { g_rdpg = 0; go(S_SET, 4); }
+        if (k == UK_OK || k == UK_CANCEL) { g_rdpg = 0; conf_grp = 3; go(S_CONF, rowidx(S_CONF, 88)); }   /* K-393: 시스템 장의 조작 안내 줄로 */
         break;
     } while (0);
 }

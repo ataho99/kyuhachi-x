@@ -3,6 +3,14 @@
    Result: ed["dosexe"] = "<lower drive letter>:<dir\file>" or "*" (DOS prompt). */
 inline void Ui::d_exepick(Canvas & c) {
     titlebar(c, "");
+    if (xp_dos) {   /* K-409: 도스 게임. 배치 파일 · 실행 파일이 위, 설치와 설정은 아래 */
+        rbox(c, 16, 24, 608, 296, WH, ttl_suf(games[xp_g], phr_(xp_first ? "dos_pick_h" : "실행 파일 고르기"), 560).c_str());
+        std::vector<std::string> r; std::vector<uint32_t> col;
+        for (auto & f : xp_items) { r.push_back(fit_tail(f.name, 400) + (f.dir ? std::string("  - ") + phr_("dos_pick_set") : std::string())); col.push_back(f.dir ? GY : 0); }
+        r.push_back(phr_("(DOS 프롬프트로 시작 - 아무것도 실행하지 않음)")); col.push_back(GY);
+        rowlist(c, 40, 48, 560, 11, r, sel, 24, &col);
+        std::vector<std::string> d; d.push_back(phr_("dos_pick_1")); d.push_back(phr_("dos_pick_2"));
+        const char * H = phr_("↑↓:선택  ○:결정  ×:취소"); desc(c, 324, 58, d, -1, H); helpline(c, H); return; }
     rbox(c, 16, 24, 608, 296, WH, phr_("실행 파일 고르기"));
     int x = 36;
     for (int t = 0; t < xp_nd; t++) {
@@ -31,6 +39,14 @@ inline void Ui::k_exepick(UKey k, Act & a) {
     (void)a;
     auto mv = [&](int & s, int cnt) {
         if (cnt < 1) cnt = 1; if (k == UK_UP) s = (s + cnt - 1) % cnt; else if (k == UK_DOWN) s = (s + 1) % cnt; };
+    if (xp_dos) {   /* K-409 */
+        mv(sel, (int)xp_items.size() + 1);
+        if (k == UK_OK) { const std::string v = sel < (int)xp_items.size() ? "c:" + xp_items[sel].name : std::string("*");
+            if (!xp_first) { ed["dosexe"] = v; scr = S_EDIT; sel = 12; return; }
+            if (env.setkey) env.setkey(xp_g, "dosexe", v);
+            a.t = A_START; a.game = xp_g; a.entry = sel_entry; a.resume = false; scr = S_MAIN; sel = 0; }
+        else if (k == UK_CANCEL) { if (xp_first) go(S_START, 0); else { scr = S_EDIT; sel = 12; } }
+        return; }
     const int base = 2 + (xp_dir.empty() ? 0 : 1); mv(sel, base + (int)xp_items.size());
     auto back = [&]() { scr = S_EDIT; sel = 12; };
     if (k == UK_L || k == UK_R) { if (xp_nd > 1) { xp_drv = 1 - xp_drv; xp_dir.clear(); xp_load(); sel = 0; } }

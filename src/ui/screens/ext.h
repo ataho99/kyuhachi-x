@@ -16,6 +16,28 @@ inline void Ui::d_ext(Canvas & c) {
         } else if ((env.raw_line && env.raw_line(-1) == "EXIT") || ts_ms - ext_t0 > 20000) {
             ext_wait = false; if (env.raw_ctl) env.raw_ctl(0); }
     }
+    if (pb_on(c, in_game)) {   /* K-387: 아래 화면 큰 단추 꼴 (핫키 화면에서 R로 들어오는 확장 버튼 화면) */
+        const int cnt = xb_cnt(), n = cnt < 8 ? cnt + 1 : cnt;
+        std::vector<PBRow> pr;
+        for (int k = 0; k < n; k++) {
+            PBRow w; w.hit = k;
+            if (k < cnt) {
+                const int s = xb_slot(k); const std::string v = xb_get(s);
+                const size_t a = v.find('|'), b = a == std::string::npos ? a : v.find('|', a + 1);
+                const std::string kind = v.substr(0, a == std::string::npos ? 0 : a);
+                const std::string code = b == std::string::npos ? std::string() : v.substr(a + 1, b - a - 1);
+                w.a = xb_name(s) + "  " + (kind == "joy" ? std::string("JOY ") : std::string("KEY ")) + code;
+                w.b = pad_show(pad_val(PAD_N + s)); w.one = true;   /* K-389: 이름·코드 왼쪽·지금 값 오른쪽 같은 크기 한 줄 */
+            } else { w.a = phr_("ext_add"); w.col = YL; }
+            pr.push_back(w);
+        }
+        std::vector<std::string> hd = { std::string(phr_("hot_tabpad")) + " [" + phr_("tab_ext") + "]" };
+        std::vector<std::string> ft;
+        if (ext_wait) { ft.push_back(phr_("ext_wait_title")); ft.push_back(phr_("ext_wait_sub")); int left = 20 - (int)((ts_ms - ext_t0) / 1000); if (left < 0) left = 0; ft.push_back(std::to_string(left) + phr_("map_sec")); }
+        ft.push_back(phr_("ext_desc"));
+        if (!cnt) ft.push_back(phr_("ext_empty"));
+        pb_draw(*this, c, pr, sel, hd, ft); return;
+    }
     titlebar(c, phr_("hot_title"));
     rbox(c, 16, 24, 608, 296, WH, (std::string(phr_("hot_tabpad")) + " [" + phr_("tab_ext") + "]").c_str());
     const int cnt = xb_cnt(), n = cnt < 8 ? cnt + 1 : cnt;
@@ -41,7 +63,7 @@ inline void Ui::d_ext(Canvas & c) {
         text(c, 124, 128, fit(phr_("ext_wait_title"), 400), YL, K);
         text(c, 124, 160, fit(phr_("ext_wait_sub"), 400), WH, K);
         int left = 20 - (ts_ms - ext_t0) / 1000; if (left < 0) left = 0;
-        text(c, 124, 188, std::to_string(left) + " s", CY, K);
+        text(c, 124, 188, std::to_string(left) + phr_("map_sec"), CY, K);
     }
     std::vector<std::string> ln; ln.push_back(fit(phr_("ext_desc"), 560));
     desc(c, 324, 44, ln);
@@ -54,7 +76,7 @@ inline void Ui::k_ext(UKey k, Act & a) {
     if (k == UK_UP) sel = (sel + n - 1) % n;
     else if (k == UK_DOWN) sel = (sel + 1) % n;
     else if (k == UK_L) { scr = S_HOT; sel = 0; }
-    else if (k == UK_CANCEL) { go(S_CONF, rowidx(S_CONF, 4)); }
+    else if (k == UK_CANCEL) { if (pad_from_game) { scr = S_PAD; sel = pad_sel_keep; } else go(S_CONF, rowidx(S_CONF, 4)); }
     else if (k == UK_OK) {
         if (sel < cnt) open_padkey(PAD_N + xb_slot(sel));
         else if (env.raw_ctl) { ext_wait = true; ext_t0 = ts_ms; env.raw_ctl(2); }

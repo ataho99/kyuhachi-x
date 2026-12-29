@@ -82,9 +82,11 @@ struct AppState {
     unsigned menupause_to = 0;
     bool menupause_a = false;
     bool menupause_b = false;   /* K-077 시험용 --menupause 시작ms,끝ms: 헤드리스에서 메뉴 열림/닫힘과 같은 kh_midi_pause(true/false) */
+    bool menupause_on = false;  /* K-359: menupause 구간 활성 표시 (kh88 tick freezing; headless menu substitute) */
     std::string bk_osd;   /* 비면 줄 없음. 주 스레드가 쓰고 오버레이 합성(같은 스레드)이 읽는다 */
     bool dosfd = false;   /* t43: FD 가 스스로 부팅 못 함(DOS 시스템 없음) → 내장 DOS 에 A:/B: 장착 */
     bool dosmode = false;   /* t36cd: CD 슬롯 → 내장 DOS 로 부팅(디스크가 없고 cd= 가 있을 때) */
+    bool dosgame = false;   /* K-409: machine=dos. 게임 폴더를 C: 로 올린다 */
     bool cdguest = false;   /* hanacd: 디스크 부팅 + cd= 가 함께 있으면 CD 를 게스트 IDE CD 장치로 장착 */
     std::string entry_cli;   /* t36cd: --entry <이름> */
     bool dumpcode = false;
@@ -255,15 +257,16 @@ struct AppState {
     unsigned long long aborts = 0;
     Bitu pic0 = 0;
     double fps = 0;
-    volatile int fit = FIT_43;
+    volatile int fit = (ui::Settings::factory_ratio() == 1 ? FIT_1610 : FIT_43);   /* K-369: 출하 기본 비율과 같은 자리에서 (적용 시 설정이 다시 정한다) */
     volatile int vpos = 0;   /* t848: 16:10 일 때 게임 그림의 세로 위치 0 가운데 1 위 2 아래 (t850: 메뉴 중에도 같은 위치) */
     volatile int vofs = 0;   /* v076c #3841: 16:10 일 때 세로 이동 도트(-40~40) */
     volatile int shader = SH_SHARP;
     volatile float curve = 0.0f;
 #if defined(__ANDROID__)
+    bool win_maxi = false, win_at = false; int win_x = 0, win_y = 0, win_disp = 0;
     bool windowed = false;   /* t137: 안드로이드는 전체화면 기본 */
 #else
-    bool windowed = true;
+    bool windowed = true; bool win_maxi = false, win_at = false; int win_x = 0, win_y = 0, win_disp = 0;   /* K-422: handed over by the process before (gh_spawn_win) */
 #endif
     bool use_gl = false;
     int winw = 1280;

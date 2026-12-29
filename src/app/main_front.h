@@ -14,6 +14,9 @@ static int gh_main_args(int argc, char * argv[], std::string & id) {
         else if (a == "--shot" && i + 1 < argc) { char * s = argv[++i]; while (*s) { gApp.shots_ms.push_back((unsigned)(atof(s) * 1000.0)); while (*s && *s != ',') s++; if (*s == ',') s++; } }
         else if (a == "--windowed") gApp.windowed = true;
         else if (a == "--fullscreen") gApp.windowed = false;
+        else if (a == "--maximized") gApp.win_maxi = true;
+        else if (a == "--display" && i + 1 < argc) gApp.win_disp = atoi(argv[++i]);
+        else if (a == "--winpos" && i + 1 < argc) gApp.win_at = sscanf(argv[++i], "%d,%d", &gApp.win_x, &gApp.win_y) == 2;
         else if (a == "--noboot") gApp.noboot = true;
         else if (a == "--uitest" && i + 1 < argc) gApp.uitest_dir = argv[++i];
         else if (a == "--logoshot" && i + 1 < argc) gApp.logoshot = argv[++i];
@@ -101,6 +104,7 @@ static int gh_main_args(int argc, char * argv[], std::string & id) {
         else if (a == "--nkdb" && i + 1 < argc) gApp.nkdb_path = argv[++i];
         else if (a == "--addwork" && i + 1 < argc) gApp.addwork_cli = argv[++i];
         else if (a == "--gamefolder" && i + 1 < argc) gApp.gamefolder_cli = argv[++i];
+        else if (a == "--dggl" && i + 1 < argc) g_dggl_cli = argv[++i];
         else if (a == "--gamefile" && i + 1 < argc) gApp.gamefile_cli = argv[++i];   /* p684 */
         else if (a == "--fetest" && i + 1 < argc) gApp.fetest_raw = argv[++i];   /* K-184 #9: 인텐트 인자 판정 시험(PC) */
         else if (a == "--scanonly") gApp.scanonly = true;

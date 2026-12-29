@@ -29,33 +29,43 @@ English · [한국어](README.ko.md) · [日本語](README.ja.md)
 ## Getting started
 
 1. **Download** the `.zip` (Windows) or `.apk` (Android) from the [latest release](https://github.com/ataho99/kyuhachi-x/releases/latest). No BIOS files are needed.
-2. **Add games** — put disk images you own in the game folder, one folder per game (for example `games\My game\game.hdi`). If all your images are in one folder, choose it with **Add game > Set game folder** instead.
+2. **Add games** — put disk images you own in the game folder. Put them in directly or give each game its own folder. If your images are kept somewhere else, choose that folder with **Add game > Set game folder**.
 3. **Pick and play** — start the app and choose one in **Select game**. Not listed? **Add game > Refresh list**.
 
 | | Windows | Android |
 |---|---|---|
 | Install | unzip anywhere, run `KyuhachiX.exe` | install the APK |
 | Game folder | `games\` | `Kyuhachi/games` in shared storage |
-| Image formats | `.hdi` `.nhd` `.fdi` `.hdm` `.d88` `.nfd` `.dim` `.xdf`; CDs as `.cue` `.ccd` `.iso` | same |
+| Image formats | `.hdi` `.nhd` `.fdi` `.hdm` `.d88` `.nfd` `.dim` `.xdf`; CDs as `.cue` `.ccd` `.iso` (a `.cue` may use mp3, wav, flac or ogg music) | same |
 
 ## What it does
 
 **Launching**
 - Reads the disk image, works out how to boot it and remembers it per game.
-- 275 Korean-patched games show title, description and patch author by themselves. [You can add your own game information](docs/EXTRA_DB.en.md).
-- Quick save and load, resume, fast forward.
+- 300 Korean-patched games show title, description and patch author by themselves. [You can add your own game information](docs/EXTRA_DB.en.md).
+- Fast forward, and an editor for game titles and descriptions.
+
+**Saving**
+- Quick save and load, and resume. Your place is also saved when you leave with the home button or the window's X (in a game you have just started, after three minutes).
+- The place you were at before a load is kept too. If you load the wrong save, go back with **Save data > Before loading**.
+- Saves made inside a game can be taken out of its disk and put back (**Save data > Files on disk**).
 
 **Sound**
 - Separate volume per game for FM, SSG, rhythm, ADPCM, PCM86 and CD audio.
-- Built-in MIDI: General MIDI through a SoundFont, and MT-32 / CM-32L. You supply the SoundFont or ROMs.
+- Built-in MIDI: General MIDI through a SoundFont, and MT-32 / CM-32L. The SoundFont and ROMs are not included. Choose your own files in **Select game > + Add game > Import sound files** and they are put in the right folder.
 
 **Display**
 - Integer scaling, aspect modes and CRT effects; on square screens you can move the picture.
-- On dual-screen devices the bottom screen is a control panel, or stays free for another app such as a guide.
+- On dual-screen devices the bottom screen is a control panel, or stays free for another app such as a guide. Burn-in protection turns the bottom screen off when it is not being used.
+- Snow falls behind the menus. Change it or turn it off in **Settings > Menu & Fonts > Background effect**.
 
 **Controls and fonts**
 - Gamepad, touch and keyboard, all remappable ([controls](docs/controls.md)).
+- Touch buttons can be dragged; their size is in the settings. In mouse games the screen works as a trackpad.
 - Menus in English, Japanese and Korean. Turn your own TTF/OTF into a PC-98 font inside the app.
+- Put a `.bmp` with the same name in the same folder as the game image (PC-98 font BMP, anex86 format, 524,350 bytes) and it is used automatically (`game.bmp` next to `game.hdi`).
+- Make a `covers` folder inside your games folder and put a `.png` with the same name as the game file in it; it is shown as the cover in the information box (`covers/game.png` for `game.hdi`).
+- In a `db` folder, a file named `my_games.ini` is read last and wins over the others.
 
 ## FAQ
 
@@ -64,14 +74,24 @@ English · [한국어](README.ko.md) · [日本語](README.ja.md)
 Use Add game > Refresh list. If your games are elsewhere, choose that folder in Add game > Set game folder.
 </details>
 
+<details><summary>I moved to a newer patch. What about my saves?</summary>
+
+Replace the disk image with the new one first, pick the game, and follow these steps.
+
+1. Take your saves out with **Save data > Files on disk > Take out all changed files**. Files that look like they came from the earlier version are left out. If the game keeps its saves inside one of them (Dinosaur does), choose that file in the list and take it out separately.
+2. Choose **This game > Reset disks (deletes saves)**. **This deletes the saves made inside the game, so check that step 1 worked first.**
+3. Put the files back in **Files on disk**.
+4. Start the game with **From start** and load your save inside the game. Do not choose **Continue** for a place saved before the move: it brings the old disk back, and the saves you moved will not be there.
+</details>
+
 <details><summary>No sound, or it sounds wrong</summary>
 
-Try another **FM board response** in This game > This-game settings > Sound (Auto / Force on / Legacy). If only the rhythm is missing, put your own `2608_bd/sd/top/hh/tom/rim.wav` in `res/rhythm/`; those files are not included.
+Try another **FM board response** in This game > This-game settings > Sound > Channel volumes (Auto / Force on / Legacy). If only the rhythm is missing, put your own `2608_bd/sd/top/hh/tom/rim.wav` in `res/rhythm/` (Windows) or `Kyuhachi/rhythm/` (Android); those files are not included.
 </details>
 
 <details><summary>A game runs too fast, or stops when a voice should play</summary>
 
-Change the CPU speed in This-game settings > System. If it stops at CD voices, raise it. Known cases are listed in [game-specific fixes](docs/GAME_FIXES.en.md).
+Change the CPU speed in This-game settings > Speed. If it stops at CD voices, raise it. Known cases are listed in [game-specific fixes](docs/GAME_FIXES.en.md).
 </details>
 
 <details><summary>AYN Thor: the pad stops working after I touch the bottom screen</summary>

@@ -21,7 +21,16 @@ static void gh_png(const char * path, const uint32_t * fb, int w, int h) {
     gh_log("png: wrote %s (%dx%d)", path, w, h);
 }
 
+static unsigned gh_src_bpp = 32;   /* K-409: IBM PC 의 15 · 16비트 색 화면은 줄도 그 꼴로 온다. 나머지는 32 */
+extern bool gh_w98_hidden(void);
 static void gh_drawline(const void * src) {
+    if (gh_w98_hidden()) { if (gApp.cury >= 0 && gApp.cury < gApp.fbh && gApp.fbw > 0) memset(&gApp.fb[(size_t)gApp.cury * gApp.fbw], 0, (size_t)gApp.fbw * 4); gApp.cury++; return; }
+    if (kh88_drawline_apply(src)) { gApp.cury++; return; }	/* K-358: PC88 picture instead of the sleeping PC-98 guest (cury++ is ours to keep) */
+    if ((gh_src_bpp == 15 || gh_src_bpp == 16) && gApp.cury >= 0 && gApp.cury < gApp.fbh && gApp.fbw > 0) {
+        const uint16_t * q = (const uint16_t *)src; uint32_t * o = &gApp.fb[(size_t)gApp.cury * gApp.fbw];
+        for (int x = 0; x < gApp.fbw; x++) { const uint32_t v = q[x], b = v & 31u, g = gh_src_bpp == 16 ? (v >> 5) & 63u : ((v >> 5) & 31u) * 2u + ((v >> 9) & 1u), c = gh_src_bpp == 16 ? v >> 11 : (v >> 10) & 31u;
+            o[x] = 0xFF000000u | ((c << 3 | c >> 2) << 16) | ((g << 2 | g >> 4) << 8) | (b << 3 | b >> 2); }
+        gApp.cury++; return; }
     if (gApp.cury >= 0 && gApp.cury < gApp.fbh && gApp.fbw > 0) memcpy(&gApp.fb[(size_t)gApp.cury * gApp.fbw], src, (size_t)gApp.fbw * 4);
     gApp.cury++;
 }
@@ -120,12 +129,18 @@ static void gh_win_apply(int m, bool osd) {   /* m>0: 배율 · m==0: 사용자 
     if (osd) { char b[64]; if (m > 0) snprintf(b, sizeof b, phr_("창 x%d (%dx%d)"), m, w, h); else snprintf(b, sizeof b, phr_("창 사용자 지정 (%dx%d)"), w, h); gh_osd(b); }
 }
 static void gh_titlebar_event(const SDL_Event * e);   /* t52a (#54/#55) */
+#ifdef _WIN32
+#include <SDL_syswm.h>   /* K-422: gh_ev_watch asks Windows itself whether the window is maximized */
+#endif
 static int SDLCALL gh_ev_watch(void *, SDL_Event * e) {
     gh_titlebar_event(e);
     kha_ev_watch(e);
     if (e->type != SDL_WINDOWEVENT || (e->window.event != SDL_WINDOWEVENT_SIZE_CHANGED && e->window.event != SDL_WINDOWEVENT_RESIZED) || !gApp.win) return 0;
     int w = e->window.data1, h = e->window.data2; unsigned now = SDL_GetTicks();
     if (!gh_win_userresize(w, h, SDL_GetWindowFlags(gApp.win), gApp.wm_ew, gApp.wm_eh, now, gApp.wm_expect_until)) return 0;
+#ifdef _WIN32
+    { SDL_SysWMinfo wi; SDL_VERSION(&wi.version); if (SDL_GetWindowWMInfo(gApp.win, &wi) && wi.subsystem == SDL_SYSWM_WINDOWS && IsZoomed(wi.info.win.window)) return 0; }   /* K-422: the size comes before the MAXIMIZED flag. Kept as the user's own size it made the window as big as the screen for good */
+#endif
     int m = 0; for (int k = 1; k <= ui::Ui::WMN; k++) if (w == 640 * k && h == 480 * k) m = k;   /* 끌다가 정확히 배율 크기가 되면 배율로 */
     gApp.ui_.wmult = m; gApp.ui_.winw = w; gApp.ui_.winh = h; gApp.winw = w; gApp.winh = h; gApp.wm_dirty = true; gApp.wm_last = now; gApp.ui_.dirty = true;
     return 0;
@@ -263,6 +278,7 @@ static bool gl_init_all(void) {   /* 메인 스레드, 컨텍스트 current 상�
 static inline int gl_vpos_eff(int dw, int dh) {
     int vp = (int)gApp.vpos;
     if (vp == 0 && dw > 0 && dh > 0 && dw * 10 >= dh * 9 && dw * 10 <= dh * 11) vp = 1;
+    if (vp == 0 && ts3::g_top) vp = 1;   /* K-420: tall screen, touch controls below the picture */
     return vp;
 }
 static bool k344_sq(void) {   /* K-344: 설정 줄을 보일지 — gl_vpos_eff 와 같은 문턱 */
@@ -289,12 +305,14 @@ static int gl_bezel_m(int dw, int dh) {
 }
 static void gl_rect(int dw, int dh, int w, int h, int fit, int & x, int & y, int & rw, int & rh) {
     const int m = gl_bezel_m(dw, dh); gl_rect_raw(dw - 2 * m, dh - 2 * m, w, h, fit, x, y, rw, rh); x += m; y += m;
+    { int sdx = 0, sdy = 0; kh_burn_shift_for_rect(dw, dh, x, y, rw, rh, sdx, sdy); x += sdx; y += sdy; }   /* K-367: 픽셀 미세이동 - 여백 안에서만 (변환 경로도 같은 gl_rect 라 좌표가 함께 맞는다) */
 }
 /* t848: 오버레이가 놓이는 틀. 16:10 이어도 오버레이는 4:3 틀(= 4:3 일 때 그림이 놓이는 사각형)에 고정 — 그림만 위/가운데/아래로 움직인다. 나머지 비율은 그림 사각형 그대로 */
 static void gl_ovrect(int dw, int dh, int fit, int sx, int sy, int srw, int srh, int & x, int & y, int & rw, int & rh) {
-    if (fit == FIT_1610) { int w_ = dh * 8 / 5, h_ = dh; if (w_ > dw) { w_ = dw; h_ = dw * 5 / 8; } rw = w_; rh = h_; x = (dw - rw) / 2; y = (dh - rh) / 2; return; }   /* v076p: 오버레이는 4:3 틀이 아니라 화면(16:10 전체) 기준 */
+    if (ts3::g_top && kbov::g_vis && srw > 0) { rw = dw; rh = dw * 5 / 8; x = 0; y = dh - rh; if (y < 0) y = 0; return; }   /* K-420: the keyboard sits at the bottom edge */
+    if (fit == FIT_1610) { int w_ = dh * 8 / 5, h_ = dh; if (w_ > dw) { w_ = dw; h_ = dw * 5 / 8; } rw = w_; rh = h_; x = (dw - rw) / 2; y = (dh - rh) / 2; { int sdx = 0, sdy = 0; kh_burn_shift_for_rect(dw, dh, x, y, rw, rh, sdx, sdy); x += sdx; y += sdy; } return; }   /* v076p: 오버레이는 4:3 틀이 아니라 화면(16:10 전체) 기준 · K-367: 그림과 같이 미세이동 */
     if (fit == FIT_43 && gl_vpos_eff(dw, dh) == 1 && srw > 0 && srh > 0 && dh - (sy + srh) >= srw * 5 / 8 / 4) {   /* K-247 수정: 그림 아래 남은 높이로 판단(세로 이동 vofs 로 그림이 움직여도 오버레이 틀이 따라가지 않게) */   /* K-245: 4:3 을 위에 붙였고 아래에 오버레이 줄이 들어갈 만큼 남으면, 오버레이는 화면 맨 아래에 붙은 16:10 틀(그림 아래 검은 영역에 버튼이 놓임) */
-        rw = srw; rh = srw * 5 / 8; x = sx; y = dh - rh; if (y < 0) y = 0; return; }
+        rw = srw; rh = srw * 5 / 8; x = sx; y = dh - rh; if (y < 0) y = 0; { int sdx = 0, sdy = 0; kh_burn_shift_for_rect(dw, dh, x, y, rw, rh, sdx, sdy); y += sdy; } return; }   /* K-367: x 는 이미 어긋난 그림 x(sx)라 그대로, y만 같은 양 */
     x = sx; y = sy; rw = srw; rh = srh;
 }
 static void khd_gl_hook(void);   /* v076b: 아래 화면 조작판 (kh_dualpanel.h) */
@@ -317,12 +335,12 @@ static int SDLCALL gl_thread(void *) {
             static int ldw_ = 0, ldh_ = 0; static bool ldrawn_ = false;
             const bool anim_ = gApp.beamv > 0.0f || gApp.breathv > 0.0f || gApp.glowpv > 0.0f || gApp.persms > 0;
             static unsigned vs_lastnf_ = 0; if (nf) vs_lastnf_ = SDL_GetTicks();
-            if (ldrawn_ && !nf && !ov_dirty && !gApp.boot_tick && !gApp.shot_req && !anim_ && dw == ldw_ && dh == ldh_) { khd_gl_hook(); const unsigned nowv_ = SDL_GetTicks(); const unsigned since_nf_ = nowv_ - vs_lastnf_; SDL_Delay(since_nf_ < 250u ? 8 : 100); continue; }   /* K-102: 런처 전용(!boot_tick) 바쁜 대기 완화 4ms -> 100ms (K-102). 게임 중엔 이 분기 미진입(boot_tick!=0)이라 타이밍 불변. 아래 화면 갱신(khd_gl_hook, 1초 스로틀 kh_dualpanel.h: hook)은 그대로 (K-096 동치). K-108: 최근 250ms 안에 올린 프레임이 있으면 8ms로 깨워 20fps 합성을 제때 올림(별 켜짐), 없으면 100ms 그대로(별 끄기 2fps 저전력). */
+            if (ldrawn_ && !nf && !ov_dirty && !gApp.boot_tick && !gApp.shot_req && !anim_ && dw == ldw_ && dh == ldh_ && !kh_burn_upper_needs_draw(SDL_GetTicks())) { khd_gl_hook(); const unsigned nowv_ = SDL_GetTicks(); const unsigned since_nf_ = nowv_ - vs_lastnf_; SDL_Delay(since_nf_ < 250u ? 8 : 100); continue; }   /* K-102: 런처 전용(!boot_tick) 바쁜 대기 완화 4ms -> 100ms (K-102). 게임 중엔 이 분기 미진입(boot_tick!=0)이라 타이밍 불변. 아래 화면 갱신(khd_gl_hook, 1초 스로틀 kh_dualpanel.h: hook)은 그대로 (K-096 동치). K-108: 최근 250ms 안에 올린 프레임이 있으면 8ms로 깨워 20fps 합성을 제때 올림(별 켜짐), 없으면 100ms 그대로(별 끄기 2fps 저전력). · K-367: 어둡기/미세이동 단계가 바뀌면 그린다 */
             ldw_ = dw; ldh_ = dh; ldrawn_ = true;
             ldw_ = dw; ldh_ = dh; ldrawn_ = true;
         }
         glViewport(0, 0, dw, dh); glClearColor(0, 0, 0, 1); glClear(GL_COLOR_BUFFER_BIT);
-        int sx = 0, sy = 0, srw = 0, srh = 0;
+        int sx = 0, sy = 0, srw = 0, srh = 0; int burn_dx = 0, burn_dy = 0;   /* K-367 */
         if (cw > 0 && ch > 0 && gApp.rbuf.size() >= (size_t)cw * ch) {
             glBindTexture(GL_TEXTURE_2D, gApp.tex_gl);
             const uint64_t pd_t0 = pdg::now_us(); const bool pd_up = (cw != tw || ch != th) || nf;   /* #P2 */
@@ -334,6 +352,7 @@ static int SDLCALL gl_thread(void *) {
             const GProg & P = (sh == SH_CRT && gApp.phos_gl && (gApp.beamv > 0.0f || gApp.breathv > 0.0f || gApp.glowpv > 0.0f)) ? gApp.prog_ph : gApp.prog[sh];
             int x, y, rw, rh; gl_rect(dw, dh, cw, ch, fit, x, y, rw, rh);
             sx = x; sy = y; srw = rw; srh = rh;
+            { static int bdx_ = 9999, bdy_ = 9999; const int bm_ = gl_bezel_m(dw, dh); int ux, uy, urw, urh; gl_rect_raw(dw - 2 * bm_, dh - 2 * bm_, cw, ch, fit, ux, uy, urw, urh); ux += bm_; uy += bm_; kh_burn_shift_for_rect(dw, dh, ux, uy, urw, urh, burn_dx, burn_dy); if (kh_burn_enabled() && (burn_dx != bdx_ || burn_dy != bdy_)) { bdx_ = burn_dx; bdy_ = burn_dy; gh_log("BURN shift x=%d y=%d", burn_dx, burn_dy); } }   /* K-367: 미세이동 기록 */
             glViewport(x, dh - y - rh, rw, rh);   /* t850: gl_rect 의 y 는 위=0, GL 은 아래=0 */
             GLint filt = P.linear ? GL_LINEAR : GL_NEAREST;
             glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, filt); glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, filt);
@@ -432,6 +451,28 @@ static int SDLCALL gl_thread(void *) {
                 glDisable(GL_BLEND); glBindTexture(GL_TEXTURE_2D, gApp.tex_gl);
             }
         }
+        if (gApp.boot_tick && dw > 0 && dh > 0 && gApp.prog_ov.ok) {   /* K-420: simple touch layout, one small texture per sprite */
+            static GLuint tt_[20]; static ts3::Item tk_[20]; static ts3::Frame tf_; { std::lock_guard<std::mutex> lk_(ts3::g_fm); tf_ = ts3::g_frame; }
+            if (tf_.n > 0) {
+                glEnable(GL_BLEND); glBlendFunc(GL_ONE, GL_ONE_MINUS_SRC_ALPHA); F.UseProgram(gApp.prog_ov.p); if (gApp.prog_ov.uTex >= 0) F.Uniform1i(gApp.prog_ov.uTex, 0);
+                F.BindBuffer(GL_ARRAY_BUFFER, gApp.vbo); F.EnableVertexAttribArray(0); F.EnableVertexAttribArray(1); F.VertexAttribPointer(0, 2, GL_FLOAT, 0, 16, (const void *)0); F.VertexAttribPointer(1, 2, GL_FLOAT, 0, 16, (const void *)8);
+                bool used_[20] = { false };
+                for (int i = 0; i < tf_.n; i++) {
+                    ts3::Item it_ = tf_.it[i]; const int px_ = it_.x, py_ = it_.y; it_.x = it_.y = 0; if (it_.w <= 0 || it_.h <= 0) continue;
+                    int s_ = -1; for (int q = 0; q < 20 && s_ < 0; q++) if (tt_[q] && !memcmp(&tk_[q], &it_, sizeof it_)) s_ = q;   /* same picture already painted */
+                    if (s_ < 0) {
+                        for (int q = 0; q < 20 && s_ < 0; q++) if (!tt_[q]) s_ = q;
+                        for (int q = 0; q < 20 && s_ < 0; q++) { bool want_ = used_[q]; for (int r = i + 1; r < tf_.n && !want_; r++) { ts3::Item o_ = tf_.it[r]; o_.x = o_.y = 0; want_ = !memcmp(&tk_[q], &o_, sizeof o_); } if (!want_) s_ = q; }
+                        if (s_ < 0) continue;
+                        if (!tt_[s_]) { glGenTextures(1, &tt_[s_]); glBindTexture(GL_TEXTURE_2D, tt_[s_]); glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE); glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE); glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_NEAREST); glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_NEAREST); }
+                        else glBindTexture(GL_TEXTURE_2D, tt_[s_]);
+                        ts3::Spr sp_; ts3::paint(it_, sp_); glTexImage2D(GL_TEXTURE_2D, 0, GH_INTFMT, sp_.w, sp_.h, 0, GH_PIXFMT, GL_UNSIGNED_BYTE, gh_up(sp_.px, (size_t)sp_.w * sp_.h, sw)); tk_[s_] = it_;
+                    } else glBindTexture(GL_TEXTURE_2D, tt_[s_]);
+                    used_[s_] = true; glViewport(px_, dh - py_ - it_.h, it_.w, it_.h); glDrawArrays(GL_TRIANGLE_STRIP, 0, 4);
+                }
+                glDisable(GL_BLEND); glViewport(0, 0, dw, dh); glBindTexture(GL_TEXTURE_2D, gApp.tex_gl);
+            }
+        }
         if (!gApp.shot_req && gApp.ui_.g.touchfx > 0 && srw > 0 && dw > 0 && dh > 0 && gApp.prog_ov.ok) {   /* kx-touch: 터치 표시 */
             static GLuint tx_tex = 0; tfx::g_win = gApp.win;
 #if defined(__ANDROID__)
@@ -456,11 +497,22 @@ static int SDLCALL gl_thread(void *) {
                 for (int ti = 0; ti < tn; ti++) {
                     static uint32_t tsp[128 * 128]; if (tu) tfx::sprite_user(tsp, tv[ti].age, tv[ti].rel); else if (gApp.ui_.g.touchfx == 2) tfx::sprite_bf(tsp, tv[ti].age, tv[ti].rel); else tfx::sprite(tsp, tv[ti].age, tv[ti].rel);
                     static std::vector<uint32_t> tsv; glTexImage2D(GL_TEXTURE_2D, 0, GH_INTFMT, spw, sph, 0, GH_PIXFMT, GL_UNSIGNED_BYTE, gh_up(std::vector<uint32_t>(tsp, tsp + (size_t)spw * sph), (size_t)spw * sph, tsv));   /* 안드 GLES2: GL_RGBA8/BGRA 직업로드는 텍스처 불완전 → 검정 네모. 오버레이와 같은 gh_up 경로 */
-                    glViewport((int)(tv[ti].x * (float)dw) - tvw / 2, dh - (int)(tv[ti].y * (float)dh) - tvh / 2, tvw, tvh);
+                    glViewport((int)(tv[ti].x * (float)dw) - tvw / 2 + burn_dx, dh - (int)(tv[ti].y * (float)dh) - tvh / 2 - burn_dy, tvw, tvh);   /* K-367: 터치 표시도 그림과 같이 */
                     glDrawArrays(GL_TRIANGLE_STRIP, 0, 4);
                 }
                 glViewport(0, 0, dw, dh); glDisable(GL_BLEND); glBindTexture(GL_TEXTURE_2D, gApp.tex_gl);
             }
+        }
+        kh_burn_upper_eval(SDL_GetTicks());   /* K-367: 어둡기 판정 (게임 중·게임 중 메뉴·답해야 하는 창에서는 켜지지 않음) */
+        if (g_burn.upper_dim && dw > 0 && dh > 0 && gApp.prog_ov.ok) {   /* K-367: 밝기 1/5 - 검은 알파 80% 사각형을 맨 위에 */
+            static GLuint dim_tex = 0; static std::vector<uint32_t> dim_sw;
+            if (dim_tex == 0) { glGenTextures(1, &dim_tex); glBindTexture(GL_TEXTURE_2D, dim_tex); glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE); glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE); glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_NEAREST); glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_NEAREST); std::vector<uint32_t> one(1, 0xCC000000u); glTexImage2D(GL_TEXTURE_2D, 0, GH_INTFMT, 1, 1, 0, GH_PIXFMT, GL_UNSIGNED_BYTE, gh_up(one, 1, dim_sw)); }
+            glViewport(0, 0, dw, dh); glBindTexture(GL_TEXTURE_2D, dim_tex); glEnable(GL_BLEND); glBlendFunc(GL_ONE, GL_ONE_MINUS_SRC_ALPHA);
+            F.UseProgram(gApp.prog_ov.p); if (gApp.prog_ov.uTex >= 0) F.Uniform1i(gApp.prog_ov.uTex, 0);
+            F.BindBuffer(GL_ARRAY_BUFFER, gApp.vbo); F.EnableVertexAttribArray(0); F.EnableVertexAttribArray(1);
+            F.VertexAttribPointer(0, 2, GL_FLOAT, 0, 16, (const void *)0); F.VertexAttribPointer(1, 2, GL_FLOAT, 0, 16, (const void *)8);
+            glDrawArrays(GL_TRIANGLE_STRIP, 0, 4);
+            glDisable(GL_BLEND); glBindTexture(GL_TEXTURE_2D, gApp.tex_gl);
         }
         if (gApp.shot_req) {
             int r0x = 0, r0y = 0, rwd = dw, rht = dh;
@@ -474,6 +526,7 @@ static int SDLCALL gl_thread(void *) {
             gApp.shot_req = 0;
         }
         { static uint64_t pv_ = 0; static bool mo_ = false; static unsigned mc_ = 0; static int gn_ = 0; const double fq_ = (double)SDL_GetPerformanceFrequency(); const uint64_t s0_ = SDL_GetPerformanceCounter(); SDL_GL_SwapWindow(gApp.win); const uint64_t s1_ = SDL_GetPerformanceCounter(); khd_gl_hook(); const uint64_t s2_ = SDL_GetPerformanceCounter(); if (mo_ && !gApp.menu_open) mc_ = SDL_GetTicks(); mo_ = gApp.menu_open; if ((gApp.menu_open || (mc_ && SDL_GetTicks() - mc_ < 1000u)) && gn_ < 6000) { gn_++; gh_log("GL upper swap=%.1f hook=%.1f dt=%.1f new=%d", (double)(s1_ - s0_) * 1000.0 / fq_, (double)(s2_ - s1_) * 1000.0 / fq_, pv_ ? (double)(s0_ - pv_) * 1000.0 / fq_ : 0.0, gApp.pub_new ? 1 : 0); } pv_ = s0_; }   /* v076zm 진단 */
+        kh_burn_upper_mark_drawn(SDL_GetTicks());   /* K-367 */
         if (!gApp.vsync) SDL_Delay(8);
     }
     SDL_GL_MakeCurrent(gApp.win, NULL);
@@ -485,7 +538,8 @@ void RENDER_SetSize(Bitu width, Bitu height, Bitu bpp, float fps, double scrn_ra
     TempLineFree(); TempLineAlloc((unsigned)width);
     gh_log("RENDER_SetSize %ux%u bpp=%u fps=%.3f ratio=%.4f", (unsigned)width, (unsigned)height, (unsigned)bpp, fps, scrn_ratio);
     gApp.fps = fps;
-    if (bpp != 32) gh_log("WARN: bpp %u not supported by host sink", (unsigned)bpp);
+    gh_src_bpp = (unsigned)bpp;
+    if (bpp != 32 && bpp != 15 && bpp != 16) gh_log("WARN: bpp %u not supported by host sink", (unsigned)bpp);
     gApp.fbw = (int)width; gApp.fbh = (int)height; gApp.fb.assign((size_t)gApp.fbw * gApp.fbh, 0);
     RENDER_DrawLine = gh_drawline;
     if (!gApp.headless && gApp.use_gl) {

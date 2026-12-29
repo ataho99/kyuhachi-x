@@ -1,6 +1,26 @@
 #pragma once
 /* screens/lang.h -- S8a: S_LANG screen. Code moved unchanged from kh_ui.h (members of struct Ui, defined out of line). */
 inline void Ui::d_lang(Canvas & c) {
+    if (pb_on(c, in_game)) {   /* K-387: 아래 화면 큰 단추 꼴 (언어 지정) */
+        std::vector<PBRow> pr;
+        for (size_t i = 0; i < lang_gid.size(); i++) { int gi = gidx_of(lang_gid[i]); PBRow w; w.hit = (int)i;
+            if (gi < 0) { w.a = phr_("(없음)"); w.dim = true; }
+            else { const UiGame & g = games[gi]; w.a = fit(short_of(g), 150) + "  " + (g.lang == "ko" ? std::string(phr_("한글판")) : g.lang == "jp" ? std::string(phr_("원판")) : std::string(phr_("미분류"))); if (!g.lang_exp.empty()) w.col = YL; }
+            pr.push_back(w); }
+        if (pr.empty()) { PBRow w; w.a = phr_("(대상 없음)"); w.dim = true; w.hit = -1; pr.push_back(w); }
+        std::vector<std::string> hd = { phr_("작품 언어") };
+        std::vector<std::string> ft;
+        { int gi = (sel >= 0 && sel < (int)lang_gid.size()) ? gidx_of(lang_gid[sel]) : -1;
+          if (gi >= 0) { const UiGame & g = games[gi];
+              ft.push_back(g.title);
+              ft.push_back(std::string(phr_("언어")) + ": " + lang_label(g));
+              ft.push_back(std::string(phr_("분류 근거")) + ": " + (!g.lang_exp.empty() ? std::string(phr_("사용자 지정")) : !g.lang.empty() ? std::string(phr_("gamedb 와 sha1 일치")) : std::string(phr_("근거 없음 (미분류)"))));
+              std::string w = (sel < (int)lang_why.size()) ? lang_why[sel] : std::string(); if (!w.empty()) ft.push_back(w);
+              ft.push_back(phr_("한글판 → 한글 글꼴 / 원판 → 일본어 글꼴")); } }
+        ft.push_back(dkey(phr_("{○} 또는 ←→:미분류 → 한글판 → 원판 일본어 순으로 바꿉니다.")));
+        ft.push_back(phr_("저장 위치: 작품 폴더의 user.ini [game] game_lang= (미분류면 지움)."));
+        pb_draw(*this, c, pr, sel, hd, ft); return;
+    }
     titlebar(c, phr_("언어 지정"));
     rbox(c, 16, 24, 288, 224, WH, phr_("작품 언어"));
     std::vector<std::string> r; std::vector<uint32_t> col;

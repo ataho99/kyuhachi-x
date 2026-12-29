@@ -1,5 +1,6 @@
 /* platform/plat_fs.h -- 파일·폴더 (S3). 경로는 호출부가 쓰던 「시스템 문자열(ANSI)」 그대로 받는다. Windows 구현 = 같은 API 호출. */
 #pragma once
+#include <cerrno>
 #include <string>
 #include <stdint.h>
 #include <functional>
@@ -63,6 +64,8 @@ struct DirEnt { std::string name; bool is_dir; uint32_t size_hi, size_lo; };
 #if defined(_WIN32)
 inline bool exists(const std::string & p) { return GetFileAttributesA(p.c_str()) != INVALID_FILE_ATTRIBUTES; }
 inline bool exists(const char * p) { return GetFileAttributesA(p) != INVALID_FILE_ATTRIBUTES; }
+/* K-409: true only when the name is really not there. "There but cannot be read" (no permission, held by another program, card not ready) must never be taken for "new". */
+inline bool absent(const std::string & p) { if (GetFileAttributesA(p.c_str()) != INVALID_FILE_ATTRIBUTES) return false; const DWORD e = GetLastError(); return e == ERROR_FILE_NOT_FOUND || e == ERROR_PATH_NOT_FOUND; }
 inline void mkdir(const std::string & p) { CreateDirectoryA(p.c_str(), NULL); }
 inline bool make_dir(const std::string & p) { return CreateDirectoryA(p.c_str(), NULL) || GetLastError() == ERROR_ALREADY_EXISTS; }
 inline bool remove_file(const std::string & p) { return DeleteFileA(p.c_str()) != 0; }
@@ -139,6 +142,8 @@ inline void list_dir_acp(const std::string & dir, std::vector<std::string> & fil
 /* S9e-N 4: POSIX bodies of the calls the app layer makes. Same names, same results as the Windows bodies above. */
 inline bool exists(const std::string & p) { struct stat st; return stat(p.c_str(), &st) == 0; }
 inline bool exists(const char * p) { struct stat st; return stat(p, &st) == 0; }
+/* K-409: true only when the name is really not there (see the Windows one) */
+inline bool absent(const std::string & p) { struct stat st; errno = 0; return stat(p.c_str(), &st) != 0 && (errno == ENOENT || errno == ENOTDIR); }
 /* K-018j2: POSIX — narrow is the system string already, same call (no change). */
 inline FILE * fopen_any_rb(const std::string & p) { return fopen(p.c_str(), "rb"); }
 inline FILE * fopen_any_wb(const std::string & p) { return fopen(p.c_str(), "wb"); }
@@ -152,7 +157,7 @@ inline bool set_cwd(const std::string & p) { return chdir(p.c_str()) == 0; }
 inline bool copy_file(const std::string & a, const std::string & b, bool fail_if_exists) {
     if (fail_if_exists && exists(b)) return false;
     FILE * in = fopen(a.c_str(), "rb"); if (!in) return false; FILE * out = fopen(b.c_str(), "wb"); if (!out) { fclose(in); return false; }
-    char buf[65536]; size_t n; bool ok = true; while ((n = fread(buf, 1, sizeof buf, in)) > 0) if (fwrite(buf, 1, n, out) != n) { ok = false; break; }
+    std::vector<char> buf(65536); size_t n; bool ok = true; while ((n = fread(buf.data(), 1, buf.size(), in)) > 0) if (fwrite(buf.data(), 1, n, out) != n) { ok = false; break; }
     fclose(in); if (fclose(out) != 0) ok = false; return ok;
 }
 inline bool stat_file(const std::string & p, FileInfo & fi) {

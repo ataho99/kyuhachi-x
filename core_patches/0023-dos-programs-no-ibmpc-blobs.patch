@@ -1,0 +1,117 @@
+--- a/dos/dos_programs.cpp	2026-12-26 12:28:26.159026899 +0900
++++ b/dos/dos_programs.cpp	2026-12-26 12:28:26.159026899 +0900
+@@ -10249,28 +10249,18 @@
+ 	VFILE_RegisterBuiltinFileBlob(bfb_DEBUG_EXE, "/DOS/");
+ 	VFILE_RegisterBuiltinFileBlob(bfb_MOVE_EXE, "/DOS/");
+ 	VFILE_RegisterBuiltinFileBlob(bfb_FIND_EXE, "/DOS/");
+-	VFILE_RegisterBuiltinFileBlob(bfb_FCBS_COM, "/DOS/");
+-	VFILE_RegisterBuiltinFileBlob(bfb_FILES_COM, "/DOS/");
+-	VFILE_RegisterBuiltinFileBlob(bfb_LASTDRIV_COM, "/DOS/");
+-	VFILE_RegisterBuiltinFileBlob(bfb_REPLACE_EXE, "/DOS/");
+ 	VFILE_RegisterBuiltinFileBlob(bfb_SORT_EXE, "/DOS/");
+ 	VFILE_RegisterBuiltinFileBlob(bfb_XCOPY_EXE, "/DOS/");
+ 	VFILE_RegisterBuiltinFileBlob(bfb_APPEND_EXE, "/DOS/");
+-	VFILE_RegisterBuiltinFileBlob(bfb_DEVICE_COM, "/DOS/");
+-	VFILE_RegisterBuiltinFileBlob(bfb_BUFFERS_COM, "/DOS/");
+ 	VFILE_RegisterBuiltinFileBlob(bfb_CHKDSK_EXE, "/DOS/");
+ 	VFILE_RegisterBuiltinFileBlob(bfb_COMP_COM, "/DOS/");
+ 	VFILE_RegisterBuiltinFileBlob(bfb_FC_EXE, "/DOS/");
+ # if C_IPX
+ 	if (addipx) PROGRAMS_MakeFile("IPXNET.COM",IPXNET_ProgramStart,"/SYSTEM/");
+ # endif
+-	if (addovl) VFILE_RegisterBuiltinFileBlob(bfb_GLIDE2X_OVL, "/SYSTEM/");
+ #endif
+ 
+ 	if (addne2k) {
+-#if !defined(OSFREE)
+-		VFILE_RegisterBuiltinFileBlob(bfb_NE2000_COM, "/SYSTEM/");
+-#endif
+ #if defined(C_SDL_NET) || defined(C_SDL2_NET)
+ 		PROGRAMS_MakeFile("ETHNET.COM",ETHNET_ProgramStart,"/SYSTEM/");
+ #endif
+@@ -10279,66 +10269,15 @@
+ 	/* These are IBM PC/XT/AT ONLY. They will not work in PC-98 mode. */
+ 	if (!IS_PC98_ARCH) {
+ #if !defined(OSFREE)
+-		VFILE_RegisterBuiltinFileBlob(bfb_SYS_COM, "/DOS/"); /* may rely on INT 13h or IBM PC specific functions and layout */
+-		VFILE_RegisterBuiltinFileBlob(bfb_FORMAT_EXE, "/DOS/"); /* does not work in PC-98 mode */
+-		VFILE_RegisterBuiltinFileBlob(bfb_DEFRAG_EXE, "/DOS/"); /* relies on IBM PC CGA/EGA/VGA alphanumeric display memory */
+-		VFILE_RegisterBuiltinFileBlob(bfb_FDISK_EXE, "/BIN/"); /* relies on IBM PC INT 13h */
+-		VFILE_RegisterBuiltinFileBlob(bfb_HEXMEM16_EXE, "/DEBUG/");
+-		VFILE_RegisterBuiltinFileBlob(bfb_HEXMEM32_EXE, "/DEBUG/");
+-		VFILE_RegisterBuiltinFileBlob(bfb_DOSIDLE_EXE, "/BIN/");
+-		VFILE_RegisterBuiltinFileBlob(bfb_DOS32A_EXE, "/BIN/");
+-		VFILE_RegisterBuiltinFileBlob(bfb_DOS4GW_EXE, "/BIN/");
+-		VFILE_RegisterBuiltinFileBlob(bfb_CDPLAY_EXE, "/BIN/");
+-		VFILE_RegisterBuiltinFileBlob(bfb_CDPLAY_TXT, "/BIN/");
+-		VFILE_RegisterBuiltinFileBlob(bfb_CDPLAY_ZIP, "/BIN/");
+-		VFILE_RegisterBuiltinFileBlob(bfb_DOSMID_EXE, "/BIN/");
+-		VFILE_RegisterBuiltinFileBlob(bfb_MPXPLAY_EXE, "/BIN/");
+-		VFILE_RegisterBuiltinFileBlob(bfb_ZIP_EXE, "/BIN/");
+-		VFILE_RegisterBuiltinFileBlob(bfb_UNZIP_EXE, "/BIN/");
+-		VFILE_RegisterBuiltinFileBlob(bfb_EMSMAGIC_COM, "/BIN/");
+-		VFILE_RegisterBuiltinFileBlob(bfb_DISKCOPY_EXE, "/DOS/");
+-		VFILE_RegisterBuiltinFileBlob(bfb_CWSDPMI_EXE, "/BIN/");
+-		VFILE_RegisterBuiltinFileBlob(bfb_PRINT_COM, "/DOS/");
+-
+-		/* It appears the latest EDIT.COM requires a 386, and it does not bother
+-		 * to detect if the CPU is a 386. If you run this program for 286 and lower
+-		 * you get a crash. */
++		/* Kyuhachi 0023: the IBM PC only programs (DOS4GW, 4DOS, MPXPLAY, ...) are left out; this player always boots as a PC-98 */
+ 		if (CPU_ArchitectureType >= CPU_ARCHTYPE_386)
+ 			VFILE_RegisterBuiltinFileBlob(bfb_EDIT_COM, "/DOS/");
+-
+-		VFILE_RegisterBuiltinFileBlob(bfb_LICENSE_TXT, "/4DOS/");
+-		VFILE_RegisterBuiltinFileBlob(bfb_EXAMPLES_BTM, "/4DOS/");
+-		VFILE_RegisterBuiltinFileBlob(bfb_BATCOMP_EXE, "/4DOS/");
+-		VFILE_RegisterBuiltinFileBlob(bfb_OPTION_EXE, "/4DOS/");
+-		VFILE_RegisterBuiltinFileBlob(bfb_4HELP_EXE, "/4DOS/");
+-		VFILE_RegisterBuiltinFileBlob(bfb_4DOS_HLP, "/4DOS/");
+-		VFILE_RegisterBuiltinFileBlob(bfb_4DOS_COM, "/4DOS/");
+ #endif
+ 	}
+ #if !defined(OSFREE)
+ 	if (prepared) VFILE_Register("4DOS.INI",(uint8_t *)i4dos_data,(uint32_t)strlen(i4dos_data), "/4DOS/");
+ #endif
+ 
+-#if !defined(OSFREE)
+-	if (IS_VGA_ARCH) {
+-		VFILE_RegisterBuiltinFileBlob(bfb_VGA_COM, "/TEXTUTIL/");
+-		VFILE_RegisterBuiltinFileBlob(bfb_EGA_COM, "/TEXTUTIL/");
+-		VFILE_RegisterBuiltinFileBlob(bfb_CLR_COM, "/TEXTUTIL/");
+-		VFILE_RegisterBuiltinFileBlob(bfb_CGA_COM, "/TEXTUTIL/");
+-		VFILE_RegisterBuiltinFileBlob(bfb_50_COM, "/TEXTUTIL/");
+-		VFILE_RegisterBuiltinFileBlob(bfb_28_COM, "/TEXTUTIL/");
+-	} else if (IS_EGA_ARCH)
+-		VFILE_RegisterBuiltinFileBlob(bfb_28_COM_ega, "/TEXTUTIL/");
+-#endif
+-
+-#if !defined(OSFREE)
+-	if (IS_VGA_ARCH)
+-		VFILE_RegisterBuiltinFileBlob(bfb_25_COM, "/TEXTUTIL/");
+-	else if (IS_EGA_ARCH)
+-		VFILE_RegisterBuiltinFileBlob(bfb_25_COM_ega, "/TEXTUTIL/");
+-	else if (!IS_PC98_ARCH)
+-		VFILE_RegisterBuiltinFileBlob(bfb_25_COM_other, "/TEXTUTIL/");
+-#endif
+ 
+ #if !defined(OSFREE)
+ 	/* MEM.COM is not compatible with PC-98 and/or 8086 emulation */
+@@ -10355,17 +10294,8 @@
+ 		VFILE_RegisterBuiltinFileBlob(bfb_CWSDPMI_PC98_EXE, "/BIN/");
+ #endif
+ 	}
+-	else {
+-		VFILE_RegisterBuiltinFileBlob(bfb_DSXMENU_EXE_PC, "/BIN/");
+-#if !defined(OSFREE)
+-		VFILE_RegisterBuiltinFileBlob(bfb_SHUTDOWN_COM, "/BIN/");
+-#endif
+-	}
+ 
+ #if !defined(OSFREE)
+-	VFILE_RegisterBuiltinFileBlob(bfb_EVAL_EXE, "/BIN/");
+-	if(!IS_PC98_ARCH)
+-		VFILE_RegisterBuiltinFileBlob(bfb_EVAL_HLP, "/BIN/");
+ 
+ 	VFILE_RegisterBuiltinFileBlob(bfb_EGA18_CPI, "/CPI/");
+ 	VFILE_RegisterBuiltinFileBlob(bfb_EGA17_CPX, "/CPI/");

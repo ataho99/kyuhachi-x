@@ -1,6 +1,7 @@
 // kh_prof.h — 원본 파일 구조 기반 자동 프로필 + game.ini 덮어쓰기 + 게임 DB(sha1 → 작품). (#230/#237)
 // 헤더만으로 형식을 판별한다(확장자 무시). 호스트(Windows)·시험 도구(Linux) 공용. 원본은 읽기만 한다.
 #pragma once
+#include "settings/kh_machines.h"
 #include <stdint.h>
 #include <stdio.h>
 #include <string.h>
@@ -280,6 +281,7 @@ struct ImgInfo {
     bool sheet = false;             // t40: .ccd/.cue 같은 CD 시트(이미지가 아니라 CD 이미지를 가리키는 글)
     std::string vlabel, exes;       // r017: FAT 루트의 볼륨 라벨 · 실행 파일 이름들(콤마, 대문자) — 변형 판정 증거
     std::string note;
+    int media = -1;                 // K-359: D88 매체 바이트(0x1B): 0x00=2D(PC-88) 0x10=2DD 0x20=2HD — PC-88 자동 판별용
 };
 
 static inline uint32_t rd32(const uint8_t * p) { return p[0] | (p[1] << 8) | (p[2] << 16) | ((uint32_t)p[3] << 24); }
@@ -325,7 +327,7 @@ inline ImgInfo probe_raw(const std::string & path) {
         if (dsz <= r.size && dsz >= 0x2B0 && (media == 0x00 || media == 0x10 || media == 0x20 || media == 0x30 || media == 0x40) && t0 >= 0x2A0 && t0 < dsz && p[0x1A] != 0xFF) {
             // 트랙 표 0x20..0x2AF 는 전부 0 또는 [0x2B0, dsz) 안
             bool ok = true; for (int i = 0; i < 164 && ok; i++) { uint32_t t = rd32(p + 0x20 + i * 4); if (t != 0 && (t < 0x2B0 || t >= dsz)) ok = false; }
-            if (ok) { o.fmt = F_D88; o.hdr = 0x2B0; o.note = media == 0x20 ? "2HD" : media == 0x10 ? "2DD" : media == 0x00 ? "2D" : "기타"; return o; }
+            if (ok) { o.fmt = F_D88; o.hdr = 0x2B0; o.media = media; o.note = media == 0x20 ? "2HD" : media == 0x10 ? "2DD" : media == 0x00 ? "2D" : "기타"; return o; }
         }
     }
     // FDI / HDI: 0x20 헤더 {dummy, type, headersize, size, sectorsize, sectors, surfaces, cylinders}
@@ -580,6 +582,7 @@ inline void probe_boot(ImgInfo & r) {
     std::vector<uint8_t> b(1024, 0); fseek(f, off0, SEEK_SET); size_t n = fread(&b[0], 1, b.size(), f); fclose(f);
     bool nz = false; for (size_t i = 0; i < n && i < 512; i++) if (b[i]) { nz = true; break; }
     bool ff256 = n >= 16; for (size_t i = 0; i < n && i < 256; i++) if (b[i] != 0xFF) { ff256 = false; break; }   /* t43i: 첫 섹터 앞 256바이트가 전부 FF = 포맷만 된 데이터 디스크(부팅 불가) */
+    if ((r.fmt == F_FDI || r.fmt == F_RAWFD || (r.fmt == F_D88 && r.media != 0x00)) && n >= 2 && !b[0] && !b[1]) nz = false;   /* K-415: the same test as the boot itself (boot.h "boot sector empty"): a data disk can have a name in its first sector */
     r.boot_ok = nz && !ff256;
     if (r.fmt == F_FDI || r.fmt == F_RAWFD || r.fmt == F_D88) {   /* t43: 부트섹터 문구(대소문자 무시) */
         std::string t; for (size_t i = 0; i < n && i < 512; i++) { char c = (char)b[i]; t += (c >= 0x20 && c < 0x7F) ? (char)tolower((unsigned char)c) : ' '; }
@@ -628,6 +631,7 @@ struct Profile {
     std::string reason;                      // 자동 판정 근거(한 줄)
     std::vector<std::string> ignore;
     std::map<std::string, std::string> ov, pad;   // 전역 위에 얹는 작품별 값 / 패드 표
+    std::map<std::string, std::string> pad_def;   // K-408: 추가 DB 의 btn_* = 이 작품의 처음 값 (전역 btn_* 아래)
     bool install_required = false;
     std::string note;
     std::string grade, judge, metasrc, block;   // r017: 판정 등급(A/B/C/-) · 판정 문장 · 메타 출처 · 실행 불가 사유(빈칸 = 실행 가능)
@@ -746,10 +750,11 @@ inline Profile auto_profile(std::vector<ImgInfo> imgs, const std::string & id) {
         if (fd.size() >= 2) p.disk[1] = fd[1]->base;
         for (size_t k = 2; k < fd.size(); k++) p.swap.push_back(fd[k]->base);
         p.reason = khtr::fmt(khtr::tr("FD %d개 → 부팅 점수 최고 = A"), (int)fd.size()) + (fd[0]->has_sys ? khtr::tr("(DOS 시스템 디스크)") : "") + (fd.size() >= 2 ? std::string(", ") + khtr::tr("다음 = B") : std::string()) + (fd.size() > 2 ? std::string(", ") + khtr::tr("나머지 교체 목록") : std::string()) + dupnote;
+        if (KH_OTHER_MACHINES && fd[0]->fmt == F_D88 && fd[0]->media == 0x00) { p.kv["machine"] = "pc88"; p.reason += " · PC-88 (2D)"; return p; }   /* K-359: 부팅 디스크가 PC-88 2D면 PC-98 DOS 흐름을 타지 않는다 */
         if (fd[0]->nosys_boot) {   /* t43 (#315 A1): 부트섹터가 「시스템 없음」 - 이 디스크는 스스로 부팅하지 못한다 → 내장 DOS 에 A:/B: 로 장착하고 실행 파일을 찾는다 */
             std::vector<std::string> ra = dos_runlist(*fd[0]), rb; if (fd.size() >= 2) rb = dos_runlist(*fd[1]);
             if (ra.empty() && rb.empty() && fd.size() > 2) {   /* t45x β: A·B 후보 0 이면 교체 목록(swap)에서 실행 파일이 든 첫 디스크를 B 로 올린다(정렬 순서 첫째) */
-                for (size_t k = 2; k < fd.size(); k++) { std::vector<std::string> rk = dos_runlist(*fd[k]); if (rk.empty()) continue; std::swap(fd[1], fd[k]); p.disk[1] = fd[1]->base; p.swap.clear(); for (size_t m = 2; m < fd.size(); m++) p.swap.push_back(fd[m]->base); rb = rk; p.reason += " → " + std::string(khtr::tr("swap 에서 실행 디스크 승격")) + ": " + fd[1]->base + "(t45x β)"; break; } }
+                for (size_t k = 2; k < fd.size(); k++) { std::vector<std::string> rk = dos_runlist(*fd[k]); if (rk.empty()) continue; std::swap(fd[1], fd[k]); p.disk[1] = fd[1]->base; p.swap.clear(); for (size_t m = 2; m < fd.size(); m++) p.swap.push_back(fd[m]->base); rb = rk; p.reason += " → " + std::string(khtr::tr("swap 에서 실행 디스크 승격")) + ": " + fd[1]->base; break; } }
             const std::vector<std::string> & use = !ra.empty() ? ra : rb; std::string j; for (auto & x : use) { if (!j.empty()) j += ","; j += x; }
             p.kv["dosfd"] = "1"; p.kv["dosdrv"] = fd.size() >= 2 && ra.empty() ? "b" : "a"; p.kv["dosrun"] = j;
             {   /* t43n (#343): 실행 후보가 여럿이면 선택 규칙으로 하나 고른다 - dosrunsz = 이름:크기 목록, dospick = 고른 이름 */
@@ -797,9 +802,12 @@ inline Profile auto_profile(std::vector<ImgInfo> imgs, const std::string & id) {
 /* ---------------------------------------------------------------- INI (game.ini / gamedb.ini) */
 typedef std::map<std::string, std::map<std::string, std::string> > Ini;   // 섹션 → 키 → 값 (키 소문자)
 inline std::string trim(const std::string & s) { size_t a = 0, b = s.size(); while (a < b && (unsigned char)s[a] <= ' ') a++; while (b > a && (unsigned char)s[b - 1] <= ' ') b--; return s.substr(a, b - a); }
+/* K-409: files that are there but could not be read. ini_write leaves them alone, so a file full of the user's own values is not replaced by one with only the new line. */
+inline std::set<std::string> & ini_unread() { static std::set<std::string> s; return s; }
 inline bool ini_load(const std::string & path, Ini & out, std::vector<std::string> * order = NULL) {
-    FILE * f = fopen(path.c_str(), "rb"); if (!f) return false;
-    std::string data; char buf[4096]; size_t n; while ((n = fread(buf, 1, sizeof(buf), f)) > 0) data.append(buf, n); fclose(f);
+    FILE * f = fopen(path.c_str(), "rb"); if (!f) { if (!plat::absent(path)) ini_unread().insert(path); return false; }
+    std::string data; char buf[4096]; size_t n; while ((n = fread(buf, 1, sizeof(buf), f)) > 0) data.append(buf, n);
+    { const bool bad = ferror(f) != 0; fclose(f); if (bad) { ini_unread().insert(path); return false; } } if (!ini_unread().empty()) ini_unread().erase(path);
     if (data.size() >= 3 && (uint8_t)data[0] == 0xEF && (uint8_t)data[1] == 0xBB && (uint8_t)data[2] == 0xBF) data.erase(0, 3);
     std::string sec; size_t pos = 0;
     while (pos <= data.size()) {
@@ -857,7 +865,7 @@ inline bool apply_ini_section(Profile & p, const std::map<std::string, std::stri
     if (g.find("ignore") != g.end()) p.ignore = split_list(get("ignore"));
     if (!get("install_required").empty()) p.install_required = get("install_required") == "1";
     if (!get("note").empty()) p.note = get("note");
-    for (const char * k : { "slot_rule", "cd_ide", "cd_end_err", "cd", "bootkeys", "autoexec", "entry", "next", "next_label", "dosmode", "cycles", "font", "font_kind", "font_layout", "extra", "keys", "never_map", "mouse", "joystick", "sound", "order", "label_a", "label_b", "label_c", "label_d", "container_sha1", "demo", "label_demo", "company", "year", "genre", "patch", "devices", "auto", "grade", "judge", "metasrc", "srcdir", "nk_gid", "block", "jshort", "nk_flags", "nk_media", "boot_gid", "orig", "sig", "auto_note", "curated", "label", "hide", "kind", "tpl", "base", "game_lang", "variant_of", "variant_label", "install", "hdd_mb", "hdd_name", "font_file", "swap_first", "entry_order", "short", "font_group", "fav_note", "dosexe", "dosargs", "dosdev", "cdletter", "slowcpu", "evdiv", "linekey", "linegain", "special", "special_cycles", "special_segment_limits", "special_note", "special_note_en", "special_note_jp" }) if (g.find(k) != g.end()) p.kv[k] = get(k);   /* K-037: boot_gid·orig — 목록 gid 찾기(#L5 2.5·3단계)용 */   /* K-049: kind=tool (도구 탭 분류) */
+    for (const char * k : { "w98", "w98_reg", "w98_screen", "w98_ddraw", "w98_d3d", "w98_midi", "w98_vol", "slot_rule", "cd_ide", "cd_end_err", "cd", "bootkeys", "autoexec", "entry", "next", "next_label", "dosmode", "cycles", "font", "font_kind", "font_layout", "extra", "keys", "never_map", "mouse", "machine", "userdisk", "userdisk_keys", "joystick", "sound", "order", "label_a", "label_b", "label_c", "label_d", "container_sha1", "demo", "label_demo", "company", "year", "genre", "patch", "devices", "auto", "grade", "judge", "metasrc", "srcdir", "nk_gid", "block", "jshort", "nk_flags", "nk_media", "boot_gid", "orig", "sig", "auto_note", "curated", "label", "hide", "kind", "tpl", "base", "game_lang", "variant_of", "variant_label", "install", "hdd_mb", "hdd_name", "font_file", "swap_first", "entry_order", "short", "font_group", "fav_note", "dosexe", "dosargs", "dosdev", "cdletter", "slowcpu", "evdiv", "linekey", "linegain", "special", "special_cycles", "special_segment_limits", "special_note", "special_note_en", "special_note_jp", "split_from", "dosdir", "dosid", "pc_speed", "pc_sound", "pc_video" }) if (g.find(k) != g.end()) p.kv[k] = get(k);   /* K-385: split_from — 갈라진 새 줄이 옛 id 사본을 베껴 시작 */   /* K-037: boot_gid·orig — 목록 gid 찾기(#L5 2.5·3단계)용 */   /* K-049: kind=tool (도구 탭 분류) */
     if (p.kv.find("game_lang") == p.kv.end() && g.find("lang") != g.end()) p.kv["game_lang"] = get("lang");   /* K-001: 옛 이름 호환 읽기 */
     { auto c = p.kv.find("cd"); if (c != p.kv.end() && c->second == "-") p.kv.erase(c); }
     return any;
@@ -877,12 +885,14 @@ inline bool db_load(const std::string & path, std::vector<DbGame> & out) {
     }
     return true;
 }
+inline bool img_is_blank_hdi(const ImgInfo & i) { return i.sha1 == "4a6d98cb08c32fcd400a425793d81cb2f8893e3e"; }   /* K-396: 전부 0인 빈 하드(41906176바이트) — DB 작품으로 맞대지 않는다 */
 inline const DbGame * db_find(const std::vector<DbGame> & db, const std::vector<ImgInfo> & imgs) {
-    for (auto & d : db) for (auto & m : d.media) for (auto & hs : split_list(m.second)) for (auto & i : imgs) if (!i.sha1.empty() && i.sha1 == hs) return &d;
+    for (auto & d : db) for (auto & m : d.media) for (auto & hs : split_list(m.second)) for (auto & i : imgs) if (!i.sha1.empty() && i.sha1 == hs && !img_is_blank_hdi(i)) return &d;
     return NULL;
 }
 
 /* 빌드 3 (#547): 목록 구분 — lang=ko|jp(gamedb 의 sha1 일치 항목 또는 사용자 지정)가 있을 때만 그것, 나머지는 추측하지 않고 빈 값(미분류) */
+inline bool & kh_reads_ko() { static bool v = true; return v; }   /* K-420: the menu is in Korean now */
 inline bool & kh_font_first_jp() { static bool v = false; return v; }   /* 4890: 첫 실행에서 시스템 언어가 영어·일본어일 때 true(settings.ini font_first=jp). 한국어/기존 설치 = false */
 inline std::string eff_lang(const Profile & p) {
     auto g = [&](const char * k) -> std::string { auto it = p.kv.find(k); return it == p.kv.end() ? std::string() : it->second; };
@@ -933,7 +943,11 @@ struct XDb {
     int root(int i) const { while (up[(size_t)i] != i) i = up[(size_t)i]; return i; }
     int group(const std::string & h) const { auto it = by.find(h); return it == by.end() || it->second.sec <= 0 ? 0 : root(it->second.sec); }   /* 0 = 모름 */
     std::map<std::string, Ent> by; int files = 0, games = 0, bad = 0, verified = 0, bi_files = 0, bi_games = 0;   /* bi_ = 앱에 든 gamedb_ko.ini (K-347) */
-    void clear() { by.clear(); up.assign(1, 0); files = games = bad = verified = bi_files = bi_games = 0; }
+    /* K-409: 도스 게임 [dos:<이름>]. 폴더 안의 파일 이름과 sha1 을 둘까지 적고, 다 맞아야 그 게임이다 (file1=이름:sha1 · file2=) */
+    struct DosEnt { std::string id; KV meta, run; std::vector<std::pair<std::string, std::string> > files; };
+    std::vector<DosEnt> dos;
+    const DosEnt * dos_find(const std::string & id) const { for (size_t i = dos.size(); i-- > 0;) if (dos[i].id == id) return &dos[i]; return NULL; }
+    void clear() { dos.clear(); by.clear(); up.assign(1, 0); files = games = bad = verified = bi_files = bi_games = 0; }
     static bool text_ok(const std::string & s, size_t cap) {   /* 바른 UTF-8 · 제어 문자 없음 */
         if (s.empty() || s.size() > cap) return false;
         for (size_t i = 0; i < s.size();) { const unsigned char c = (unsigned char)s[i]; int n;
@@ -946,9 +960,17 @@ struct XDb {
     bool load(const std::string & path) {
         { FILE * f = fopen(path.c_str(), "rb"); if (!f) { bad++; return false; } fseek(f, 0, SEEK_END); const long n = ftell(f); fclose(f); if (n < 0 || n > (8L << 20)) { bad++; return false; } }
         Ini ini; std::vector<std::string> order; if (!ini_load(path, ini, &order)) { bad++; return false; }
-        static const char * const MK[] = { "title", "title_en", "title_jp", "company", "year", "genre", "patch", "patch_by", "desc", "lang" };   /* K-346: patch_by = 패치 만든 이 */   /* K-329: lang = 패치 언어(ko/en/jp/cn) */
+        static const char * const MK[] = { "title", "title_en", "title_jp", "company", "year", "genre", "patch", "patch_by", "desc", "lang", "font_weight" };   /* K-399: font_weight=bold = 글자를 한 번만 찍는 것을 본 한글판(굵은 탕바를 기본으로) */   /* K-346: patch_by = 패치 만든 이 */   /* K-329: lang = 패치 언어(ko/en/jp/cn) */
         static const char * const RK[] = { "boot", "boot_drive", "keys", "bootkeys", "cycles", "font", "font_kind", "mouse", "joystick", "sound", "never_map", "slowcpu", "special_cycles", "special_segment_limits", "special_note", "special_note_en", "special_note_jp" };   /* K-342: special_* */
         int got = 0;
+        for (auto & s : order) if (s.compare(0, 4, "dos:") == 0) {   /* K-409 */
+            const KV & g = ini[s]; DosEnt e; e.id = s.substr(4); bool ok = !e.id.empty();
+            for (auto k : MK) { auto it = g.find(k); if (it != g.end() && text_ok(it->second, strcmp(k, "desc") == 0 ? 6000 : 300)) e.meta[k] = it->second; }
+            for (const char * k : { "dosexe", "dosargs", "cycles", "pc_speed", "pc_sound", "pc_video", "mouse", "never_map" }) { auto it = g.find(k); if (it != g.end() && text_ok(it->second, 200)) e.run[k] = it->second; }
+            for (const char * k : { "file1", "file2" }) { auto it = g.find(k); if (it == g.end() || it->second.empty()) continue; const size_t c = it->second.find_last_of(':'); std::string h = c == std::string::npos ? std::string() : trim(it->second.substr(c + 1)), n = c == std::string::npos ? std::string() : trim(it->second.substr(0, c));
+                for (auto & ch : n) ch = (char)tolower((unsigned char)ch); if (n.empty() || n.find_first_of("/\\") != std::string::npos || !sha_ok(h)) ok = false; else e.files.push_back(std::make_pair(n, h)); }
+            if (ok && !e.files.empty()) { dos.push_back(e); got++; }
+        }
         for (auto & s : order) {
             if (s.compare(0, 5, "game:") != 0) continue;
             const KV & g = ini[s]; const std::string id = s.substr(5); Ent e;
@@ -994,6 +1016,11 @@ inline void special_apply(Profile & p, bool gy) {
     if (seg) { const std::string add = "[cpu]|segment limits=false"; p.kv["extra"] = ex.empty() ? add : ex + "|" + add; p.reason += gy ? " + guynarock-R segment limits=false" : " + special segment limits=false"; }
     if (!cyc.empty()) { p.kv["cycles"] = cyc; p.reason += " + special cycles=" + cyc; }
 }
+/* K-415: a translated version often changes only some of its disks; the others are the same files as in the original. So one known disk does not make a set the translated version:
+ * when every disk of the set is a disk of the original (gamedb_nk), the set is the original. A new version of a translation has a disk that is in neither list and stays what it was. */
+inline bool (*&orig_sha())(const std::string &) { static bool (*f)(const std::string &) = NULL; return f; }   /* set by the app when gamedb_nk is loaded */
+inline bool orig_set(const std::vector<std::string> & shas) { if (!orig_sha()) return false; bool known = false; int n = 0; for (auto & h : shas) { if (h.empty()) continue; if (!orig_sha()(h)) return false; n++; if (xdb().find(h)) known = true; } return known && n >= 2; }   /* every disk is an original disk. One changed or unknown disk (a new version, a user disk) or one disk alone: not decided here */
+inline bool ko_mark(const std::string & base) { std::string b = base; for (auto & c : b) c = (char)tolower((unsigned char)c); for (const char * m : { "(kr", "[kr", "korea", "(k-v", "(k_v", "(k v", "\xed\x95\x9c\xea\xb8\x80" }) if (b.find(m) != std::string::npos) return true; return false; }
 /* 프로필 결정 — 우선순위: user.ini > 게임 폴더 game.ini(+entry) > 추가 DB(K-326) > DB(sha1) > 자동. 반환 시 p.src 에 출처. */
 inline Profile resolve(const std::string & dir, const std::vector<ImgInfo> & imgs, const std::vector<DbGame> & db, const std::string & id_hint) {
     Profile p = auto_profile(imgs, id_hint);
@@ -1007,20 +1034,21 @@ inline Profile resolve(const std::string & dir, const std::vector<ImgInfo> & img
         q.reason = std::string(khtr::tr("DB 일치")) + ": " + d->id; p = q; st.step(p, "DB");
         p.dbhit_id = d->id; { auto tt = d->g.find("title"); p.dbhit_title = (tt == d->g.end() || tt->second.empty()) ? d->id : tt->second; }
     }
-    std::string xkeys;
-    for (auto & im : imgs) {   /* K-326: 추가 DB */
-        if (im.sha1.empty()) continue; const XDb::Ent * x = xdb().find(im.sha1); if (!x) continue;
+    std::string xkeys; bool orig_ = false; { std::vector<std::string> hs; bool ko = false; for (auto & im : imgs) { if (ko_mark(im.base)) ko = true; if (!im.sha1.empty() && !img_is_blank_hdi(im)) hs.push_back(im.sha1); } orig_ = !ko && orig_set(hs); if (orig_) p.kv["__orig"] = "1"; if (!ko && !hs.empty() && orig_sha()) { bool all = true; for (auto & h : hs) if (!orig_sha()(h)) all = false; if (all) p.kv["__origall"] = "1"; } }
+    if (!orig_) for (auto & im : imgs) {   /* K-326: 추가 DB */
+        if (im.sha1.empty() || img_is_blank_hdi(im)) continue; const XDb::Ent * x = xdb().find(im.sha1); if (!x) continue;   /* K-396: 빈 하드는 추가 DB와도 맞대지 않는다 */
         xdb_meta(p, *x);
         if (!p.kv.count("game_lang") && !p.kv.count("lang")) { std::string b_ = im.base; for (auto & ch : b_) ch = (char)tolower((unsigned char)ch);   /* K-330: 추가 DB 에 있는 작품인데 언어가 안 적혔으면 파일 이름의 한글판 표지로 */
             for (const char * m_ : { "(kr", "[kr", "korea", "(k-v", "(k_v", "(k v", "\xed\x95\x9c\xea\xb8\x80" }) if (b_.find(m_) != std::string::npos) { p.kv["lang"] = "ko"; p.kv["__x.lang"] = "ko"; break; } }
         if (!x->run.empty()) apply_ini_section(p, x->run);
         { auto k = x->run.find("keys"); if (k != x->run.end()) xkeys = k->second; }
         for (auto & kv : x->ov) p.ov[kv.first] = kv.second;
-        for (auto & kv : x->pad) p.pad[kv.first] = kv.second;
+        for (auto & kv : x->pad) (kv.first.compare(0, 4, "btn_") == 0 ? p.pad_def : p.pad)[kv.first] = kv.second;   /* K-408 */
         st.step(p, "추가 DB"); break;
     }
     Ini gi; if (ini_load(dir + "/game.ini", gi) && gi.count("game")) {
         { auto & g = gi["game"]; if (g.count("disk_a") || g.count("disk_b") || g.count("disk_c") || g.count("disk_d")) { for (auto & d : p.disk) d.clear(); p.swap.clear(); p.kv.erase("keys"); if (!xkeys.empty() && g["auto"] == "1") p.kv["keys"] = xkeys; } }   // game.ini 가 디스크를 정하면 DB/자동 배치는 전부 버린다. K-326: 자동 등록이 적은 디스크 줄이면 추가 DB 의 자동 키는 살린다
+        { auto di = gi["game"].find("dosid"); if (di != gi["game"].end()) if (const XDb::DosEnt * de = xdb().dos_find(di->second)) { XDb::Ent t; t.meta = de->meta; xdb_meta(p, t); apply_ini_section(p, de->run); } }   /* K-409 */
         apply_ini_section(p, gi["game"]); p.src = "game.ini"; p.reason = "game.ini";
         if (gi.count("override")) for (auto & kv : gi["override"]) p.ov[kv.first] = kv.second;
         if (gi.count("pad")) for (auto & kv : gi["pad"]) p.pad[kv.first] = kv.second;
@@ -1098,9 +1126,12 @@ inline Profile resolve(const std::string & dir, const std::vector<ImgInfo> & img
         /* t44a (#494): 사용자 「언어」(game_lang=ko/jp)는 저장된 font_kind 보다 먼저 본다 — font= 가 없을 때만. 자동 감지는 game_lang 이 비고 font_kind 도 비었을 때의 기본값 */
         if (!hf) { std::string l0 = p.kv.count("game_lang") ? p.kv["game_lang"] : (p.kv.count("lang") ? p.kv["lang"] : std::string()); if (l0 == "jp") { p.kv["font_kind"] = "jp"; p.kv["font_kind_src"] = "user"; } else if (l0 == "ko") { p.kv["font_kind"] = "kr"; p.kv["font_kind_src"] = "user"; }   /* K-001: lang = 옛 이름 호환 */
           else if (!hk) { if (lg == "ko") { p.kv["font_kind"] = "kr"; p.kv["font_kind_src"] = "list"; }
-          else if (l0.empty() && (p.kv.count("dosfd") || p.src == "자동" || (p.kv.count("sha1s") && !p.kv.count("dbid")))) { p.kv["font_kind"] = "jp"; p.kv["font_kind_src"] = "auto"; }
+          else if (l0.empty() && (p.kv.count("dosfd") || p.src == "자동" || (!p.kv.count("dbid") && p.dbhit_id.empty()))) { const bool jp_ = !kh_reads_ko() || kh_font_first_jp() || p.kv.count("__orig") || p.kv.count("__origall") || (p.kv.count("sha1s") && orig_set(split_list(p.kv["sha1s"])));   /* K-420: a renamed Korean disk looks just as unknown as a rare original; people who read Korean get the Korean font unless it is a known original */
+              p.kv["font_kind"] = jp_ ? "jp" : "kr"; p.kv["font_kind_src"] = jp_ ? "auto" : "unknown"; }
           else if (l0.empty() && kh_font_first_jp()) { p.kv["font_kind"] = "jp"; p.kv["font_kind_src"] = "first"; } } }   /* 4890: 첫 실행 언어가 영어·일본어면 한글 증거 없는 항목의 글꼴 기본 = 일본어 원판(font=·font_kind=·lang= 가 있으면 그것이 먼저) */   /* t43c (#330-2): 자동·자동등록 + lang 미지정 + 한글 증거 없음 = 일본어 원판 → jp_default */   /* t39ui3: lang 이 명시되지 않은 항목은 옛 동작(번들 한글 글꼴) 유지 - 이관 전 데이터가 일본어 글꼴로 바뀌지 않게 */
     }
+    /* K-354: 마우스 기본값은 한곳(resolve)에서 - 게임 폴더 지정으로 등록한 작품(game.ini mouse=required)과 그냥 넣어 둔 작품(아직 game.ini 없음)이 같은 값을 본다. user.ini·game.ini·DB가 정한 것이 있으면 그것이 먼저(위에서 이미 얹힘) */
+    if (!p.kv.count("mouse") || p.kv["mouse"].empty()) { p.kv["mouse"] = "required"; p.kv["mouse_src"] = "default"; }
     st.step(p, "계산(언어·글꼴 기본, 해시→파일명)"); st.emit(p);   /* t48a (#614 ③) */
     return p;
 }
@@ -1130,6 +1161,7 @@ inline std::vector<EntInfo> list_entries(const std::string & dir, std::string * 
 }
 /* user.ini 쓰기: UTF-8, 섹션 순서 유지, 키는 자주 쓰는 순서 → 나머지 가나다. 첫 쓰기 전에 user.ini.bak 보관 */
 inline bool ini_write(const std::string & path, const Ini & ini, const std::vector<std::string> & order, const char * header, bool backup = true) {
+    if (ini_unread().count(path)) return false;   /* K-409 */
     if (backup) { FILE * t = fopen(path.c_str(), "rb"); if (t) { fclose(t); std::string bk = path + ".bak"; FILE * b = fopen(bk.c_str(), "rb"); if (b) fclose(b); else { FILE * in = fopen(path.c_str(), "rb"); FILE * out = fopen(bk.c_str(), "wb"); if (in && out) { char buf[4096]; size_t n; while ((n = fread(buf, 1, sizeof buf, in)) > 0) fwrite(buf, 1, n, out); } if (in) fclose(in); if (out) fclose(out); } } }
     std::string tmp = path + ".tmp"; FILE * f = fopen(tmp.c_str(), "wb"); if (!f) return false;
     if (header && *header) fprintf(f, "%s\n", header);
@@ -1140,8 +1172,10 @@ inline bool ini_write(const std::string & path, const Ini & ini, const std::vect
         for (const char * k : pk) { auto q = it->second.find(k); if (q != it->second.end()) { fprintf(f, "%s=%s\n", k, q->second.c_str()); done.insert(k); } }
         for (auto & kv : it->second) if (!done.count(kv.first)) fprintf(f, "%s=%s\n", kv.first.c_str(), kv.second.c_str());
     }
-    fclose(f);
-    remove(path.c_str()); return rename(tmp.c_str(), path.c_str()) == 0;
+    bool ok = fflush(f) == 0 && ferror(f) == 0; if (fclose(f) != 0) ok = false;   /* K-400: 다 못 썼으면(디스크 꽉 참) 앞 설정을 그대로 둔다 */
+    if (ok) ok = plat::replace_file(tmp, path);   /* K-400: 지우고 옮기는 사이 꺼져 설정이 사라지지 않게 한 번에 덮는다 */
+    if (!ok) plat::remove_file(tmp.c_str());
+    return ok;
 }
 
 /* ---------------------------------------------------------------- t39: 항목 읽기/저장 (user.ini) */
@@ -1212,6 +1246,104 @@ inline bool set_touch_key(const std::string & dir, const std::string & key, cons
 inline void get_touch_keys(const std::string & dir, std::map<std::string, std::string> & out) {
     out.clear(); Ini ui; if (!ini_load(dir + "/user.ini", ui)) return; auto it = ui.find("touch"); if (it == ui.end()) return;
     for (auto & kv : it->second) if (kv.first.compare(0, 10, "btn_touch_") == 0) out[kv.first] = kv.second;
+}
+/* K-384 + K-386: 개별 설정 초기화 — user.ini의 「지움」 열쇠만 한 번에 지운다. user.ini가 없으면 만들지 않고 성공으로 본다(1).
+ * 읽을 수 없으면 아무것도 안 쓰고 0을 돌려준다(K-386). 지우기 전에 user.ini.bak으로 지금 파일을 베껴 둔다(덮어씀). 베끼기 실패면 안 지운다.
+ * 지움: [game] entry·game_lang·special·slot_rule·linegain·글꼴 열쇠·(boot_how=pick이면 boot_gid·boot_how), [pad]·[touch] 구역째,
+ *      [entry:*]의 나머지 열쇠·글꼴·언어·hide. 남김: title_user·tidy_*·entry_order·내 항목의 나머지,
+ *      그리고 game.ini에도 있는 항목 구역에서 game.ini와 다른 디스크·CD·install·hdd_mb (따로 붙인 하드가 떼어지면 안의 게임 저장이 안 보인다 — K-386).
+ *      그 디스크로 부팅하던 boot_drive도 같이 남긴다. 남은 열쇠가 없으면 그때 구역을 지운다. */
+/* K-393: 앱이 만든 설치 하드 이름 <id>_hdd_<숫자>.hdi 의 id(소문자) — 아니면 빈칸. 하드 이름 판정은 여기 하나만 */
+inline std::string hdd_app_prefix(const std::string & name) {
+    std::string base = name; { size_t sl = base.find_last_of("\\/"); if (sl != std::string::npos) base = base.substr(sl + 1); }
+    size_t p = base.rfind("_hdd_"); if (p == std::string::npos || p == 0) return std::string();
+    std::string num = base.substr(p + 5); size_t dt = num.find('.'); if (dt == std::string::npos || dt == 0) return std::string();
+    for (size_t q = 0; q < dt; q++) if (num[q] < '0' || num[q] > '9') return std::string();
+    std::string ext = num.substr(dt + 1); for (auto & ch : ext) ch = (char)tolower((unsigned char)ch);
+    if (ext != "hdi") return std::string();
+    std::string pre = base.substr(0, p); for (auto & ch : pre) ch = (char)tolower((unsigned char)ch);
+    return pre;
+}
+inline int indiv_reset(const std::string & dir, const std::string & keep_entry = std::string()) {
+    const std::string path = dir + "/user.ini";
+    Ini gi, ui; std::vector<std::string> uo;
+    ini_load(dir + "/game.ini", gi);
+    if (!ini_load(path, ui, &uo)) return plat::exists(path) ? 0 : 1;   /* K-387: 파일이 있는데 못 열면(다른 프로그램이 쥐고 있음) 0=못 함, 없으면 1=없음(K-386: 못 읽으면 안 건드린다) */
+    const Ini ui0 = ui; const std::vector<std::string> uo0 = uo;   /* K-393: 결과가 지금과 같으면 쓰지 않는다 */
+    bool any = false;
+    if (ui.count("game")) {
+        for (const char * k : { "entry", "game_lang", "special", "slot_rule", "linegain", "font", "font_kind", "font_layout", "font_file" }) if (ui["game"].count(k)) any = true;
+        if (ui["game"].count("boot_how") && ui["game"]["boot_how"] == "pick") any = true;
+    }
+    if (ui.count("pad") || ui.count("touch")) any = true;
+    for (auto & kv : ui) {
+        if (kv.first.compare(0, 6, "entry:") != 0) continue;
+        const bool ingame = gi.count(kv.first) > 0;
+        for (auto & ekv : kv.second) {
+            const std::string & k = ekv.first;
+            if (k == "disk_a" || k == "disk_b" || k == "disk_c" || k == "disk_d" || k == "cd" || k == "install" || k == "hdd_mb") {
+                if (ingame && (!gi[kv.first].count(k) || gi[kv.first][k] != ekv.second)) continue;   /* K-386: game.ini와 다른 하드 지정은 남긴다 */
+                if (!ingame) continue;
+                any = true;   /* game.ini와 같은 값은 지운다 */
+            } else if (k == "boot_drive" || k == "boot") {
+                if (!ingame) continue;   /* 내 항목의 부팅 지정은 남긴다 */
+                const char L = ekv.second.empty() ? 0 : (char)toupper((unsigned char)ekv.second[0]);
+                char dk[16]; snprintf(dk, sizeof dk, "disk_%c", (char)tolower((unsigned char)L));
+                const bool kept = kv.second.count(dk) && (!gi[kv.first].count(dk) || gi[kv.first][dk] != kv.second[dk]);
+                if (!kept) any = true;
+            } else if (!ingame && !(k == "font" || k == "font_kind" || k == "font_layout" || k == "font_file" || k == "game_lang" || k == "hide")) continue;   /* 내 항목의 나머지(이름·디스크·부팅·자동입력 등)는 남긴다 */
+            else any = true;   /* 나머지 열쇠는 지운다 (내 항목도 글꼴·언어·hide 포함) */
+        }
+    }
+    if (!any) return 2;   /* 지울 것 없음 (바뀐 것 없음) */
+    if (ui.count("game")) {
+        auto & gm = ui["game"];
+        for (const char * k : { "entry", "game_lang", "special", "slot_rule", "linegain", "font", "font_kind", "font_layout", "font_file" }) gm.erase(k);
+        if (gm.count("boot_how") && gm["boot_how"] == "pick") { gm.erase("boot_gid"); gm.erase("boot_how"); }
+    }
+    ui.erase("pad"); ui.erase("touch");
+    uo.erase(std::remove(uo.begin(), uo.end(), "pad"), uo.end());
+    uo.erase(std::remove(uo.begin(), uo.end(), "touch"), uo.end());
+    for (size_t i = 0; i < uo.size();) {
+        const std::string & sct = uo[i];
+        if (sct.compare(0, 6, "entry:") == 0) {
+            auto & ek = ui[sct];
+            const bool ingame = gi.count(sct) > 0;
+            if (!ingame) {
+                for (const char * k : { "font", "font_kind", "font_layout", "font_file", "game_lang", "hide" }) ek.erase(k);
+            } else {
+                std::set<std::string> kept;
+                for (const char * k : { "disk_a", "disk_b", "disk_c", "disk_d", "cd", "install", "hdd_mb" }) if (ek.count(k) && (!gi[sct].count(k) || gi[sct][k] != ek[k])) kept.insert(k);
+                /* boot_drive: 그 디스크가 남았으면 같이 남긴다 */
+                for (const char * bk : { "boot_drive", "boot" }) {
+                    auto it = ek.find(bk); if (it == ek.end() || it->second.empty()) continue;
+                    char dk[16]; snprintf(dk, sizeof dk, "disk_%c", (char)tolower((unsigned char)it->second[0]));
+                    if (kept.count(dk)) kept.insert(bk);
+                }
+                for (auto it = ek.begin(); it != ek.end();) { if (kept.count(it->first)) ++it; else it = ek.erase(it); }
+            }
+            if (ek.empty()) { ui.erase(sct); uo.erase(uo.begin() + i); continue; }
+        }
+        i++;
+    }
+    {   /* K-393: 부르는 쪽(ui_env)이 켤 수 있는지 확인한 설치 항목이 있으면 그 이름으로 남긴다 (하드 찾기는 하지 않는다) */
+        if (!keep_entry.empty() && ui.count("entry:" + keep_entry)) {
+            if (!ui.count("game")) { ui["game"]; uo.insert(uo.begin(), "game"); }
+            ui["game"]["entry"] = keep_entry;
+        }
+    }
+    if (ui.count("game") && ui["game"].empty()) { ui.erase("game"); uo.erase(std::remove(uo.begin(), uo.end(), "game"), uo.end()); }
+    if (ui == ui0 && uo == uo0) return 2;   /* K-393: 결과가 지금 파일과 같으면 user.ini·user.ini.bak 둘 다 안 건드린다 (두 번 눌러도 첫 .bak 유지) */
+    {   /* 베껴 두기 (ini_write의 첫-한-번 백업과 달리 지금 파일로 덮어쓴다) */
+        FILE * in = fopen(path.c_str(), "rb"); if (!in) return 0;
+        FILE * out = fopen((path + ".bak").c_str(), "wb"); if (!out) { fclose(in); return 0; }
+        char buf[8192]; size_t n; bool okb = true;
+        while ((n = fread(buf, 1, sizeof buf, in)) > 0) if (fwrite(buf, 1, n, out) != n) { okb = false; break; }
+        if (fclose(out) != 0) okb = false;
+        fclose(in);
+        if (!okb) return 0;
+    }
+    return ini_write(path, ui, uo, UINI_HEADER, false) ? 1 : 0;
 }
 inline bool set_game_key(const std::string & dir, const std::string & key, const std::string & val) {
     Ini ui; std::vector<std::string> uo; if (!ini_load(dir + "/user.ini", ui, &uo)) { ui.clear(); uo.clear(); }

@@ -14,6 +14,7 @@ union SDL_Event;
 #pragma comment(lib, "comdlg32.lib")
 #pragma comment(lib, "shell32.lib")
 #pragma comment(lib, "ole32.lib")
+inline bool kh_no_windows(void) { const char * c = GetCommandLineA(); return c && (strstr(c, "--headless") || strstr(c, "--hidewin")); }
 namespace plat {
 inline native_win window_native(SDL_Window * w) { SDL_SysWMinfo wi; SDL_VERSION(&wi.version); if (w && SDL_GetWindowWMInfo(w, &wi)) return wi.info.win.window; return NULL; }
 /* true when the event is WM_SETTINGCHANGE "ImmersiveColorSet" (apps theme switched) */
@@ -30,6 +31,7 @@ inline bool is_theme_change_event(const SDL_Event * e) {
 inline bool pick_files_a(native_win owner, const std::string & title, const std::string & filter, std::vector<std::string> & parts) {
     static char buf[1 << 16]; memset(buf, 0, sizeof buf); OPENFILENAMEA o; memset(&o, 0, sizeof o); o.lStructSize = sizeof o; o.hwndOwner = owner;
     o.lpstrFilter = filter.c_str(); o.lpstrFile = buf; o.nMaxFile = sizeof buf; o.lpstrTitle = title.c_str(); o.Flags = OFN_EXPLORER | OFN_ALLOWMULTISELECT | OFN_FILEMUSTEXIST | OFN_PATHMUSTEXIST | OFN_NOCHANGEDIR;
+    if (kh_no_windows()) return false;   /* a test without a window does not open one on the desktop */
     if (!GetOpenFileNameA(&o)) return false;
     parts.clear(); const char * p = buf;
     for (;;) { std::string s = p; parts.push_back(s); p += s.size() + 1; if (!*p) break; }
@@ -38,6 +40,7 @@ inline bool pick_files_a(native_win owner, const std::string & title, const std:
 inline bool pick_folder_a(native_win owner, const std::string & title, std::string & out) {
     static bool com = false; if (!com) { com = true; CoInitializeEx(NULL, COINIT_APARTMENTTHREADED); }
     char disp[MAX_PATH]; BROWSEINFOA b; memset(&b, 0, sizeof b); b.hwndOwner = owner; b.pszDisplayName = disp; b.lpszTitle = title.c_str(); b.ulFlags = BIF_RETURNONLYFSDIRS | BIF_NEWDIALOGSTYLE;
+    if (kh_no_windows()) return false;   /* a test without a window does not open one on the desktop */
     LPITEMIDLIST id = SHBrowseForFolderA(&b); if (!id) return false;
     char path[MAX_PATH]; bool ok = SHGetPathFromIDListA(id, path) != 0; CoTaskMemFree(id); if (ok) out = path; return ok;
 }

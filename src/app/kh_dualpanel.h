@@ -56,6 +56,7 @@ static const char * k139_c_label(const char * s) {
 static void calc_layout(Lay & L, int W, int H, float d) {
     L.W = W; L.H = H; L.d = d > 0.5f ? d : 2.625f; L.big = false; L.nbig = 0; L.nk0 = 0; L.hasPlace = false; L.placeR = {};   /* v076zc #4027 A: 이전 계산의 큰 키가 패드 모드에 남던 버그(Lay 를 다시 쓰므로 매번 비움) */
     L.m = (int)fmaxf(6.0f * L.d, 0.013f * W); L.g = (int)fmaxf(3.0f * L.d, 0.0065f * W);
+    if (kh_burn_enabled()) L.m += 4;   /* K-367: 미세이동 ±4에서도 가장자리 글쇠가 잘리지 않게 바깥 여백 확보 */
     int sh = (int)fmaxf(32.0f * L.d, 0.074f * H); int bw = W - 2 * L.m - (NSTRIP - 1) * L.g; if (bw < 7) bw = 7;
     {   /* v076zc #4027-2: 윗줄 글씨 = 전부 같은 배율. 버튼 폭은 글자 길이에 비례해 나눈다(글씨는 줄이지 않고 폭을 배분) */
         int tws[NSTRIP]; for (int i = 0; i < NSTRIP; i++) { tws[i] = ov::tw(phr_(strip_name(i))) + 2; if (tws[i] < 8) tws[i] = 8; }
@@ -315,6 +316,7 @@ static volatile bool g_dirty = true; static unsigned g_last_post = 0;
 static int g_tab = 0;                                   /* 접힘 모드: 0 키보드 1 패드 */
 static int g_strip_dn = -1; static bool g_l_dn = false, g_r_dn = false, g_pad_dn = false;
 static bool g_place_dn = false;   /* K-091: 배열 안 배치 버튼 눌림 표시 */
+static bool g_touch_any = false;   /* K-367: 아래 화면 손가락이 닿아 있음 (미세이동 연기 판정) */
 
 /* ---- dlopen 한 함수들 */
 #if defined(__ANDROID__)
@@ -351,6 +353,12 @@ static void drop_surface_locked(void) {   /* g_mx 를 쥔 채로 */
 #endif
 } // namespace kd
 #if defined(__ANDROID__)
+#include <SDL_syswm.h>
+/* K-413: asked by SDLSurface.surfaceChanged on the UI thread, where the surface is also set and cleared. SDL 2.32 makes an EGL surface from data->native_window without looking at it: NULL there was a crash in ANativeWindow_setBuffersGeometry */
+extern "C" JNIEXPORT jboolean JNICALL Java_org_libsdl_app_SDLSurface_khNoSurface(JNIEnv *, jclass) {
+    SDL_Window * w = gApp.win; SDL_SysWMinfo wi; SDL_VERSION(&wi.version); if (!w || !SDL_GetWindowWMInfo(w, &wi)) return JNI_FALSE;
+    const bool no = wi.info.android.window == NULL; if (no) { gh_log("SURFACE changed without a window, ask again"); unsigned h = SDL_GetTicks() + 500u; if (!h) h = 1; if (g_kha_hold != 0xFFFFFFFFu) g_kha_hold = h; }   /* the drawing thread lets go for a moment and takes the new surface; without this the game ran on behind a black screen until the home button */ return no ? JNI_TRUE : JNI_FALSE;
+}
 extern "C" JNIEXPORT void JNICALL Java_org_libsdl_app_KhDual_nativeSurface(JNIEnv * env, jclass, jobject surface, jint w, jint h, jfloat dens) {
     std::lock_guard<std::mutex> lk(kd::g_mx);
     if (!kd::load_dl()) return;
@@ -367,7 +375,9 @@ extern "C" JNIEXPORT void JNICALL Java_org_libsdl_app_KhDual_nativeTouch(JNIEnv 
 
 namespace kd {
 /* ---- 그리기 (ov::Canvas 소프트웨어) */
-static const uint32_t C_BG = 0x000000, C_FG = 0x00FFFF, C_BD = 0xFFFFFF, C_DIM = 0x336666;
+static const uint32_t C_BG = 0x000000, C_BD = 0xFFFFFF;
+#define C_FG (ovs::g_col)      /* K-422: the letter colour of the menu */
+#define C_DIM (ovs::dim())
 static bool g_inact = false;   /* v076l: 게임 부팅 전·메뉴 열림 = 조작판 비활성 → 전체를 흐리게 */
 /* v076zc #4031-2·#4035: 외곽선 ④ = 오른쪽·아래 선 + 오른쪽 아래 둥근 모서리. 작은 키(폭 ≤100px) 선 2px·반지름 3 / 큰 버튼 선 3px·반지름 10 / 넓은 칸(rdo>0) 반지름 지정 */
 static void frame_rb(ov::Canvas & c, const Rect & r, uint32_t bd, int rdo = 0) {
@@ -395,7 +405,7 @@ static void tri(ov::Canvas & c, const Rect & r, int dir, uint32_t col, bool sq =
     }
 }
 static const char * short_key(const char * s) {   /* v076zc #4036: 키 글자 3글자 통일(키캡 이름 앞 3글자 기준, 글씨 크기는 그대로) */
-    static const char * const m[][2] = { {"STOP","STP"}, {"COPY","CPY"}, {"KANA","KNA"}, {"GRPH","GRP"}, {"NFER","NFR"}, {"XFER","XFR"}, {"RLUP","RUP"}, {"RLDN","RDN"}, {"HOME","HOM"}, {"HELP","HLP"}, {"SPACE","SPC"}, {"SHIFT","SFT"}, {"CTRL","CTL"}, {"CAPS","CAP"} };
+    static const char * const m[][2] = { {"STOP","STP"}, {"COPY","CPY"}, {"KANA","KNA"}, {"GRPH","GRP"}, {"NFER","NFR"}, {"XFER","XFR"}, {"PGUP","PUP"}, {"PGDN","PDN"}, {"RLUP","RUP"}, {"RLDN","RDN"}, {"HOME","HOM"}, {"HELP","HLP"}, {"SPACE","SPC"}, {"SHIFT","SFT"}, {"CTRL","CTL"}, {"CAPS","CAP"} };
     for (size_t i = 0; i < sizeof(m) / sizeof(m[0]); i++) if (!strcmp(s, m[i][0])) return m[i][1];
     return s;
 }
@@ -485,15 +495,15 @@ static void panel_ui(ov::Canvas & c, const Lay & L) {   /* v076m: 메뉴가 열�
     for (int i = 0; i < NSTRIP; i++) button(c, L.strip[i], phr_(strip_name(i)), g_strip_dn == i, !k_wired[i], L.ssc);   /* v076zc: 윗줄 글씨 배율 공통 / K-091 띠 6개 */
     if (L.hasPlace) place_button(c, L.placeR, phr_("ts_place"), g_place_dn);   /* K-091: 배열 안 배치 버튼(띠에 없음, 다른 색) */
     if (L.collapsed) { button(c, L.tabK, phr_("\xED\x82\xA4\xEB\xB3\xB4\xEB\x93\x9C"), g_tab == 0, false); button(c, L.tabP, phr_("\xED\x8C\xA8\xEB\x93\x9C"), g_tab == 1, false); }
-    if (L.big) for (int j = 0; j < L.nbig; j++) { const int ki = L.bigi[j]; bool dn = kbov::g_pressed[ki] || kbov::g_latch[ki]; button(c, L.bigk[j], kbt::g_keys[ki].label, dn, false); }   /* v076za B1 */
+    if (L.big) for (int j = 0; j < L.nbig; j++) { const int ki = L.bigi[j]; bool dn = kbov::g_pressed[ki] || kbov::g_latch[ki]; button(c, L.bigk[j], kbt::dosname(kbt::g_keys[ki].label), dn, false); }   /* v076za B1 */
     if ((!L.collapsed || g_tab == 0) && (kbov::g_padmode == 0 || kbov::g_padmode == 3 || (kbov::g_padmode == 1 && kbov::g_kbswap == 1))) {   /* K-025: 새 배치(1,1)도 k0 키 그림 */
         const bool full = (kbov::g_padmode == 3);   /* K-098: C만 정답 라벨(전체 이름·방향키 문자). A·B 불변 */
         int ksc = 5;   /* v076zd #4047-3: 키보드 글씨는 전부 한 크기 — 가장 불리한 칸(가장 긴 3글자·가장 작은 칸)에 맞춤. K-098: C는 전체 이름 기준 */
-        for (int i = 0; i < kbt::g_nkeys && i < 160; i++) { const char * lb = full ? k139_c_label(kbt::g_keys[i].label) : short_key(kbt::g_keys[i].label); if (!full && dir_of(lb) >= 0) continue; const Rect r = keyrect(L, i); if (r.w <= 0) continue; const int tw = ov::tw(lb); if (tw <= 0) continue;
+        for (int i = 0; i < kbt::g_nkeys && i < 160; i++) { const char * lb = full ? k139_c_label(kbt::dosname(kbt::g_keys[i].label)) : short_key(kbt::dosname(kbt::g_keys[i].label)); if (!full && dir_of(lb) >= 0) continue; const Rect r = keyrect(L, i); if (r.w <= 0) continue; const int tw = ov::tw(lb); if (tw <= 0) continue;
             int s1 = (int)fminf((float)(r.h - 8) * 0.55f / 16.0f, (float)(r.w - 24) / (float)tw);   /* v076zq #4102-27 6: 글씨 좌우 여백 12px 이상 */  if (s1 < 1) s1 = 1; if (s1 < ksc) ksc = s1; }
         for (int i = 0; i < kbt::g_nkeys && i < 160; i++) { Rect r = keyrect(L, i); if (r.w <= 0) continue; bool dn = kbov::g_pressed[i] || kbov::g_latch[i];
-            int ks_ = ksc; { const char * lb_ = full ? k139_c_label(kbt::g_keys[i].label) : short_key(kbt::g_keys[i].label); const int tw_ = ov::tw(lb_); if ((full || dir_of(lb_) < 0) && tw_ > 0) { int s2 = (int)fminf(3.0f, fminf((float)(r.h - 8) * 0.62f / 16.0f, (float)(((lb_[0] == 'f' || lb_[0] == 'F') && lb_[1] >= '0' && lb_[1] <= '9') ? r.w : (full && k139_c_label(kbt::g_keys[i].label) != kbt::g_keys[i].label) ? r.w + 2 : r.w - 10) / (float)tw_)); /* K-136: 펑션 키는 f10도 f1~f9와 같은 크기 */ if (s2 < 1) s2 = 1; if (s2 > ks_) ks_ = s2; } }   /* v076zs B: 키 글씨 약 1.5배 — 칸마다 너비에 맞춰(최대 3배, 좌우 5px 여백). K-098: C는 넘치는 칸만 작게 */
-            if (full && dir_of(kbt::g_keys[i].label) < 0) button_full(c, r, k139_c_label(kbt::g_keys[i].label), dn, false, ks_); else button(c, r, kbt::g_keys[i].label, dn, false, ks_); }   /* K-191: C 의 방향키도 세모 */
+            int ks_ = ksc; { const char * lb_ = full ? k139_c_label(kbt::dosname(kbt::g_keys[i].label)) : short_key(kbt::dosname(kbt::g_keys[i].label)); const int tw_ = ov::tw(lb_); if ((full || dir_of(lb_) < 0) && tw_ > 0) { int s2 = (int)fminf(3.0f, fminf((float)(r.h - 8) * 0.62f / 16.0f, (float)(((lb_[0] == 'f' || lb_[0] == 'F') && lb_[1] >= '0' && lb_[1] <= '9') ? r.w : (full && k139_c_label(kbt::dosname(kbt::g_keys[i].label)) != kbt::dosname(kbt::g_keys[i].label)) ? r.w + 2 : r.w - 10) / (float)tw_)); /* K-136: 펑션 키는 f10도 f1~f9와 같은 크기 */ if (s2 < 1) s2 = 1; if (s2 > ks_) ks_ = s2; } }   /* v076zs B: 키 글씨 약 1.5배 — 칸마다 너비에 맞춰(최대 3배, 좌우 5px 여백). K-098: C는 넘치는 칸만 작게 */
+            if (full && dir_of(kbt::dosname(kbt::g_keys[i].label)) < 0) button_full(c, r, k139_c_label(kbt::dosname(kbt::g_keys[i].label)), dn, false, ks_); else button(c, r, kbt::dosname(kbt::g_keys[i].label), dn, false, ks_); }   /* K-191: C 의 방향키도 세모 */
     }
     if (!L.collapsed || g_tab == 1) {
         if (L.pad.w > 0) {   /* v076e: 트랙패드 없음이면 그리지 않음 */
@@ -920,6 +930,7 @@ static void hook(void) {
         const int na[] = { 0x3038 }; g_surf = E.CreateWindowSurface(dpy, cfg, g_nw, na); g_dpy = dpy; g_cfg = cfg; g_nw_new = false;
         if (!g_surf) { if (!g_err_once) { g_err_once = true; gh_log("KD eglCreateWindowSurface fail err=0x%x", E.GetError()); } return; }
         gh_log("KD EGLSurface 생성 %dx%d cfg=%d", g_sw, g_sh, cid); g_dirty = true; g_tex = 0; g_tw = g_th = 0;
+        kh_burn_lower_activity(KB_SURFACE, SDL_GetTicks());   /* K-367: 화면 자리가 새로 생겨도 켜진 채로 센다 */
     }
     if (g_sw <= 0 || g_sh <= 0) return;
     const unsigned now = SDL_GetTicks();
@@ -927,6 +938,24 @@ static void hook(void) {
     { static int pl_last_ = -1; const int pl_ = (kbov::g_padlayout * 2 + kbov::g_kbswap) * 4 + kbov::g_padmode; if (pl_last_ != pl_) { pl_last_ = pl_; g_dirty = true; } }
     { static int gr_ = -1; const int gr = k268_game_running() ? 1 : 0; if (gr_ != gr) { gr_ = gr; g_dirty = true; k111_ok = false; } }   /* K-276: 게임 중↔밖 바뀌면 다시 그림(별 있는 판↔없는 판) */
     { static int ia_ = -1; const int ia = gApp.boot_tick ? 0 : 1; if (ia_ != ia) { ia_ = ia; g_dirty = true; } }   /* v076l: 활성/비활성 바뀌면 다시 그림 */   /* v076e: 배치 바뀌면 다시 그림 */
+    int burn_dx_ = 0, burn_dy_ = 0;   /* K-367: 아래 화면 미세이동 오프셋 */
+    {   /* K-367: 번인 방지 - 아래 화면 끄기/깨우기/미세이동 */
+        if (!g_burn.edge_init) { g_burn.edge_init = true; g_burn.prev_menu_open = gApp.menu_open; g_burn.prev_menu_on = g_menu_on; }
+        else {
+            if (g_menu_on != g_burn.prev_menu_on) { kh_burn_lower_activity(g_menu_on ? KB_MENU_OPEN : KB_MENU_CLOSE, now); g_dirty = true; }
+            if (gApp.menu_open != g_burn.prev_menu_open) { kh_burn_lower_activity(gApp.menu_open ? KB_MENU_OPEN : KB_MENU_CLOSE, now); g_dirty = true; }
+        }
+        g_burn.prev_menu_open = gApp.menu_open; g_burn.prev_menu_on = g_menu_on;
+        const int lt_ = kh_burn_lower_tick(now, g_touch_any);
+        if (lt_ == 2) { k111_hook_tail(now); return; }   /* 꺼진 채: 다시 그리지도 스왑하지도 않고 별 틱도 멈춘다 */
+        if (lt_ == 1) {   /* 방금 꺼짐: 검게 한 번만 그린다 */
+            if (E.MakeCurrent(dpy, g_surf, g_surf, ctx)) { glClearColor(0, 0, 0, 1); glClear(GL_COLOR_BUFFER_BIT); E.SwapBuffers(dpy, g_surf); E.MakeCurrent(dpy, sd, sr, ctx); if (gApp.tex_gl) glBindTexture(GL_TEXTURE_2D, gApp.tex_gl); }
+            k111_hook_tail(now); return;
+        }
+        if (lt_ == 3) g_dirty = true;
+        if (kh_burn_lower_shift_tick(now, g_touch_any)) { kh_burn_lower_offset(burn_dx_, burn_dy_); gh_log("BURN shift x=%d y=%d", burn_dx_, burn_dy_); g_dirty = true; }
+        else kh_burn_lower_offset(burn_dx_, burn_dy_);
+    }
     /* K-325: 별 틱 = 게임 중엔 위 화면 스왑마다(12ms 문턱 = 120Hz 패널에서도 60 상한), 런처는 위 화면 효과와 같은 50ms, 메뉴는 메뉴 스레드가 바뀔 때 알리므로 500ms. keepalive 없음(K-297). */
     { static unsigned fxl_ = 0; const unsigned step_ = g_menu_on ? 500u : gApp.boot_tick ? 12u : 50u; if (gApp.ui_.g.bgfx > 0 && now - fxl_ >= step_) { fxl_ = now; if (g_menu_on) g_dirty = true; else g_star = true; } }
     if (!g_dirty && !g_star) return;   /* K-297: keepalive 없음 — 바뀔 때(g_dirty/g_star)만 그리고 업로드·스왑 */
@@ -996,7 +1025,7 @@ static void hook(void) {
             else glTexSubImage2D(GL_TEXTURE_2D, 0, 0, 0, g_lay.W, g_lay.H, GH_PIXFMT, GL_UNSIGNED_BYTE, gh_up(k115_ui_tex, n_, k115_ui_up));
             const double tu_ = kms_(t1_); tm_ += tu_; k111_atex += tu_;
         }
-        glViewport(0, 0, g_sw, g_sh); glDisable(GL_BLEND);
+        glViewport(burn_dx_, -burn_dy_, g_sw, g_sh); glDisable(GL_BLEND);   /* K-367: 미세이동 (GL y는 아래가 원점) */
         if (!k325_sp_tried) { k325_sp_tried = true; k325_at = (pf_ActTex)SDL_GL_GetProcAddress("glActiveTexture"); if (!k325_at || !gl_build(k325_one_src, k325_sp, false, "k325-one")) { k325_sp.ok = false; gh_log("K325 one-pass FAIL -> two-pass"); } else gh_log("K325 one-pass OK"); }
         if (k325_sp.ok) {
             k325_at(GLP_TEXTURE0 + 1); glBindTexture(GL_TEXTURE_2D, k115_tex_ui); k325_at(GLP_TEXTURE0); glBindTexture(GL_TEXTURE_2D, k115_tex_star);
@@ -1028,7 +1057,7 @@ static void hook(void) {
     glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_NEAREST); glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_NEAREST);
     { const uint64_t t0_ = SDL_GetPerformanceCounter(); glTexImage2D(GL_TEXTURE_2D, 0, GH_INTFMT, g_sw, g_sh, 0, GH_PIXFMT, GL_UNSIGNED_BYTE, gh_up(g_buf, (size_t)g_sw * g_sh, g_up)); tm_ = kms_(t0_); k111_atex += tm_; } g_tw = g_sw; g_th = g_sh;
     { const uint64_t f0_ = SDL_GetPerformanceCounter();
-    glViewport(0, 0, g_sw, g_sh); glDisable(GL_BLEND);
+    glViewport(burn_dx_, -burn_dy_, g_sw, g_sh); glDisable(GL_BLEND);   /* K-367: 미세이동 (GL y는 아래가 원점) */
     if (gApp.prog_ov.ok) {
         F.UseProgram(gApp.prog_ov.p); if (gApp.prog_ov.uTex >= 0) F.Uniform1i(gApp.prog_ov.uTex, 0);
         F.BindBuffer(GL_ARRAY_BUFFER, gApp.vbo); F.EnableVertexAttribArray(0); F.EnableVertexAttribArray(1);
@@ -1052,7 +1081,7 @@ static void khd_menu_frame(const uint32_t * px) { std::lock_guard<std::mutex> lk
 static void khd_menu_crop(int x, int y, int w, int h) { std::lock_guard<std::mutex> lk(kd::g_mx); if (kd::g_cx != x || kd::g_cy != y || kd::g_cw != w || kd::g_ch != h) { kd::g_cx = x; kd::g_cy = y; kd::g_cw = w; kd::g_ch = h; kd::g_dirty = true; } }   /* v076n */
 static void khd_menu_render_xf(ui::Ui & U, const std::string & bw, const std::string & osd) {   /* v076w: 메뉴 스레드. 아래 화면 크기로 변환해 다시 그려 넘긴다(위 화면·640x400 경로는 그대로) */
     const int pw = kd::g_sw, ph = kd::g_sh; if (pw < 64 || ph < 64 || pw > 4096 || ph > 4096) return;
-    static std::vector<uint32_t> pb; const ov::PanelXf X = U.draw_panel_xf(pb, pw, ph, U.back_arrow_on(), bw, osd);   /* K-097 추가3: 화살표 중앙 판정(위 화면과 같은 함수). 패드·키·무입력=숨김 */
+    static std::vector<uint32_t> pb; const ov::PanelXf X = U.draw_panel_xf(pb, pw, ph, U.back_arrow_panel_on(), bw, osd);   /* K-389: 아래 화면 ←는 g_khd_nobk를 보지 않음(위 화면 숨김과 분리). 패드·키·무입력=숨김 */
     std::lock_guard<std::mutex> lk(kd::g_mx);
     if (kd::g_xpx.size() != pb.size() || memcmp(kd::g_xpx.data(), pb.data(), pb.size() * 4) != 0) { kd::g_xpx = pb; kd::g_dirty = true; }
     const int aw_ = X.ax * 2 + X.aw > 120 ? X.ax * 2 + X.aw : 120, ah_ = X.ay * 2 + X.ah > 120 ? X.ay * 2 + X.ah : 120;   /* v076zc #4029-2: ← 터치 영역 ≥120x120px (그림은 그대로) */
@@ -1110,15 +1139,25 @@ static void menu_touch(int ty, int pid, int px, int py, const Rect & img) {   /*
 static void on_touch(const Touch & t) {
     Lay L; { std::lock_guard<std::mutex> lk(g_mx); L = g_lay; if (L.W <= 0) calc_layout(L, g_sw, g_sh, g_dens); }
     const int W = L.W > 0 ? L.W : t.vw, H = L.H > 0 ? L.H : t.vh; if (W <= 0 || H <= 0) return;
-    const float bx = t.vw > 0 ? t.x * (float)W / (float)t.vw : t.x, by = t.vh > 0 ? t.y * (float)H / (float)t.vh : t.y; const int ix = (int)bx, iy = (int)by;
+    float bx = t.vw > 0 ? t.x * (float)W / (float)t.vw : t.x, by = t.vh > 0 ? t.y * (float)H / (float)t.vh : t.y; int ix = (int)bx, iy = (int)by;
+    { int ldx_ = 0, ldy_ = 0; kh_burn_lower_offset(ldx_, ldy_); bx -= (float)ldx_; by -= (float)ldy_; ix -= ldx_; iy -= ldy_; }   /* K-367: 미세이동을 빼고 자리 계산 */
     const unsigned now = SDL_GetTicks();
     const int a = t.act; /* 0 DOWN 1 UP 2 MOVE 3 CANCEL 5 PTR_DOWN 6 PTR_UP */
     int si = -1; for (int i = 0; i < 10; i++) if (g_own[i].on && g_own[i].pid == t.pid) si = i;
     if (a == 0 || a == 5) {
+        if (g_burn.lower_off) {   /* K-367: 꺼진 아래 화면을 깨운 그 손짓은 글쇠·트랙패드로 안 넘긴다 (손 뗄 때까지 삼킴) */
+            kh_burn_lower_activity(KB_LOWER_TOUCH, now); g_dirty = true;
+            if (kh_burn_lower_touch_wakes_upper(gApp.boot_tick != 0)) { kh_burn_set_upper(false, "lower-touch-outside"); g_burn.last_upper_act = now; }   /* K-370: 게임 밖에서는 위도 같이 깬다 */
+            if (si < 0) for (int i = 0; i < 10; i++) if (!g_own[i].on) { si = i; break; }
+            if (si >= 0) { Own o; o.on = true; o.pid = t.pid; o.t0 = now; o.type = 10; o.idx = 0; g_own[si] = o; g_touch_any = true; }
+            return;
+        }
+        kh_burn_lower_activity(KB_LOWER_TOUCH, now);   /* K-367: 아래 화면을 만지면 타이머를 다시 센다 */
+        if (kh_burn_lower_touch_wakes_upper(gApp.boot_tick != 0)) { kh_burn_set_upper(false, "lower-touch-outside"); g_burn.last_upper_act = now; }   /* K-370 */
         if (si >= 0) return; for (int i = 0; i < 10; i++) if (!g_own[i].on) { si = i; break; } if (si < 0) return;
         ov::g_helpdev = 2; ov::g_curvis = false;   /* K-097 추가3: 아래 화면 손가락 = 마지막 입력이 터치(위 화살표 판정과 같은 상태) */
         Own o; o.on = true; o.pid = t.pid; o.t0 = now; o.type = 0;
-        if (gApp.menu_open) { if (!g_menu_on) return; Rect img_, nv_[8]; menu_geo(L, img_, nv_); if (nv_[0].has(ix, iy)) { o.type = 8; o.idx = 0; g_own[si] = o; g_nav_dn = 0; g_dirty = true; return; } o.type = 7; o.idx = 0; g_own[si] = o; menu_touch(SDL_FINGERDOWN, t.pid, ix, iy, img_); return; }   /* v076p: 메뉴 직접 터치 */
+        if (gApp.menu_open) { if (!g_menu_on) return; Rect img_, nv_[8]; menu_geo(L, img_, nv_); if (nv_[0].has(ix, iy)) { o.type = 8; o.idx = 0; g_own[si] = o; g_touch_any = true; g_nav_dn = 0; g_dirty = true; return; } o.type = 7; o.idx = 0; g_own[si] = o; g_touch_any = true; menu_touch(SDL_FINGERDOWN, t.pid, ix, iy, img_); return; }   /* v076p: 메뉴 직접 터치 */
         for (int i = 0; i < NSTRIP && !o.type; i++) if (L.strip[i].has(ix, iy)) { o.type = 2; o.idx = i; }
         if (!o.type && L.hasPlace && L.placeR.has(ix, iy)) { o.type = 9; o.idx = 0; }   /* K-091: 배열 안 배치 버튼 — 띠보다 먼저는 아니고 띠 다음, 키·패드보다 먼저 */
         if (!o.type && L.collapsed) { if (L.tabK.has(ix, iy)) { o.type = 3; o.idx = 0; } else if (L.tabP.has(ix, iy)) { o.type = 3; o.idx = 1; } }
@@ -1143,6 +1182,7 @@ static void on_touch(const Touch & t) {
         case 5: g_l_dn = true; gh_ctl_fire(ctlzone::BTN_L, true); break;
         case 6: g_r_dn = true; gh_ctl_fire(ctlzone::BTN_R, true); break;
         }
+        g_touch_any = true;   /* K-367: 누르고 있는 동안은 미세이동 안 함 */
         g_dirty = true; return;
     }
     if (si < 0) return;
@@ -1160,6 +1200,7 @@ static void on_touch(const Touch & t) {
         case 6: g_r_dn = false; gh_ctl_fire(ctlzone::BTN_R, false); break;
         }
         o.on = false; g_dirty = true;
+        { bool any_ = false; for (int i = 0; i < 10; i++) if (g_own[i].on) any_ = true; g_touch_any = any_; }   /* K-367 */
     }
 }
 static void nav_repeat(void) {   /* v076m: ← ↑ ↓ → 누르고 있으면 반복(볼륨 슬라이더 등) */

@@ -35,31 +35,21 @@ static void render(uint32_t * buf, int dw, int dh, const Geo & g, unsigned mask,
     for (int k = 0; k < NK; k++) {
         const Rect & r = g.r[k]; if (r.w <= 0) continue;
         bool on = ((mask >> k) & 1u) != 0;
-        uint32_t edge = on ? vpad::pm(235, 255, 255, 255) : vpad::pm(150, 200, 208, 230), face = on ? vpad::pm(220, 255, 192, 0) : vpad::pm(90, 32, 40, 64);
-        uint32_t ink = on ? vpad::pm(255, 0, 0, 0) : vpad::pm(235, 255, 255, 255);
-        vpad::Rect vr = { r.x, r.y, r.w, r.h };
-        if (edit) { vpad::shape(buf, dw, dh, vr, false, 0, edge); vpad::shape(buf, dw, dh, vr, false, r.w / 24 > 2 ? r.w / 24 : 2, face); glyph(buf, dw, dh, k, r, LB[k], ink, false); }
-        else {   /* 게임 중: 박스 없이 그림만(눌린 동안만 밝은 바탕) */
-            if (on) { vpad::shape(buf, dw, dh, vr, false, 0, edge); vpad::shape(buf, dw, dh, vr, false, r.w / 24 > 2 ? r.w / 24 : 2, face); }
-            glyph(buf, dw, dh, k, r, LB[k], ink, !on);
-        }
+        ts3::key_into(buf, dw, dh, r.x, r.y, r.w, r.h, on, k < 4 ? k : -1, LB[k]);   /* K-420: same plate as the simple layout */
     }
     for (int i = 0; i < g.nx; i++) {   /* 추가 키 */
         const Rect & r = g.xr[i]; bool on = ((mask >> (NK + i)) & 1u) != 0; int ix = g_lay[g_curmode ? 1 : 0].x[i].idx;
-        uint32_t edge = on ? vpad::pm(235, 255, 255, 255) : vpad::pm(150, 200, 208, 230), face = on ? vpad::pm(220, 255, 192, 0) : vpad::pm(90, 32, 40, 64), ink = on ? vpad::pm(255, 0, 0, 0) : vpad::pm(235, 255, 255, 255);
-        vpad::Rect vr = { r.x, r.y, r.w, r.h };
-        if (edit || on) { vpad::shape(buf, dw, dh, vr, false, 0, edge); vpad::shape(buf, dw, dh, vr, false, r.w / 24 > 2 ? r.w / 24 : 2, face); }
-        if (ix >= 0 && ix < g_nlab) glyph(buf, dw, dh, -1, r, g_lab[ix], ink, !edit && !on);
+        ts3::key_into(buf, dw, dh, r.x, r.y, r.w, r.h, on, -1, ix >= 0 && ix < g_nlab ? g_lab[ix] : "");
     }
     if (dir == 1 && g.ir.w > 0) {   /* 떠다니는 스틱: 평소 = 흐린 원, 누르는 동안 = 중심 원 + 손가락 위치. 바깥에 어두운 테두리 */
         int cx = stk_on ? sx : g.idle_x, cy = stk_on ? sy : g.idle_y, R = g.stick_r;
         vpad::Rect a = { cx - R, cy - R, R * 2, R * 2 }, o = { cx - R - 3, cy - R - 3, R * 2 + 6, R * 2 + 6 };
         vpad::shape(buf, dw, dh, o, true, 0, vpad::pm(150, 0, 0, 0));
-        vpad::shape(buf, dw, dh, a, true, 0, vpad::pm(stk_on ? 150 : 90, 200, 208, 230)); vpad::shape(buf, dw, dh, a, true, R / 16 > 2 ? R / 16 : 2, vpad::pm(stk_on ? 60 : 24, 32, 40, 64));
+        vpad::shape(buf, dw, dh, a, true, 0, vpad::pm(stk_on ? 235 : 150, 120, 142, 196)); vpad::shape(buf, dw, dh, a, true, R / 16 > 2 ? R / 16 : 2, vpad::pm(110, 20, 28, 52));
         if (stk_on) { int kr = R * 4 / 10; int ex = dx - cx, ey = dy - cy; int L2 = ex * ex + ey * ey; if (L2 > R * R) { int L = 1; while (L * L < L2) L++; ex = ex * R / L; ey = ey * R / L; }
             vpad::Rect b = { cx + ex - kr, cy + ey - kr, kr * 2, kr * 2 }, bo = { cx + ex - kr - 3, cy + ey - kr - 3, kr * 2 + 6, kr * 2 + 6 };
             vpad::shape(buf, dw, dh, bo, true, 0, vpad::pm(170, 0, 0, 0));
-            vpad::shape(buf, dw, dh, b, true, 0, vpad::pm(230, 255, 255, 255)); vpad::shape(buf, dw, dh, b, true, 2, vpad::pm(200, 255, 192, 0)); }
+            vpad::shape(buf, dw, dh, b, true, 0, vpad::pm(255, 120, 142, 196)); vpad::shape(buf, dw, dh, b, true, 3, vpad::pm(255, 20, 28, 52)); }
     }
     if (!edit && g_aa != 256) scale_buf(buf, (size_t)dw * dh, g_aa);
 }
@@ -76,7 +66,7 @@ static void render_edit(uint32_t * buf, int dw, int dh, const Geo & g) {
     }
     if (g_pick == 1) { for (size_t i = 0, n = (size_t)dw * dh; i < n; i++) buf[i] = vpad::pm(200, 8, 10, 20); }
     for (int b = 0; b < NB; b++) { Rect r = bar_rect(b, dw, dh); vpad::Rect vr = { r.x, r.y, r.w, r.h };
-        vpad::shape(buf, dw, dh, vr, false, 0, vpad::pm(235, 255, 192, 0)); vpad::shape(buf, dw, dh, vr, false, 3, vpad::pm(235, 40, 48, 72)); bigtext(buf, dw, dh, r, BL[b], vpad::pm(255, 255, 255, 255)); }
+        vpad::shape(buf, dw, dh, vr, false, 0, vpad::pm(255, 120, 142, 196)); vpad::shape(buf, dw, dh, vr, false, 3, vpad::pm(235, 20, 28, 52)); bigtext(buf, dw, dh, r, BL[b], vpad::pm(255, 255, 255, 255)); }
     if (g_pick == 1) {
         const int hid = g_lay[g_curmode ? 1 : 0].hid;
         const char * ML[3] = { "KEYBOARD", (hid & 2) ? "ANALOG OFF" : "ANALOG ON", (hid & 1) ? "DPAD OFF" : "DPAD ON" };

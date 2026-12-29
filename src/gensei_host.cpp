@@ -45,6 +45,9 @@ static bool (*g_has_cmd_fn)(const std::string &) = 0;   /* hanacd: 편집 화면
 #include <vector>
 #include <deque>
 #include "platform/plat_os.h"   /* S9e-ㄴ: windows.h 는 platform 층에서 포함 */
+static void gh_kb_addkey(KBD_KEYS kk, bool d);   /* K-358: defined in app/kh88_host.h (PC88 mode reroutes keys) */
+static bool kh88_menu_swap(int drive, const char *path_acp);   /* K-359: defined in app/kh88_host.h */
+static bool kh88_on(void);   /* K-404 */
 #include "input/kh_input12.h"
 #include "input/kh_padnames_t48e.h"   /* t48e (#646): 키 이름 표 확장 */
 #include "input/kh_inputtypes.h"   /* S6 */
@@ -103,8 +106,7 @@ bool guest_machine_power_on = false;
 DOS_Drive * Drives[DOS_DRIVES];
 #endif
 #ifdef GH_DOSKERNEL
-/* t36cd: 0 으로 채운 std::string/std::map 은 유효하지 않다 — DOS::DOS 가 prefix_overlay.substr(3) 을 호출하므로 실물로 정의 */
-std::string prefix_overlay = ".DBOVERLAY~1";
+/* K-409: prefix_overlay 는 이제 엔진의 drive_overlay.cpp 가 갖는다. 여기서 또 정의하면 안드 링크가 그 파일을 통째로 빼 버린다 */
 std::map<int,int> lowboxdrawmap;
 std::map<int,int> pc98boxdrawmap;   /* t37cd(#285): 0 으로 채운 std::map 은 유효하지 않다 - 실물 정의 */
 std::vector<unsigned char> boot_code_image;
@@ -123,6 +125,7 @@ uint32_t GFX_Rmask = 0x00FF0000, GFX_Gmask = 0x0000FF00, GFX_Bmask = 0x000000FF,
 unsigned char GFX_Rshift = 16, GFX_Gshift = 8, GFX_Bshift = 0, GFX_bpp = 32;
 
 #include "app/state.h"   /* S9d */
+#include "app/kh_burn.h"   /* K-367: 번인 방지 */
 #include "app/kh_cheat.h"   /* kx-cheat */
 #include "app/perfdiag.h"   /* #P2: 느린 기기 진단 로그 + slowcpu(디버그 전용) */
 #include "app/gh_audio.h"   /* v0.6.8 #B4: 소리 장치 하나 공유 */
@@ -131,6 +134,8 @@ unsigned char GFX_Rshift = 16, GFX_Gshift = 8, GFX_Bshift = 0, GFX_bpp = 32;
 #include "app/android_ext_decl.h"   /* t137 */
 #include "app/opts_log.h"   /* S9b */
 #include "app/res_prof.h"   /* S9b */
+#include "app/kh_dosgame.h"   /* K-409: IBM PC 도스 게임 */
+static bool kh88_drawline_apply(const void *src);   /* K-358: defined in app/kh88_host.h */
 #include "app/video_sink.h"   /* S9a */
 #include "app/frame.h"   /* S9a */
 void RENDER_SetPal(uint8_t, uint8_t, uint8_t, uint8_t) {}
@@ -168,12 +173,14 @@ void MAPPER_AddHandler(MAPPER_Handler *, MapKeys, Bitu, char const * const event
 }
 
 #include "app/boot.h"   /* S9a */
+#include "app/kh88_host.h"   /* K-358: PC88 engine inside the app (machine=pc88 only) */
 #include "app/wavdump.h"   /* t832: 장치별 파형 덤프 */
 #include "app/linediag.h"   /* t836: 줄 진단(PCM86 chunk 지문, 기본 꺼짐) */
 #include "app/linekey.h"   /* t841: 줄(키) 음량 */
 #include "app/state_io.h"   /* S9a */
 #include "app/kbd_event.h"   /* S9b */
 #include "app/kh_dualpanel.h"   /* v076b: 듀얼스크린 아래 화면 조작판 */
+#include "app/dfiles_host.h"   /* K-415 */
 #include "app/ui_env.h"   /* S9b */
 #include "app/menu_boot.h"   /* S9b */
 #include "app/diag_host.h"   /* 정리안: 설정 > 진단 (진동 시험·진단 로그) */
@@ -184,6 +191,7 @@ void MAPPER_AddHandler(MAPPER_Handler *, MapKeys, Bitu, char const * const event
 #include "app/android_ext.h"   /* t137 */
 #endif
 #include "app/crash_inwin.h"   /* S9b */
+#include "app/dggl_import.h"
 #include "app/main_front.h"   /* S9c */
 #include "app/main_setup.h"   /* S9c */
 #include "app/main_core.h"   /* S9c */
@@ -206,6 +214,7 @@ int main(int argc, char * argv[]) {
     gh_main_env(exedir);   /* S9c */
     const bool outdir_auto = (gApp.outdir == ".");
     gh_main_logsdl(exedir, ui_mode, id, outdir_auto);   /* S9c */
+    if (!g_dggl_cli.empty()) { std::string de_; if (!gh_dggl_import(g_dggl_cli, id, de_)) { gh_log("dggl: %s", de_.c_str()); return 5; } ui_mode = false; }   /* --dggl <launcher game folder> */
     { int rc = gh_main_audio_prof(id, ui_mode); if (rc >= 0) return rc; }   /* S9c */
     gh_main_input_init(id);   /* S9c */
     ui_mode = id.empty() && !gApp.headless;   /* p684: --gamefile hit = direct boot */

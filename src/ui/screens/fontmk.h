@@ -59,6 +59,84 @@ inline void Ui::mk_delete(const std::string & o, Act & a) {
     menu_font_apply(); dirty = true; save_now = true; a.t = A_APPLY;
 }
 inline void Ui::d_fontmk(Canvas & c) {
+    if (pb_on(c, in_game)) {   /* K-387: 아래 화면 큰 단추 꼴 (단계별 선택은 기존 k_fontmk 그대로) */
+        const int PHr = c.PH() > 200 ? c.PH() : 400, RX = c.ox, RW = (int)(640.0f * c.k), mg = 8;
+        if (mk.st == 0) {
+            std::vector<PBRow> pr; { PBRow w; w.a = phr_("파일 고르기"); w.hit = 0; pr.push_back(w); }   /* K-390: 단추 이름에 ○ 없음 */
+            std::vector<std::string> hd = { phr_("내 글꼴 가져오기") };
+            std::vector<std::string> ft = { phr_("내 기기의 글꼴 파일(TTF · OTF)을 골라 이 앱에서 직접 구워 씁니다."), phr_("구운 결과는 이 기기에만 저장됩니다."), phr_("글꼴 라이선스는 사용자 책임입니다. 구운 파일을 배포하지 마세요."), phr_("원하는 모양의 글꼴은 직접 만들어 쓰세요"), phr_("위 화면에서 골라 주세요") };   /* K-390: 고르는 창은 위 화면에 뜸 */
+            if (!mk.msg.empty()) ft.push_back(mk.msg);
+            pb_draw(*this, c, pr, 0, hd, ft); return;
+        }
+        if (mk.st == 1) {
+            static const int ORD[3] = { 2, 0, 1 };
+            std::vector<PBRow> pr;
+            for (int i = 0; i < 3; i++) { PBRow w; w.a = std::string(mk.purpose == ORD[i] ? "● " : "  ") + (ORD[i] == 2 ? phr_("게임 + 메뉴 둘 다") : ORD[i] == 0 ? phr_("게임 한글 (16칸)") : phr_("메뉴 글꼴")); w.hit = i; pr.push_back(w); }
+            const int pos = mk.purpose == 2 ? 0 : mk.purpose == 0 ? 1 : 2;
+            std::vector<std::string> hd = { mk.disp, phr_("어디에 쓸까요?") };
+            pb_draw(*this, c, pr, pos, hd, std::vector<std::string>()); return;
+        }
+        if (mk.st == 4) {
+            std::vector<PBRow> pr;
+            { PBRow w; w.a = std::string(mk.lang == 0 ? "● " : "  ") + phr_("한글 글꼴"); w.hit = 0; pr.push_back(w); }
+            { PBRow w; w.a = std::string(mk.lang == 1 ? "● " : "  ") + phr_("일본어 글꼴 (영문 공유)"); w.hit = 1; pr.push_back(w); }
+            std::vector<std::string> hd = { mk.disp, phr_("어느 글꼴을 만들까요?") };
+            std::vector<std::string> ft; if (!mk.msg.empty()) ft.push_back(mk.msg);
+            pb_draw(*this, c, pr, mk.lang, hd, ft); return;
+        }
+        if (mk.st == 5) {
+            std::vector<PBRow> pr;
+            { PBRow w; w.a = std::string(mk.lay == 0 ? "● " : "  ") + phr_("A 타입 (요즘 배치)"); w.hit = 0; pr.push_back(w); }
+            { PBRow w; w.a = std::string(mk.lay == 1 ? "● " : "  ") + phr_("B 타입 (옛 한글패치 배치)"); w.hit = 1; pr.push_back(w); }
+            { PBRow w; w.a = std::string(mk.lay == 2 ? "● " : "  ") + phr_("A + B 둘 다 만들기"); w.hit = 2; pr.push_back(w); }
+            std::vector<std::string> hd = { mk.disp, phr_("한글 글꼴 타입") };
+            pb_draw(*this, c, pr, mk.lay, hd, std::vector<std::string>()); return;
+        }
+        if (mk.st == 3) {
+            std::vector<PBRow> pr; { PBRow w; w.a = phr_("바로 적용"); w.hit = 0; pr.push_back(w); }
+            std::vector<std::string> hd = { mk.disp };
+            std::vector<std::string> ft = { mk.msg };
+            pb_draw(*this, c, pr, 0, hd, ft); return;
+        }
+        {   /* st 2: 미리보기 위 + 크기·문턱·저장 단추 아래 */
+            const fontbake::Info & I = mk.info;
+            const bool J_ = mk.lang == 1;
+            const std::string L1 = J_ ? std::string("ここまで来るとは立派だ。あいうえお ABC 123") : std::string(phr_("여기까지 오다니 훌륭하다. 가나다 ABC 123"));
+            const std::string L2 = J_ ? std::string("この先は危険だ。無理をするな、いいな？") : std::string(phr_("이 앞은 위험해. 무리하지 마, 알겠지?"));
+            const std::string L3 = J_ ? std::string("亜 愛 悪 安 暗 以 衣 位 偉 囲 威 尉 漢 字") : std::string(phr_("닭 읽 몫 넓 핥 않 곬 값 왜 웨 뙤 휑 쫓"));
+            const std::string TG_ = J_ ? std::string("  [日本語]") : (mk.lay == 1 ? std::string("  [B]") : mk.lay == 2 ? std::string("  [A+B]") : std::string("  [A]"));
+            pb_ob(c, RX + mg, 138, RW - 2 * mg, 252, WH);
+            const ov::BmpFont * sv = ov::g_menu_bmp; const int * sa_ = ov::g_menu_advp; const int sh_ = ov::g_menu_half, sf_ = ov::g_menu_full;
+            auto game_prev = [&](const ov::BmpFont & bm, int yy) {
+                ov::g_menu_bmp = &bm; ov::g_menu_advp = NULL; ov::g_menu_half = 8; ov::g_menu_full = 16;
+                pb_text(c, RX + mg + 24, yy, L1, 3, WH, NOBG); pb_text(c, RX + mg + 24, yy + 52, L2, 3, WH, NOBG); pb_text(c, RX + mg + 24, yy + 104, L3, 3, WH, NOBG);
+                ov::g_menu_bmp = sv; ov::g_menu_advp = sa_; ov::g_menu_half = sh_; ov::g_menu_full = sf_;
+            };
+            auto menu_prev = [&](const ov::BmpFont & bm, int full, int yy) {
+                const std::string nm = "u_pv_" + std::to_string(full); adv_cache.erase(nm);
+                ov::g_menu_bmp = &bm; ov::g_menu_advp = mf_adv(nm, &bm); ov::g_menu_half = mf_half(nm); ov::g_menu_full = mf_full(nm);
+                pb_text(c, RX + mg + 24, yy, phr_("설정 > 화면 효과 · 글꼴 · 소리 (Screen effects)"), 3, WH, NOBG);
+                pb_text(c, RX + mg + 24, yy + 52, L1, 3, WH, NOBG);
+                ov::g_menu_bmp = sv; ov::g_menu_advp = sa_; ov::g_menu_half = sh_; ov::g_menu_full = sf_;
+            };
+            if (mk_pv.ok) {
+                if (mk.purpose == 0) game_prev(mk_pv, 150);
+                else if (mk.purpose == 1) menu_prev(mk_pv, I.full, 150);
+                else if (mk_pv2.ok) { game_prev(mk_pv, 150); menu_prev(mk_pv2, mk_info2.full, 290); }
+                pb_text(c, RX + mg + 24, 352, phr_("기호·일본 문자는 기본 글꼴로 채웁니다."), 2, GY, NOBG);
+            } else pb_text(c, RX + mg + 24, 180, mk.msg, 3, OR, NOBG);
+            std::vector<PBRow> pr;
+            { PBRow w; w.a = phr_("크기"); w.b = std::to_string(mk.size); w.hit = 0; w.tri = true; pr.push_back(w); }
+            { PBRow w; w.a = phr_("문턱"); w.b = std::to_string(mk.thr); w.hit = 1; w.tri = true; pr.push_back(w); }
+            { PBRow w; w.a = phr_("저장"); w.hit = 2; pr.push_back(w); }
+            std::vector<std::string> hd = { mk.disp + TG_ + "  -  " + (mk.purpose == 2 ? phr_("게임 + 메뉴 둘 다") : mk.purpose == 0 ? phr_("게임 한글 (16칸)") : phr_("메뉴 글꼴")) };
+            std::vector<std::string> ft;
+            ft.push_back(std::string(phr_("한글 글자 수")) + ": " + std::to_string(I.hangul) + "     " + phr_("한글 상자") + ": " + std::to_string(I.bw) + "x" + std::to_string(I.bh));
+            if (I.clip > 0) ft.push_back(std::string(phr_("칸 밖으로 잘린 글자")) + ": " + std::to_string(I.clip));
+            if (!mk.msg.empty()) ft.push_back(mk.msg);
+            pb_draw(*this, c, pr, sel, hd, ft, 1, true, 402); return;
+        }
+    }
     titlebar(c, ""); rbox(c, 16, 24, 608, 296, WH, phr_("내 글꼴 가져오기")); const int W_ = 568;
     if (mk.st == 0) {
         text(c, 40, 52, fit(phr_("내 기기의 글꼴 파일(TTF · OTF)을 골라 이 앱에서 직접 구워 씁니다."), W_), WH, K);

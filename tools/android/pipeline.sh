@@ -78,6 +78,7 @@ cp "$T6SHIM/ttf_pre.h" "$B/shim/ttf_pre.h"
   echo "#define KH_BUILD \"K034b\""
   echo "#define KH_VER_BASE \"0.7.8\""
   echo "#define KH_VERSION \"0.7.8-K034b\""
+  if [ -n "${KH_BUILD_TAG:-}" ]; then echo "#define KH_BUILD_TAG_STR \" $KH_BUILD_TAG\""; else echo "#define KH_BUILD_TAG_STR \"\""; fi   # K-367: 굽기 판 이름 (환경변수 KH_BUILD_TAG, 비면 없음)
   echo "#endif"
 } > "$B/cfg/kh_version.h"
 bash "$W/tools/apply_core_patches.sh" "$B/core_gen" || { echo "거부: 코어 패치 적용 실패"; exit 3; }
@@ -289,7 +290,7 @@ fi
 if [ "$STAGE" = kh ] || [ "$STAGE" = all ]; then
 INC_BASE=$(cat "$B/inc_base.txt"); CORE_DEF=$(cat "$B/core_def.txt")
 FLUID_INC="-I$FLUID_SRC/include -I$B/fluid_gen"
-KH_INC_ALL="-I$W/src $FLUID_INC -I$SDLINC $INC_BASE"
+KH_INC_ALL="-I$W/src $FLUID_INC -I$SDLINC $INC_BASE -I$W/third_party/quasi88/src/LIBRETRO -I$W/third_party/quasi88/src/LIBRETRO/libretro-common/include"   # K-360: kh88_host.h 의 libretro.h
 KH_DEF="$CORE_DEF -DKH_USE_FLUIDSYNTH"
 echo "INC 작업본 잔존 체크용(옛 트리명): $(echo "$KH_INC_ALL $KH_DEF" | grep -c 'kyuhachi/')"
 CINC=""
@@ -409,6 +410,8 @@ if [ -s "$B/stubs_gen.S" ]; then
   "$CC28" -x assembler -c -fPIC "$B/stubs_gen.S" -o "$B/obj/stubs_gen.o" > "$B/log/stubs_gen.log" 2>&1
   echo "stubs asm rc=$? syms $("$NM" --defined-only --extern-only "$B/obj/stubs_gen.o" 2>/dev/null | wc -l)"
 fi
+# K-399: remove() is left out on purpose. user.ini and the settings are saved as "remove(old); rename(tmp, old)": with '\\' paths the remove does nothing here and rename replaces the file in one step,
+# so a crash in between cannot lose the settings. Code that really has to delete a file must call plat::remove_file (unlink is wrapped).
 WR=""; for f in fopen stat lstat access mkdir rmdir unlink rename opendir chdir readlink flock; do WR="$WR -Wl,--wrap=$f"; done
 UNW=$NDK/toolchains/llvm/prebuilt/linux-x86_64/lib/clang/18/lib/linux/aarch64/libunwind.a
 LIBCXX_STATIC=$NDK/toolchains/llvm/prebuilt/linux-x86_64/sysroot/usr/lib/aarch64-linux-android/libc++_static.a
@@ -495,6 +498,10 @@ for s in dups:
     if save:
         for o in ds:
             if o != save[0] and o not in drop and (o.endswith("minizip__zip.c.o") or o.endswith("minizip__unzip.c.o") or o.endswith("minizip__ioapi.c.o")):
+                dropnew.append(o)
+    if s == "SDL_main":   # K-353: 안드 진입점은 and_main 글루 - DOSBox sdlmain 본체는 버린다 (GFX_* 중복이 없을 때 남던 것)
+        for o in ds:
+            if o not in drop and o.endswith("gui__sdlmain.cpp.o"):
                 dropnew.append(o)
 with open(dropf, "a") as f:
     for o in sorted(set(dropnew)):
@@ -624,6 +631,28 @@ readelf -d "$B/libmain.so" | grep -a NEEDED | tr '\n' ' '; echo
 echo "export gated: $("$NM" -D --defined-only "$B/libmain.so" | grep -a -E ' (gl[A-Z][A-Za-z0-9]*|iconv|iconv_open|iconv_close|fseeko64|ftello64|_Unwind_Resume)$' | wc -l) / SDL_main: $("$NM" -D --defined-only "$B/libmain.so" | grep -a -c SDL_main)"
 fi
 
+if [ "$STAGE" = kh88 ] || [ "$STAGE" = all ]; then
+echo "-- K-360 kh88 (QUASI88 libretro arm64, snddrv/fmgen 제외, 소스 목록은 윈도 CMakeLists와 같게)"
+KH88D="$W/third_party/quasi88"; KH88LC="$KH88D/src/LIBRETRO/libretro-common"
+mkdir -p "$B/kh88obj" "$B/log"
+cat > "$B/kh88_vs.map" <<'EOF'
+{ global: retro_*; kh88_*; local: *; };
+EOF
+KH88_SRCS="$KH88D/src/quasi88.c $KH88D/src/emu.c $KH88D/src/memory.c $KH88D/src/status.c $KH88D/src/getconf.c $KH88D/src/pc88main.c $KH88D/src/pcg8100.c $KH88D/src/crtcdmac.c $KH88D/src/soundbd.c $KH88D/src/pio.c $KH88D/src/screen.c $KH88D/src/intr.c $KH88D/src/pc88sub.c $KH88D/src/fdc.c $KH88D/src/image.c $KH88D/src/monitor.c $KH88D/src/menu.c $KH88D/src/menu-screen.c $KH88D/src/q8tk.c $KH88D/src/q8tk-glib.c $KH88D/src/suspend.c $KH88D/src/keyboard.c $KH88D/src/romaji.c $KH88D/src/pause.c $KH88D/src/z80.c $KH88D/src/z80-debug.c $KH88D/src/snapshot.c $KH88D/src/screen-16bpp.c $KH88D/src/screen-snapshot.c $KH88D/src/utf16.c $KH88D/src/MINI/event.c $KH88D/src/MINI/wait.c $KH88D/src/LIBRETRO/graph.c $KH88D/src/LIBRETRO/main.c $KH88D/src/LIBRETRO/disks.c $KH88D/src/LIBRETRO/libretro.c $KH88D/src/LIBRETRO/file-op.c $KH88D/src/LIBRETRO/kh88_api.c $KH88D/src/LIBRETRO/kh88_snd_stub.c $KH88LC/compat/fopen_utf8.c $KH88LC/compat/compat_strcasestr.c $KH88LC/compat/compat_posix_string.c $KH88LC/compat/compat_strl.c $KH88LC/encodings/encoding_utf.c $KH88LC/file/file_path.c $KH88LC/file/file_path_io.c $KH88LC/file/retro_dirent.c $KH88LC/streams/file_stream.c $KH88LC/string/rstrtod.c $KH88LC/string/stdstring.c $KH88LC/time/rtime.c $KH88LC/vfs/vfs_implementation.c"
+echo "kh88 srcs: $(echo $KH88_SRCS | wc -w) files (snddrv/fmgen should be 0: $(echo $KH88_SRCS | grep -c 'snddrv\\|fmgen'))"
+kh88_one() {
+  local f="$1"
+  local o="$B/kh88obj/$(basename "$f" .c).o"
+  timeout 600 $CC28 -x c -c -fPIC -O2 -w -ferror-limit=0 -D_GNU_SOURCE -D_M_ARM64 -DQUASI88_MINI -DCLIB_DECL= -DUSE_SOUND=1 -DKH88_BUILD_DLL -D__LIBRETRO__ -DROM_DIR=\"\" -DDISK_DIR=\"\" -DTAPE_DIR=\"\" -I"$KH88D/src" -I"$KH88D/src/LIBRETRO" -I"$KH88LC/include" -I"$KH88LC/include/compat" -I"$KH88LC/include/encodings" -I"$KH88LC/include/file" -I"$KH88LC/include/streams" -I"$KH88LC/include/string" -I"$KH88LC/include/vfs" "$f" -o "$o" > "$B/log/kh88_$(basename "$f" .c).log" 2>&1 || { echo "kh88 FAIL $f"; return 1; }
+}
+export -f kh88_one; export B CC28 KH88D KH88LC
+for f in $KH88_SRCS; do echo "$f"; done | xargs -P 8 -I{} bash -c 'kh88_one {}' || { echo "거부: kh88 컴파일 실패"; exit 3; }
+echo "kh88 objs $(ls "$B/kh88obj/"*.o | wc -l)"
+"$CC28" -shared -o "$B/libkh88.so" "$B"/kh88obj/*.o -llog -lm -ldl -Wl,--version-script="$B/kh88_vs.map" -Wl,--no-undefined -Wl,-z,max-page-size=16384 > "$B/log/kh88_link.out" 2> "$B/log/kh88_link.err"; echo "kh88 link rc=$?"   # K-360: 링크는 API28 드라이버로 (21이면 stderr 심볼이 없다)
+[ -s "$B/libkh88.so" ] || { echo "거부: libkh88 없음"; head -8 "$B/log/kh88_link.err"; exit 3; }
+echo "kh88 exports: $("$NM" -D --defined-only "$B/libkh88.so" | grep -a -cE ' (retro_|kh88_)') / snddrv-fmgen-syms: $("$NM" -D --defined-only "$B/libkh88.so" | grep -ac 'snddrv\\|fmgen' || true)"
+fi
+
 if [ "$STAGE" = gradle ] || [ "$STAGE" = all ]; then
 if [ -s "$R/kyuhachi-K034b.apk" ]; then echo "gradle skip(APK 있음)"; else
 rm -rf "$B/build/andstage"; mkdir -p "$B/build/andstage"
@@ -639,6 +668,7 @@ project(GAME)
 # K-014c: SDL 소스 빌드 없음. libmain.so·libSDL2.so는 jniLibs prebuilt로 패키징한다.
 EOF
 cp "$B/libmain.so" "$B/build/andstage/app/src/main/jniLibs/arm64-v8a/libmain.so"
+if [ -s "$B/libkh88.so" ] && grep -q "KH_OTHER_MACHINES = true" "$W/src/settings/kh_machines.h"; then cp "$B/libkh88.so" "$B/build/andstage/app/src/main/jniLibs/arm64-v8a/libkh88.so"; echo "libkh88 staged $(stat -c %s "$B/libkh88.so")"; fi   # K-360
 cp "$T7LIB/libSDL2.so" "$B/build/andstage/app/src/main/jniLibs/arm64-v8a/libSDL2.so"
 python3 "$W/tools/scrub_paths.py" "$B/build/andstage/app/src/main/jniLibs/arm64-v8a/"lib*.so && python3 "$W/tools/scrub_paths.py" --check "$B/build/andstage/app/src/main/jniLibs/arm64-v8a/"lib*.so || { echo "거부: 라이브러리 안 경로 지우기 실패"; exit 3; }
 ls -l "$B/build/andstage/app/src/main/jniLibs/arm64-v8a/"
@@ -649,6 +679,8 @@ for d in mdpi hdpi xhdpi xxhdpi xxxhdpi; do mkdir -p "$B/build/andstage/app/src/
 # java 2종: KhDual.java(dex 6종 생성: KhDual·Pres·$1·$2·Pres$1·Pres$2) + KhActivity(작업본/java, khDual_ 호출·뒤로가기·진동 유지, zz19 dex 대조됨).
 cp "$W/java/KhDual.java" "$B/build/andstage/app/src/main/java/org/libsdl/app/KhDual.java"
 cp "$W/java/KhActivity.java" "$B/build/andstage/app/src/main/java/org/libsdl/app/KhActivity.java"
+cp "$W/java/KhDbBridge.java" "$B/build/andstage/app/src/main/java/org/libsdl/app/KhDbBridge.java"   # K-369
+cp "$W/java/KhDbEditActivity.java" "$B/build/andstage/app/src/main/java/org/libsdl/app/KhDbEditActivity.java"   # K-371 public 액티비티
 # K-033: Nori fallback -- VIEW 그대로 + MAIN이어도 getData() 있으면 같은 경로로 직행 (K-032 패치, staged 직접 적용).
 python3 - "$B/build/andstage/app/src/main/java/org/libsdl/app/KhActivity.java" <<'PYEOFK2'
 import sys
@@ -667,6 +699,8 @@ PYEOFK2
 echo "java KhDual $(grep -c 'class KhDual' "$B/build/andstage/app/src/main/java/org/libsdl/app/KhDual.java") KhActivity-khDual $(grep -c 'khDual_' "$B/build/andstage/app/src/main/java/org/libsdl/app/KhActivity.java") K034b-mainData $(grep -c 'khIsMainData_' "$B/build/andstage/app/src/main/java/org/libsdl/app/KhActivity.java")"
 # strings 3종: 작업본 res/strings -> staged (옛 사본 금지, 덮어쓰기).
 cp "$W/res/strings/strings_ko.txt" "$W/res/strings/strings_en.txt" "$W/res/strings/strings_ja.txt" "$B/build/andstage/app/src/main/assets/kha/"
+if grep -q "KH_OTHER_MACHINES = true" "$W/src/settings/kh_machines.h"; then mkdir -p "$B/build/andstage/app/src/main/assets/kha/pc88"; cp "$W/res/pc88/"*.ROM "$W/res/pc88/known.ini" "$B/build/andstage/app/src/main/assets/kha/pc88/"; echo "pc88 roms staged $(ls "$B/build/andstage/app/src/main/assets/kha/pc88" | wc -l) files"; else echo "pc88: not released, no files packed (K-421)"; fi   # K-360/K-366
+mkdir -p "$B/build/andstage/app/src/main/assets/kha/tools"; cp "$W/res/tools/db_editor.html" "$B/build/andstage/app/src/main/assets/kha/tools/db_editor.html"; echo "db_editor staged $(stat -c %s "$B/build/andstage/app/src/main/assets/kha/tools/db_editor.html")"   # K-352
 echo "strings from WB res $(sha256sum "$W/res/strings/strings_ko.txt" | cut -c1-16) staged $(sha256sum "$B/build/andstage/app/src/main/assets/kha/strings_ko.txt" | cut -c1-16)"
 # K-033: gamedb_nk.tsv staging (WB template d3e348d0 overwrite, base andstage old copy replace)
 cp "$W/android/template/app/src/main/assets/kha/gamedb_nk.tsv" "$B/build/andstage/app/src/main/assets/kha/gamedb_nk.tsv"
@@ -674,7 +708,7 @@ echo "gamedb_nk staged $(md5sum "$B/build/andstage/app/src/main/assets/kha/gamed
 
 # 동명 파일 작업본 우선: dsn 17 + fonts 3 + shaders 2 덮어쓰기 + 작업본에만 있는 것 추가.
 cp "$W/res/disk-noises/"* "$B/build/andstage/app/src/main/assets/kha/dsn/"
-cp "$W/res/fonts/kyuhachi_font.bmp" "$W/res/fonts/kyuhachi_font.fnt" "$W/res/fonts/kyuhachi_font_sbcs.fnt" "$W/res/fonts/kr_mg15.bmp" "$B/build/andstage/app/src/main/assets/kha/fonts/"
+cp "$W/res/fonts/kyuhachi_font.bmp" "$W/res/fonts/kyuhachi_font.fnt" "$W/res/fonts/kyuhachi_font_sbcs.fnt" "$W/res/fonts/kr_mg15.bmp" "$W/res/fonts/kr_tangba_bold.bmp" "$B/build/andstage/app/src/main/assets/kha/fonts/"
 mkdir -p "$B/build/andstage/app/src/main/assets/kha/fonts/menu"
 cp "$W/res/fonts/menu/"* "$B/build/andstage/app/src/main/assets/kha/fonts/menu/"
 cp "$W/res/shaders/"* "$B/build/andstage/app/src/main/assets/kha/shaders/"
@@ -727,6 +761,9 @@ python3 - "$B/build/andstage/app/src/main/AndroidManifest.xml" <<'PYEOFK'
 import sys
 p = sys.argv[1]
 s = open(p, encoding="utf-8").read()
+if 'K-033: Nori fallback' in s:
+    print("staged manifest K350 mime already in template (skip)")
+    sys.exit(0)
 old = '                <data android:scheme="file" />\n                <data android:scheme="content" />\n'
 assert s.count(old) == 1, "staged manifest anchor not unique: %d" % s.count(old)
 new = ('                <data android:scheme="file" />\n'

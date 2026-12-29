@@ -2301,16 +2301,6 @@ PUBLIC ?DEBUG_HaltOnRetrace@@3_NA
 ?DEBUG_HaltOnRetrace@@3_NA BYTE 4096 DUP(0)
 PUBLIC ?DISNEY_disable_PIC_Event@@3PEAXEA
 ?DISNEY_disable_PIC_Event@@3PEAXEA BYTE 4096 DUP(0)
-PUBLIC ?DMA_DAC_Event_PIC_Event@@3PEAXEA
-?DMA_DAC_Event_PIC_Event@@3PEAXEA BYTE 4096 DUP(0)
-PUBLIC ?DMA_Silent_Event_PIC_Event@@3PEAXEA
-?DMA_Silent_Event_PIC_Event@@3PEAXEA BYTE 4096 DUP(0)
-PUBLIC ?DSP_FinishReset_PIC_Event@@3PEAXEA
-?DSP_FinishReset_PIC_Event@@3PEAXEA BYTE 4096 DUP(0)
-PUBLIC ?DSP_RaiseIRQEvent_PIC_Event@@3PEAXEA
-?DSP_RaiseIRQEvent_PIC_Event@@3PEAXEA BYTE 4096 DUP(0)
-PUBLIC ?END_DMA_Event_PIC_Event@@3PEAXEA
-?END_DMA_Event_PIC_Event@@3PEAXEA BYTE 4096 DUP(0)
 PUBLIC ?GUS_DMA_Callback_Func@@3PEAXEA
 ?GUS_DMA_Callback_Func@@3PEAXEA BYTE 4096 DUP(0)
 PUBLIC ?GUS_TimerEvent_PIC_Event@@3PEAXEA
@@ -2323,12 +2313,6 @@ PUBLIC ?MPU401_Event_PIC_Event@@3PEAXEA
 ?MPU401_Event_PIC_Event@@3PEAXEA BYTE 4096 DUP(0)
 PUBLIC ?NonUserResizeCounter@@3HA
 ?NonUserResizeCounter@@3HA BYTE 4096 DUP(0)
-PUBLIC ?SB_DSP_ADC_CallBack_Func@@3PEAXEA
-?SB_DSP_ADC_CallBack_Func@@3PEAXEA BYTE 4096 DUP(0)
-PUBLIC ?SB_DSP_DMA_CallBack_Func@@3PEAXEA
-?SB_DSP_DMA_CallBack_Func@@3PEAXEA BYTE 4096 DUP(0)
-PUBLIC ?SB_DSP_E2_DMA_CallBack_Func@@3PEAXEA
-?SB_DSP_E2_DMA_CallBack_Func@@3PEAXEA BYTE 4096 DUP(0)
 PUBLIC ?Serial_EventHandler_PIC_Event@@3PEAXEA
 ?Serial_EventHandler_PIC_Event@@3PEAXEA BYTE 4096 DUP(0)
 PUBLIC ?TandyDAC_DMA_CallBack_Func@@3PEAXEA
@@ -2405,10 +2389,6 @@ PUBLIC ?frames@@3_KA
 ?frames@@3_KA BYTE 4096 DUP(0)
 PUBLIC ?glide@@3UGLIDE_Block@@A
 ?glide@@3UGLIDE_Block@@A BYTE 4096 DUP(0)
-PUBLIC ?hack_lfb_xadjust@@3HA
-?hack_lfb_xadjust@@3HA BYTE 4096 DUP(0)
-PUBLIC ?hack_lfb_yadjust@@3HA
-?hack_lfb_yadjust@@3HA BYTE 4096 DUP(0)
 PUBLIC ?halfwidthkana@@3_NA
 ?halfwidthkana@@3_NA BYTE 4096 DUP(0)
 PUBLIC ?hostkeyalt@@3IA
@@ -2429,8 +2409,6 @@ PUBLIC ?jfont_sbcs_16@@3PAEA
 ?jfont_sbcs_16@@3PAEA BYTE 4096 DUP(0)
 PUBLIC ?jfont_sbcs_19@@3PAEA
 ?jfont_sbcs_19@@3PAEA BYTE 4096 DUP(0)
-PUBLIC ?joytype@@3W4JoystickType@@A
-?joytype@@3W4JoystickType@@A BYTE 4096 DUP(0)
 PUBLIC ?justChanged@@3_NA
 ?justChanged@@3_NA BYTE 4096 DUP(0)
 PUBLIC ?kana_input@@3_NA
@@ -2473,8 +2451,7 @@ PUBLIC ?pc98_freecg_sbcs@@3PAEA
 ?pc98_freecg_sbcs@@3PAEA BYTE 4096 DUP(0)
 PUBLIC ?pc98_text_draw@@3UPc98TextDrawPOD@@A
 ?pc98_text_draw@@3UPc98TextDrawPOD@@A BYTE 4096 DUP(0)
-PUBLIC ?pcibus_enable@@3_NA
-?pcibus_enable@@3_NA BYTE 4096 DUP(0)
+
 PUBLIC ?printfont@@3_NA
 ?printfont@@3_NA BYTE 4096 DUP(0)
 PUBLIC ?reg_mmx@@3PAPEATMMX_reg@@A
@@ -2541,14 +2518,6 @@ PUBLIC ?user_cursor_y@@3HA
 ?user_cursor_y@@3HA BYTE 4096 DUP(0)
 PUBLIC ?usesystemcursor@@3_NA
 ?usesystemcursor@@3_NA BYTE 4096 DUP(0)
-PUBLIC ?vesa_bank_switch_window_mirror@@3_NA
-?vesa_bank_switch_window_mirror@@3_NA BYTE 4096 DUP(0)
-PUBLIC ?vesa_bank_switch_window_range_check@@3_NA
-?vesa_bank_switch_window_range_check@@3_NA BYTE 4096 DUP(0)
-PUBLIC ?vesa_set_display_vsync_wait@@3HA
-?vesa_set_display_vsync_wait@@3HA BYTE 4096 DUP(0)
-PUBLIC ?vesa_zero_on_get_information@@3_NA
-?vesa_zero_on_get_information@@3_NA BYTE 4096 DUP(0)
 PUBLIC ?wheel_guest@@3_NA
 ?wheel_guest@@3_NA BYTE 4096 DUP(0)
 PUBLIC ?wheel_key@@3HA

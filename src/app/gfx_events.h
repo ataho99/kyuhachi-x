@@ -1,3 +1,5 @@
+bool kh_ide_cd_busy(void);   /* ide_K118.cpp */
+static bool gh_test_cdbusy(void) { static const bool on = getenv("KH_SAVE_CDBUSY") != NULL; return on; }   /* K-420 test only: --ovact waits for a moment when the game is reading the CD */
 #if !defined(KH_ZZDIAG) && defined(__ANDROID__)   /* zz15w: 윈도(MSVC)에서는 진단 블록(asm 라벨·clock_gettime) 제외 — 안드는 그대로 */
 #define KH_ZZDIAG 1
 #endif
@@ -44,6 +46,7 @@ static void gh_vibe_audio_tick(unsigned now) {
 #endif
 }
 void GFX_Events(void) {
+    kh_burn_maybe_selftest();   /* K-367: KH_BURN_SELFTEST 환경변수가 있을 때만 1회 */
     {   /* K-184 #9: 실행 중 프론트엔드 전환 요청(fe_switch.txt: 1행 raw·2행 entry).
          * 자바(뜬 앱에 온 인텐트)·외부 런처가 적는다. 정상 종료 경로(창 안 전환 kind 3 →
          * gh_play_commit+리셋, 불가하면 재실행 폴백)를 탄다. 메뉴 열림·미부팅 때는 다음 틱에. */
@@ -63,7 +66,7 @@ void GFX_Events(void) {
                         size_t nl_ = all_.find('\n'); if (nl_ != std::string::npos) { raw_ = all_.substr(0, nl_); entry_ = all_.substr(nl_ + 1); while (!entry_.empty() && (entry_.back() == '\r' || entry_.back() == '\n')) entry_.pop_back(); }
                         std::string out_; int k_ = raw_.empty() ? 0 : gh_fe_resolve(raw_, out_);
                         gh_log("FE poll raw='%s' entry='%s' -> kind=%d out='%s'", raw_.c_str(), entry_.c_str(), k_, out_.c_str());
-                        if (k_ == 1 && out_ == gApp.pid) gh_log("FE poll same game, ignore");
+                        if ((k_ == 1 && out_ == gApp.pid) || (k_ >= 2 && gApp.cur_game >= 0 && gApp.cur_game < (int)gApp.ui_.games.size() && out_ == gh_direct_path(gApp.ui_.games[gApp.cur_game].id))) gh_log("FE poll same game, ignore");
                         else if (k_ > 0) {
                             gApp.inw_sel_id.clear(); gApp.fe_direct.clear();
                             if (k_ == 1) gApp.inw_sel_id = out_; else gApp.fe_direct = out_;
@@ -87,9 +90,10 @@ void GFX_Events(void) {
         SDL_Event e;
         while (SDL_PollEvent(&e)) {
             if (gh_evpre(e, -1)) continue;
+            if (kh_burn_sdl_activity(e)) continue;   /* K-367: 어둡게 한 위 화면을 깨운 그 입력은 넘기지 않는다 */
             pwr::shorten(e);   /* C1R4: input passes, fade shortens */
             if (e.type == SDL_WINDOWEVENT && e.window.event == SDL_WINDOWEVENT_FOCUS_LOST) kbov::release_all();   /* t46x: 창 포커스를 잃으면 잠긴 키 포함 전부 해제 */
-            if (e.type == SDL_KEYDOWN && (e.key.keysym.mod & KMOD_ALT) && !gApp.headless && gApp.win) {   /* r010 화면 단축키(Alt+…): PC-98 에는 Alt 가 없어 게임 키와 겹치지 않음 */
+            if (e.type == SDL_KEYDOWN && (e.key.keysym.mod & KMOD_ALT) && !gApp.headless && gApp.win && (!gApp.dosgame || (e.key.keysym.mod & KMOD_CTRL) || e.key.keysym.sym == SDLK_RETURN)) {   /* r010 화면 단축키(Alt+…): PC-98 에는 Alt 가 없어 게임 키와 겹치지 않음. K-409: 도스에서는 Ctrl+Alt+… (전체 화면 Alt+Enter 만 그대로) */
                 SDL_Keycode k = e.key.keysym.sym; bool hit = true;
                 if (k == SDLK_RETURN) { bool fs = (SDL_GetWindowFlags(gApp.win) & SDL_WINDOW_FULLSCREEN_DESKTOP) == SDL_WINDOW_FULLSCREEN_DESKTOP; SDL_SetWindowFullscreen(gApp.win, fs ? 0 : SDL_WINDOW_FULLSCREEN_DESKTOP); SDL_ShowCursor(fs ? SDL_ENABLE : SDL_DISABLE); gh_log("SCREEN fullscreen=%d", fs ? 0 : 1); gh_osd(fs ? phr_("창 모드") : phr_("전체화면")); }
                 else if (k == SDLK_1) { gApp.fit = FIT_43; gh_log("SCREEN fit=4:3"); gh_osd(phr_("화면 4:3")); }
@@ -100,7 +104,7 @@ void GFX_Events(void) {
                 else if (k == SDLK_UP) { float c = gApp.curve + 0.01f; gApp.curve = c > 0.10f ? 0.10f : c; gh_log("SCREEN curve=%.2f", (double)gApp.curve); { char b[32]; snprintf(b, sizeof b, "곡면 %.2f", (double)gApp.curve); gh_osd(b); } }
                 else if (k == SDLK_DOWN) { float c = gApp.curve - 0.01f; gApp.curve = c < 0.0f ? 0.0f : c; gh_log("SCREEN curve=%.2f", (double)gApp.curve); { char b[32]; snprintf(b, sizeof b, "곡면 %.2f", (double)gApp.curve); gh_osd(b); } }
                 else if (k == SDLK_F5) { if (gApp.boot_tick) { std::string p = gh_slot_path(); bool ok = gh_do_save(p, false); gh_log("HOTKEY save quick %s", ok ? "OK" : "FAIL"); gh_osd(ok ? phr_("퀵 슬롯에 저장했습니다") : phr_("저장에 실패했습니다"), 2000); } }
-                else if (k == SDLK_F9) { if (gApp.boot_tick) { std::string p = gh_slot_path(); bool ok = gh_do_load(p); gh_log("HOTKEY load quick %s", ok ? "OK" : "FAIL"); gh_osd(ok ? phr_("퀵 슬롯을 불러왔습니다") : phr_("불러오기에 실패했습니다"), 2000); } }
+                else if (k == SDLK_F9) { if (gApp.boot_tick) { std::string p = gh_slot_path(true); bool ok = gh_do_load(p); gh_log("HOTKEY load quick %s", ok ? "OK" : "FAIL"); gh_osd(ok ? std::string(phr_("퀵 슬롯을 불러왔습니다")) : gh_load_fail_msg(phr_("불러오기에 실패했습니다")), ok || g_load_why_.empty() ? 2000 : 9000); } }
                 else if (k == SDLK_k) { if (!gApp.headless && gApp.use_gl && gApp.boot_tick) gh_kb_toggle(); }   /* t46x: Alt+K = 화면 키보드 켜고 끄기 */
                 else if (k == SDLK_p) { if (gApp.boot_tick) gh_bk_pause_set(!gApp.bk_paused, "Alt+P"); }   /* t47a: Alt+P = 자동 입력 일시정지/재개 */
                 else if (k == SDLK_LEFTBRACKET || k == SDLK_RIGHTBRACKET) gh_wm_hotkey(e);
@@ -111,11 +115,15 @@ void GFX_Events(void) {
             if (gh_kbd_event(e)) continue;   /* t46x: 화면 키보드·토글 버튼(메뉴 > 키보드 > 게임 순서) */
             if (!gApp.menu_open && gh_game_event(e)) continue;
             if (gensei_input_event(e)) continue;
-            if (e.type == SDL_QUIT) { gh_log("SDL_QUIT"); GH_QUITSET(); }
+            if (e.type == SDL_QUIT) { gh_log("SDL_QUIT"); gh_autosave_leave("window closed"); GH_QUITSET(); }
         }
         if (!gApp.headless) gh_wm_poll();
         { extern bool user_cursor_locked; bool lk = gApp.mouse_game && gApp.boot_tick && !gApp.menu_open; if (lk != user_cursor_locked) { user_cursor_locked = lk; gh_log("mouse: 코어 user_cursor_locked=%d (PC-98 버스마우스는 이 값이 참이어야 이동량을 받는다)", (int)lk); } }   /* r021: 코어 Mouse_CursorMoved 는 user_cursor_locked 일 때만 pc98_mouse_movement_apply 를 부른다 (r020 에서 커서가 안 움직인 원인) */
-        if (!gApp.headless && gApp.win) { bool want = gApp.mouse_game && gApp.boot_tick && !gApp.menu_open && !gApp.mouse_free && !kbov::g_vis; if (want != gApp.relmouse) { gApp.relmouse = want; SDL_SetRelativeMouseMode(want ? SDL_TRUE : SDL_FALSE); gh_log("mouse: SDL 상대 마우스 모드 %s", want ? "켬" : "끔"); } }
+        if (!gApp.headless && gApp.win) { bool want = gApp.mouse_game && gApp.boot_tick && !gApp.menu_open && !gApp.mouse_free && !kbov::g_vis && !kh88_pc88_mode(); if (want != gApp.relmouse) { gApp.relmouse = want; SDL_SetRelativeMouseMode(want ? SDL_TRUE : SDL_FALSE); gh_log("mouse: SDL 상대 마우스 모드 %s", want ? "켬" : "끔");
+#ifndef __ANDROID__
+            static bool told_ = false; if (want && !told_) { told_ = true; gh_osd(phr_("마우스를 창에 가뒀습니다 (Alt+M 으로 풀기)"), 4000); gh_log("mouse: 가둠 안내"); }   /* K-397 (이슈 22): 처음 가둘 때 한 번. 88 엔진은 마우스를 안 받아 가두지 않음 */
+#endif
+        } }
         khd_pump();   /* v076b: 아래 화면 터치 대기열 */
         if (gApp.menu_req) { gApp.menu_req = false; kh_vm_est_reset(); gh_menu_run(); }   /* K-184: 메뉴를 열면 커서 추정 리셋 */
         if (gApp.boot_tick) {
@@ -124,13 +132,13 @@ void GFX_Events(void) {
             { int dd = (int)(now - gApp.bk_last); if (dd > 0) { if (!gApp.bk_paused) gApp.bk_t += (unsigned)dd; gApp.bk_last = now; } }
             if (gApp.bkp_to && !gApp.bkp_a && since >= gApp.bkp_from) { gApp.bkp_a = true; gh_bk_pause_set(true, "CLI"); }
             if (gApp.bkp_to && !gApp.bkp_b && since >= gApp.bkp_to) { gApp.bkp_b = true; gh_bk_pause_set(false, "CLI"); }
-            for (size_t oi_ = 0; oi_ < gh_ovact_cli.size(); oi_++) if (gh_ovact_cli[oi_].second > 0 && since >= gh_ovact_cli[oi_].first) { const int oa_ = gh_ovact_cli[oi_].second; gh_ovact_cli[oi_].second = 0; gh_ov_act(oa_); }   /* K-241 시험용 */
-            if (gApp.menupause_to && !gApp.menupause_a && since >= gApp.menupause_from) { gApp.menupause_a = true;
+            for (size_t oi_ = 0; oi_ < gh_ovact_cli.size(); oi_++) if (gh_ovact_cli[oi_].second > 0 && since >= gh_ovact_cli[oi_].first && (!gh_test_cdbusy() || kh_ide_cd_busy())) { const int oa_ = gh_ovact_cli[oi_].second; gh_ovact_cli[oi_].second = 0; gh_ov_act(oa_); }   /* K-241 시험용 */
+            if (gApp.menupause_to && !gApp.menupause_a && since >= gApp.menupause_from) { gApp.menupause_a = true; gApp.menupause_on = true;
 #ifdef KH_USE_FLUIDSYNTH
                 kh_midi_pause(true);
 #endif
                 { unsigned long long mfn = 0; std::map<std::string, khwd::Ch>::iterator mfi = khwd::chs.find("MIXFINAL"); if (mfi != khwd::chs.end()) mfn = mfi->second.n; gh_log("MENU-PAUSE on (K-077 menupause %u) since=%u wavframes=%llu", gApp.menupause_from, since, mfn); } }
-            if (gApp.menupause_to && !gApp.menupause_b && since >= gApp.menupause_to) { gApp.menupause_b = true;
+            if (gApp.menupause_to && !gApp.menupause_b && since >= gApp.menupause_to) { gApp.menupause_b = true; gApp.menupause_on = false;
 #ifdef KH_USE_FLUIDSYNTH
                 kh_midi_pause(false);
 #endif
@@ -150,10 +158,10 @@ void GFX_Events(void) {
 #if defined(__ANDROID__)
             gh_kbhold_tick();   /* t85: deferred release of short key presses */
 #endif
-            if (gApp.key_down != KBD_NONE && now >= gApp.key_release_at) { KEYBOARD_AddKey(gApp.key_down, false); gApp.key_down = KBD_NONE; }
+            if (gApp.key_down != KBD_NONE && now >= gApp.key_release_at) { gh_kb_addkey(gApp.key_down, false); gApp.key_down = KBD_NONE; }
             if (!gApp.bk_paused && gApp.next_bk < gApp.prof_.bootkeys.size() && gApp.bk_t >= gApp.prof_.bootkeys[gApp.next_bk].at_ms && gApp.key_down == KBD_NONE) {   /* t36cd: bootkeys - 실행 항목이 정한 부팅 후 키·명령 */
                 gApp.key_down = gApp.prof_.bootkeys[gApp.next_bk].key; gApp.key_release_at = now + gApp.keyhold;
-                KEYBOARD_AddKey(gApp.key_down, true);
+                gh_kb_addkey(gApp.key_down, true);
                 gh_log("bootkey #%u at %u ms", (unsigned)gApp.next_bk, gApp.bk_t); gApp.next_bk++; }
             { size_t nst = 0; for (const GKey & kk : gApp.prof_.bootkeys) if ((size_t)kk.step > nst) nst = (size_t)kk.step;   /* t47a: 단계 OSD 줄(번호 = 편집 화면 단계 번호, 아직 안 나간 첫 키의 단계) */
               std::string bs;
@@ -166,7 +174,7 @@ void GFX_Events(void) {
 
             if (gApp.autokeys && gApp.next_key < gApp.prof_.keys.size() && since >= gApp.prof_.keys[gApp.next_key].at_ms && gApp.key_down == KBD_NONE) {
                 gApp.key_down = gApp.prof_.keys[gApp.next_key].key; gApp.key_release_at = now + gApp.keyhold;
-                KEYBOARD_AddKey(gApp.key_down, true);
+                gh_kb_addkey(gApp.key_down, true);
                 gh_log("autokey #%u at %u ms", gApp.next_key, since);
                 gApp.next_key++;
             }
@@ -176,15 +184,25 @@ void GFX_Events(void) {
                 gh_do_save(gApp.state_path.empty() ? gh_slot_path() : gApp.state_path, true);
                 gApp.ev_tick = now ? now : 1;
             }
+            gh_w98_tick(now);
             if (gApp.load_ms && !gApp.load_done && since >= gApp.load_ms) {
                 gApp.load_done = true;
                 gh_dump_named("pre_load", since);
-                gh_do_load(gApp.state_path.empty() ? gh_slot_path() : gApp.state_path);
+                gh_do_load(gApp.state_path.empty() ? gh_slot_path(true) : gApp.state_path);
                 gApp.ev_tick = now ? now : 1;
             }
-            if (gApp.resume_slot && since >= 300) {   /* r012: UI 에서 「이어하기」로 시작 (t798: 2000→300 ms - 2초 안에 메뉴를 열면 로드가 안 불리던 문제) */
+            {   /* K-409: 게임이 디스크에 쓴 마지막 조각은 C 라이브러리 버퍼에 남아, 게임이 디스크를 다시 건드려야 파일로 간다. 저장하고 가만히 있는 게임에서 앱이 강제로 꺼지면(폰이 앱을 치울 때 등) 그 조각이 사라졌다(0.8.2 에서 재현: 여덟 가운데 마지막 하나). 0.2초마다 내보낸다 */
+                static unsigned fl_ = 0; const unsigned fn_ = SDL_GetTicks(); if (fn_ - fl_ >= 200u) { fl_ = fn_; for (int i = 0; i < 4; i++) if (gApp.disk_fh[i] && !gApp.disk_wp[i].empty()) fflush(gApp.disk_fh[i]); } }
+            { static bool told_ = false; if (!told_ && kh_cda_stuck(5000)) { told_ = true; gh_log("old state: the game keeps asking for the CD music position"); gh_osd(phr_("cd_old_state"), 15000u); } }   /* K-409 */
+            if (gApp.note_until && gApp.note == phr_("바뀐 파일을 반영했습니다")) gApp.note_until = 0;   /* 메뉴에서만 뜻이 있는 말이라 게임 화면에는 안 띄운다 */
+            if (gApp.note_until && !gApp.quit && !gApp.resume_slot && since >= 300) {   /* K-409: 켜는 동안 정한 안내(원본이 바뀜 · 자리 부족 · 도스 폴더)는 메뉴로 돌아가야만 보였다. 게임 화면에도 띄운다. 다른 안내가 떠 있으면 그것이 끝난 뒤 */
+                const unsigned tn_ = SDL_GetTicks(); static unsigned bt_ = 0; if (bt_ != gApp.boot_tick) { bt_ = gApp.boot_tick; if (tn_ > gApp.note_until) gApp.note_until = tn_ + 1u; }   /* 켜는 데 오래 걸려 벌써 지난 것도 한 번은 */
+                if (tn_ > gApp.note_until && !(gApp.osd_until && tn_ < gApp.osd_until)) gApp.note_until = 0;
+                else if (!(gApp.osd_until && tn_ < gApp.osd_until)) { const unsigned left_ = gApp.note_until > tn_ ? gApp.note_until - tn_ : 0; if (gApp.note.find('\n') == std::string::npos) gApp.note += "\n"; gh_osd(gApp.note, left_ > 7000u ? left_ : 7000u); gh_log("NOTE shown in game: %s", gApp.note.c_str()); gApp.note_until = 0; }
+            }
+            if (gApp.resume_slot && since >= 300 && (!gApp.dosgame || gh_dos_resume_ready(since))) {   /* r012: UI 에서 「이어하기」로 시작 (t798: 2000→300 ms - 2초 안에 메뉴를 열면 로드가 안 불리던 문제) */
                 int sl = gApp.resume_slot - 1; gApp.resume_slot = 0;
-                bool ok = gh_do_load(gh_slot_n(gApp.cur_game, sl)); gh_log("RESUME slot %d %s", sl + 1, ok ? "OK" : "FAIL"); gh_osd(ok ? phr_("슬롯 ") + ui::Ui::slot_lbl(sl) + phr_(" 에서 이어합니다") : std::string(phr_("이어하기에 실패했습니다")), 2000);
+                bool ok = gh_do_load(gh_slot_r(gApp.cur_game, sl)); gh_log("RESUME slot %d %s", sl + 1, ok ? "OK" : "FAIL"); gh_osd(ok ? phr_("슬롯 ") + ui::Ui::slot_lbl(sl) + phr_(" 에서 이어합니다") : gh_load_fail_msg(phr_("이어하기에 실패했습니다")), ok || g_load_why_.empty() ? 2000 : 12000);
             }
             if (gApp.bt_x) {   /* 시험: 배속 비율 실측 (--boosttest 시작초,길이초,배율) */
                 static unsigned w0 = 0, p0 = 0; static int ph = 0; static unsigned lastlog = 0;
@@ -204,8 +222,8 @@ void GFX_Events(void) {
             }
             if (gApp.caps_len) {   /* 시험: CAPS(빨리 넘김) 누름 (--capstest 시작초,길이초) */
                 static int ph = 0;
-                if (ph == 0 && since >= gApp.caps_at) { ph = 1; KEYBOARD_AddKey(KBD_capslock, true); gh_log("CAPSTEST down at %u game=%u", since, (unsigned)(PIC_Ticks - gApp.pic0)); }
-                if (ph == 1 && since >= gApp.caps_at + gApp.caps_len) { ph = 2; KEYBOARD_AddKey(KBD_capslock, false); gh_log("CAPSTEST up at %u game=%u", since, (unsigned)(PIC_Ticks - gApp.pic0)); }
+                if (ph == 0 && since >= gApp.caps_at) { ph = 1; gh_kb_addkey(KBD_capslock, true); gh_log("CAPSTEST down at %u game=%u", since, (unsigned)(PIC_Ticks - gApp.pic0)); }
+                if (ph == 1 && since >= gApp.caps_at + gApp.caps_len) { ph = 2; gh_kb_addkey(KBD_capslock, false); gh_log("CAPSTEST up at %u game=%u", since, (unsigned)(PIC_Ticks - gApp.pic0)); }
             }
             if (gApp.ev_tick) {
                 static const unsigned offs[3] = { 100, 1000, 3000 };
@@ -238,7 +256,7 @@ void GFX_Events(void) {
             static unsigned int next_shot = 0;
             if (next_shot < gApp.shots_ms.size() && since >= gApp.shots_ms[next_shot]) { gh_dump_shot(gApp.shots_ms[next_shot]); next_shot++; }
             { static bool n88 = false; if (!n88 && (unsigned)SegValue(cs) == 0xE800u && (reg_eip & 0xffffu) < 0x10u) { n88 = true;   /* t43k (#334 A2): N88-BASIC ROM 진입 = PC 판 미지원 - 안내 후 정상 종료 */
-                gh_log("N88: reached E800:%04x (t=%u) - this title needs N88-BASIC: not supported on PC (Nova np2kai path planned)", (unsigned)(reg_eip & 0xffffu), since); if (!gApp.headless) { plat::msgbox_utf8(phr_("이 작품은 N88-BASIC 필요:\nPC 판 미지원(노바 np2kai 경로 예정)"), 0, 256); } GH_QUITSET(); } }
+                gh_log("N88: reached E800:%04x (t=%u) - this title needs N88-BASIC: not supported", (unsigned)(reg_eip & 0xffffu), since); if (!gApp.headless) { plat::msgbox_utf8(phr_("이 작품은 N88-BASIC 이 있어야 해서\n아직 켤 수 없습니다."), 0, 256); } GH_QUITSET(); } }
             if (gApp.ui_.g.zzdiag)   /* v076zz14-5260: GGPOLL도 진단 로그 — 끔이면 출력·계산 0 */
             { static unsigned gg_n = 0, gg_last = 0;   /* v076zx #4825: 가오가오 1235:0a5f~0a62 폴링 루프 진단 — 읽기만(동작 불변), 최대 60줄, 300ms 간격 */
               if (gg_n < 60 && (unsigned)SegValue(cs) == 0x1235u && (reg_eip & 0xffffu) >= 0x0a50u && (reg_eip & 0xffffu) <= 0x0a70u && since - gg_last >= 300) { gg_last = since; gg_n++;

@@ -13,7 +13,7 @@ inline void Ui::d_hosk(Canvas & c) {
         uint32_t fg = (r == 4 && q == 1 && osk_shift) ? OR : ((r == 4 && q == 0) ? CY : WH);
         text(c, x + (w - tw(lb)) / 2, y + 4, lb, sl ? K : fg, sl ? WH : K);
     }
-    desc(c, 270, 58, { phr_("SHIFT: 다음 한 자모만 쌍자음·ㅒㅖ"), phr_("패드: L=SHIFT △=한/영 □=지움 R=띄우기") });
+    desc(c, 270, 58, { phr_("SHIFT: 다음 한 자모만 쌍자음·ㅒㅖ"), ov::g_helpdev == 2 ? std::string() : std::string(phr_("패드: L=SHIFT △=한/영 □=지움 R=띄우기")) });
     g_help_osk = true; helpline(c, phr_("↑↓←→:이동, ○:입력, SEL:완료, ×:취소"));
 }
 inline void Ui::d_osk(Canvas & c) {
@@ -23,7 +23,7 @@ inline void Ui::d_osk(Canvas & c) {
     static const char * rowsl[5] = { "abcdefghij", "klmnopqrst", "uvwxyz0123", "456789.-/\\", ":|~_'() " };
     for (int r = 0; r < 5; r++) for (int q = 0; q < 10 && q < (int)strlen(rowsl[r]); q++) {
         char ch = rowsl[r][q]; if (!ch) continue; if (osk_upper && ch >= 'a' && ch <= 'z') ch = (char)(ch - 32); int x = 120 + q * 40, y = 92 + r * 36; bool sl = r == osk_r && q == osk_c;
-        c.rect(x - 4, y - 4, 32, 28, sl ? WH : GY); c.rect(x - 3, y - 3, 30, 26, sl ? WH : K);
+        hits.push_back(Hit(x - 8, y - 8, 40, 36, r * 10 + q, osk_r * 10 + osk_c)); c.rect(x - 4, y - 4, 32, 28, sl ? WH : GY); c.rect(x - 3, y - 3, 30, 26, sl ? WH : K);
         char s[4] = { ch == ' ' ? '_' : ch, 0, 0, 0 }; text(c, x + 4, y, s, sl ? K : WH, sl ? WH : K);
     }
     desc(c, 324, 58, { osk_target == 0 ? phr_("키보드가 있으면 한/영 키로 한글도 그대로 칠 수 있습니다.") : phr_("DOS 명령용입니다. 대문자는 소문자로 저장되고 ~ 는 Enter 입니다."), phr_("키보드가 있으면 그대로 쳐도 됩니다.") }, -1, phr_("↑↓←→:이동, ○:입력, □:지움, △:대소문자, SEL:완료, ×:취소"));

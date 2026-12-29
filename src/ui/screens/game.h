@@ -5,7 +5,7 @@ inline void Ui::d_game(Canvas & c) {
     /* the host lays the game picture underneath (draw does not clear it) */
     const int exr = stage_next_label.empty() ? 0 : 22;
     if (c.xf() && g_ui_panel_fn && g_ui_panel_fn()) {   /* v076zc #4029·#4033: 아래 화면 전용 일시정지 = 2열 큰 버튼. 칸을 누르면 바로 실행(기존 탭 처리기가 선택+결정), 이어하기 위·끝내기 아래 전폭, 남는 높이는 줄마다 균등 배분, 안내줄·정보창 없음 */
-        std::vector<std::string> a = { phr_("pad_assign"), phr_("pg_resume"), phr_("pg_save"), phr_("pg_load"), phr_("pg_swap"), phr_("pg_set"), T("전역으로 저장"), phr_("pg_kb"), phr_("pg_cheat"), phr_("pg_main"), phr_("pg_quit") };   /* K-060b #15: 맨 위에 바로가기 */
+        std::vector<std::string> a = { phr_("pad_assign"), phr_("pg_resume"), phr_("pg_save"), phr_("pg_load"), phr_("pg_swap"), phr_("pg_set"), phr_("pg_allgames"), phr_("pg_kb"), phr_("pg_cheat"), phr_("pg_main"), phr_("pg_quit") };   /* K-060b #15: 맨 위에 바로가기 */
         a.push_back(fit(phr_("pg_restart"), 280));   /* K-041b: 게임 재시작(끝내기 뒤 · 다음 단계 앞) */
         const bool nx_ = !stage_next_label.empty(); if (nx_) a.push_back(fit(stage_next_label, 280));
         const bool sn_ = save_note_until > ts_ms && !save_note.empty();
@@ -22,7 +22,7 @@ inline void Ui::d_game(Canvas & c) {
             if (qt_ && !on) c.pfill(X0, Y0, X0 + cw, Y0 + rh, 0x2A0000); if (on) c.pfill(X0, Y0, X0 + cw, Y0 + rh, fillc_);
             ob_(X0, Y0, cw, rh, on ? (qt_ ? WH : K) : linec_);
             const std::string main_ = (idx == 5 && sn_) ? save_note : a[idx];
-            if (idx == 5 && !sn_) { put_(a[idx], 3, X0 + cw / 2, Y0 + rh / 2 - 14, cw - 24, on ? K : CY, on ? WH : K); put_(T("모든 작품의 기본값이 됩니다"), 2, X0 + cw / 2, Y0 + rh / 2 + 30, cw - 24, on ? K : CY, on ? WH : K); }
+            if (idx == 6) { put_(a[idx], 3, X0 + cw / 2, Y0 + rh / 2 - 14, cw - 24, on ? K : CY, on ? WH : K); put_(T("모든 작품의 기본값이 됩니다"), 2, X0 + cw / 2, Y0 + rh / 2 + 30, cw - 24, on ? K : CY, on ? WH : K); }   /* K-387: 이 밑글은 「전역으로 저장」 칸의 것 (설정은 이 작품 범위로 열림) */
             else put_(main_, 3, X0 + cw / 2, Y0 + rh / 2, cw - 24, on ? (qt_ ? WH : K) : txtc_, on ? fillc_ : (qt_ ? NOBG : K));
             Hit ht = { (int)floorf((float)(X0 - RX) / c.k), (int)floorf((float)Y0 * 400.0f / (float)PHr), (int)ceilf((float)cw / c.k), (int)ceilf((float)rh * 400.0f / (float)PHr), idx, sel }; hits.push_back(ht); (void)ci_; };
         cell_(0, 0, 1); r_++;
@@ -35,7 +35,7 @@ inline void Ui::d_game(Canvas & c) {
     g_pause_full = false; if (!c.bgfill) c.rect(40, 8, 560, 366, K);
     if (center_on(c)) {   /* K-092b 플랫(가운데): 한 열 화면 중앙. 아래 화면 분기는 위에서 이미 return */
         std::vector<std::string> ac = { phr_("pad_assign"), phr_("pg_resume"), phr_("pg_save"), phr_("pg_load"), phr_("pg_swap"),
-            phr_("pg_set"), T("전역으로 저장"), phr_("pg_kb"), phr_("pg_cheat"), phr_("pg_main"), phr_("pg_quit") };
+            phr_("pg_set"), phr_("pg_allgames"), phr_("pg_kb"), phr_("pg_cheat"), phr_("pg_main"), phr_("pg_quit") };
         ac.push_back(fit(phr_("pg_restart"), 280));   /* K-134: 플랫(가운데)에도 재시작 */
         if (!stage_next_label.empty()) ac.push_back(fit(stage_next_label, 280));
         const int X = 110, W = 420;   /* 110..530, 중심 320 */
@@ -56,7 +56,7 @@ inline void Ui::d_game(Canvas & c) {
     }
     rbox(c, 48, 12, 544, 358, WH, phr_("pg_title"));   /* v076t: 상자를 화면 폭에 가깝게 */   /* t822: 줄 하나 늘어 상자 22px 키움 */
     std::vector<std::string> a = { phr_("pad_assign"), phr_("pg_resume"), phr_("pg_save"), phr_("pg_load"), phr_("pg_swap"),
-        phr_("pg_set"), T("전역으로 저장"), phr_("pg_kb"), phr_("pg_cheat"), phr_("pg_main"), phr_("pg_quit") };   /* K-060b #15: 맨 위에 「패드 배정」 바로가기 1줄 → 6단→2단 */
+        phr_("pg_set"), phr_("pg_allgames"), phr_("pg_kb"), phr_("pg_cheat"), phr_("pg_main"), phr_("pg_quit") };   /* K-060b #15: 맨 위에 「패드 버튼」 바로가기 1줄 → 6단→2단 */
     a.push_back(fit(phr_("pg_restart"), 280));   /* K-041b: 게임 재시작(끝내기 뒤 · 다음 단계 앞) */
     if (!stage_next_label.empty()) a.push_back(fit(stage_next_label, 280));
     items(c, 96, 40, 450, a, sel, 26);
@@ -68,16 +68,16 @@ inline void Ui::k_game(UKey k, Act & a) {
     if (k == UK_CANCEL) { a.t = A_RESUME; return; }
     if (k != UK_OK) return;
     switch (sel) {
-    case 0: pad_from_game = true; go(S_PAD, 0); break;   /* K-060b #15: 패드 배정 바로가기 (GAME→PAD→PADKEY = 2단) */
+    case 0: pad_from_game = true; go(S_PAD, 0); break;   /* K-060b #15: 패드 버튼 바로가기 (GAME→PAD→PADKEY = 2단) */
     case 1: a.t = A_RESUME; break;
-    case 2: save_mode = true; go(S_SAVE, 0); break;
-    case 3: save_mode = false; go(S_SAVE, 0); break;
+    case 2: { save_mode = true; go(S_SAVE, 0); slotsel = 2; const UiGame * gs_ = game(); for (int i = 2; gs_ && i < 5; i++) if (!gs_->slot[i].used) { slotsel = i; break; } } break;   /* K-409: 커서는 첫 빈 일반 칸(다 찼으면 일반 1) */
+    case 3: { save_mode = false; go(S_SAVE, 0); const UiGame * gl_ = game(); if (gl_ && gl_->lastslot >= 0) slotsel = gl_->lastslot; } break;   /* K-410: 커서는 제일 새 저장 */
     case 4: swapdrv = 0; go(S_SWAP, 0); break;
     case 5: conf_grp = 0; scope = 1; scope_lock = in_game ? 0 : 1; enter_conf_cfg(); go(S_SET, 0); break;   /* K-060b #9: 게임 중 설정은 들어온 길과 무관하게 게임 중이면 6줄 (v076r: 이 작품 즉시 저장으로 열림) */
-    case 6: if (cur >= 0 && cur < MAXG) { g = effective(cur); dirty = true; save_now = true; a.t = A_APPLY; save_note = T("전역 기본값으로 저장했습니다"); save_note_until = ts_ms + 2500; } break;   /* v076r: 이 작품의 현재 설정 전부를 전역으로 저장 */   /* t822: 게임 중 「이 작품 설정」 (범위 고정 = 이 작품) */
+    case 6: if (cur >= 0 && cur < MAXG) yn_open(S_GAME, YN_ALLGAMES, phr_("ag_q1"), phr_("ag_q2"), phr_("ag_q3")); break;   /* v076r: 이 작품의 현재 설정 전부를 전역으로 저장 */   /* t822: 게임 중 「이 작품 설정」 (범위 고정 = 이 작품) */
     case 7: go(S_GKB, 0); break;
     case 8: open_cheat(); break;
-    case 9: yn_open(S_GAME, YN_MAINMENU, phr_("pg_yn1"), phr_("pg_yn2"), phr_("pg_yn3")); break;
+    case 9: yn_open(S_GAME, YN_MAINMENU, phr_("pg_yn1"), phr_(can_auto ? "pg_yn2" : "pg_yn2_lost"), phr_("pg_yn3")); break;
     case 10: go(S_QUIT, 0); quitsel = (g_ui_panel_fn && g_ui_panel_fn()) ? 2 : 0; break;   /* v076ze: 아래 화면 확인창은 취소가 먼저 선택 */
     case 11: yn_open(S_GAME, YN_RESTART, phr_("pg_rs1"), phr_("pg_rs2"), phr_("pg_rs3")); break;   /* K-041b: 게임 재시작 확인 2택(기본=취소=아니오, yn_open ynsel=1) */
     case 12: if (!stage_next_label.empty()) a.t = A_NEXTSTAGE; break;

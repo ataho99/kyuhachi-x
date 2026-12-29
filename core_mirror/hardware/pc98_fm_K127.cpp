@@ -389,7 +389,7 @@ static void pc98_mix_CallBack(Bitu len) {
     pcm86.fifo &= (UINT8)~k138_irqen;
     /* K-143: 메뉴 복귀의 음량 재적용(pcm86gen_setvol -> pcm86gen_update)이 속도를 A468 하위 비트(44.1kHz)로 되돌린다.
        대행이 재생 중이면 드라이버가 정한 속도를 다시 건다. (일시정지 뒤 높고 끊기는 소리) */
-    if (g_avs_armed && avsdrv_play) pcm86io_setfreq(avsdrv_freq);
+    if (g_avs_armed && avsdrv_play && avsdrv_freq != 0xff) pcm86io_setfreq(avsdrv_freq);   /* 0xff = 이어한 뒤 게임이 아직 안 적어 줌 (K-402) */
     pcm86gen_getpcm(NULL, (SINT32*)MixTemp, s);
     pcm86.fifo |= k138_irqen;
 #ifdef KH_ZZDIAG   /* M7 CHRMS */
@@ -771,8 +771,18 @@ static bool k127_dup(void) {
 static int g_avs_hle = -1, g_avs_vol = -1;
 extern "C" void kh_avs_config(int hle, int vol) { g_avs_hle = hle; g_avs_vol = vol; g_avs_armed = 0; }
 /* PCM volume cap, default 8 of 15: Policenauts asks for 15, which clips (K-127). 15 = no cap. */
+/* K-402: the format byte goes along in the save inside a spare byte of the board structure (always 0 before; older builds ignore it). */
+static void avs_note_pcm(uint8_t v) { avsdrv_pcm = v; pcm86.padding[0] = v; }
+/* the speed the driver set last: pcm86io_setfreq leaves it in rescue, which nothing else recomputes (the volume re-apply resets only the
+   mixing step). 0xff = cannot tell. */
+static uint8_t avs_freq_from_board(void) {
+	static const int k[8] = { 32, 24, 16, 12, 8, 6, 4, 3 };
+	for (int i = 0; i < 8; i++) if (pcm86.rescue == ((SINT32)(PCM86_RESCUE * k[i]) << pcm86.stepbit)) return (uint8_t)i;
+	return 0xff;
+}
+static int k127_volcap(void) { return (g_avs_vol >= 0) ? g_avs_vol : k127_env("KH_AVS_VOL", 8); }
 static void k127_setvol(unsigned char v) {
-	int cap = (g_avs_vol >= 0) ? g_avs_vol : k127_env("KH_AVS_VOL", 8);
+	int cap = k127_volcap();
 	int x = v & 15;
 	if (cap >= 0 && x > cap) x = cap;
 	pcm86io_setvol((unsigned char)x);
@@ -806,7 +816,7 @@ Bitu PC98_AVSDRV_PCM_Handler(void)
 		pcb_write = pcb_read = 0;
 		avsdrv_volume[AVSDRV_PCM_VOLUME] = 0x0a;
 		k127_setvol(avsdrv_volume[AVSDRV_PCM_VOLUME]);
-		avsdrv_pcm = 0xa0;
+		avs_note_pcm(0xa0);
 		avsdrv_freq = 0;
 		avsdrv_mute = 0;
 		avsdrv_ems_pageframe = GetEMSPageFrameSegment();
@@ -872,12 +882,12 @@ Bitu PC98_AVSDRV_PCM_Handler(void)
 		break;
 	case 0x0c:
 		// $GETFREQ
-		reg_al = avsdrv_freq;
+		reg_al = (avsdrv_freq == 0xff) ? 0 : avsdrv_freq;
 		break;
 	case 0x0d:
 		// $SETPCM
 		if(avsdrv_pcm != reg_al) {
-			avsdrv_pcm = reg_al;
+			avs_note_pcm(reg_al);
 			pcm86io_setpcm(avsdrv_pcm);
 		}
 		break;
@@ -907,7 +917,7 @@ Bitu PC98_AVSDRV_PCM_Handler(void)
 
 			uint8_t value = real_readb(pcb_data[pcb_write].seg, pcb_data[pcb_write].off);
 			if(avsdrv_pcm != value && value != 0xff) {
-				avsdrv_pcm = value;
+				avs_note_pcm(value);
 				pcm86io_setpcm(avsdrv_pcm);
 			}
 			value = real_readb(pcb_data[pcb_write].seg, pcb_data[pcb_write].off + 0x01);
@@ -1080,6 +1090,35 @@ static void avsdrv_check_size(SINT32 size)
 static CALLBACK_HandlerObject k128_cb;
 static int k128_inst = 0;
 static void k128_cb_preinstall(void) { if (!k128_inst) { k128_cb.Install(&PC98_AVSDRV_PCM_Handler, CB_IRET, "KH AVSDRV HLE"); k128_inst = 1; } }   /* K314 */
+/* K-402: after a state load. g_avs_armed is set only when the game opens AVSDRV$$ and is not in the save; a resumed game does not open
+   it again, so INT D9h fell through to the guest driver and the game stopped at its next voice. The guest vector in the loaded memory
+   tells whether we stand in for the driver. The tables below belong to the machine before the load: drop them, or they write into the
+   loaded game's memory. A voice cut by the save is not continued. */
+extern "C" void kh_avs_after_load(void) {
+	const int was = g_avs_armed, hle = (g_avs_hle >= 0) ? g_avs_hle : k127_env("KH_AVSHLE", 1);
+	k128_cb_preinstall();
+	const uint32_t v = (uint32_t)k128_cb.Get_RealPointer(), g = (uint32_t)real_readd(0, 0xd9 * 4);
+	g_avs_armed = (hle && g == v) ? 1 : 0;
+	for (unsigned i = 0; i < AVSDRV_PCB_SIZE; i++) if (pcb_data[i].buffer) delete [] pcb_data[i].buffer;
+	memset(pcb_data, 0, sizeof(pcb_data));
+	pcb_write = pcb_read = 0;
+	avsdrv_play = false;
+	const int left = (int)pcm86.realbuf;
+	if (g_avs_armed) {
+		/* the board registers were loaded: read the driver's own values back from them */
+		avsdrv_pcm = pcm86.padding[0] ? pcm86.padding[0] : (pcm86.dactrl & 0x40) ? 0x20 : 0xa0;   /* 0 = saved by an older build: 8/16 bit is known, mono/stereo is not */
+		avsdrv_freq = avs_freq_from_board();
+		if (avsdrv_freq != 0xff) pcm86io_setfreq(avsdrv_freq);
+		const int vol = pcm86.vol5 & 15;
+		avsdrv_mute = vol ? 0 : 1;
+		avsdrv_volume[AVSDRV_PCM_VOLUME] = (uint8_t)((vol && vol < k127_volcap()) ? vol : 0x0a);
+		avsdrv_ems_pageframe = GetEMSPageFrameSegment();
+		/* What is left in the board's buffer is the end of a voice nobody feeds any more: let it run out silently. The board and
+		   its interrupt are left as they were saved; the mixing step clears the interrupt from now on. */
+		memset(pcm86.buffer, 0, sizeof(pcm86.buffer));
+	}
+	LOG_MSG("HOST AVS after load: armed %d -> %d (int d9=%08X ours=%08X) left=%d vol5=%d dactrl=%02X pcm=%02X freq=%02X", was, g_avs_armed, (unsigned)g, (unsigned)v, left, (int)pcm86.vol5, (unsigned)pcm86.dactrl, (unsigned)avsdrv_pcm, (unsigned)avsdrv_freq);
+}
 bool kh_avs_int_hook(uint8_t num) {
 	static int hle = -1, log = -1;
 	static unsigned n_d9 = 0, n_open = 0, n_other = 0;

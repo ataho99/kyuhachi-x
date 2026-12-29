@@ -20,6 +20,34 @@ inline void Ui::kb_open() {
     scr = S_KBPICK;
 }
 inline void Ui::d_kbpick(Canvas & c) {
+    if (pb_on(c, in_game)) {   /* K-389: 아래 화면 큰 자판 — 단추를 판 너비에 맞추고 이름이 잘리지 않게 */
+        g_pause_full = true;
+        const int PHr = c.PH() > 200 ? c.PH() : 400, RX = c.ox, RW = (int)(640.0f * c.k), mg = 8;
+        { int n = 3; const std::string s = pb_fitn(phr_("kbp_title") + std::string(": ") + (pk_row >= TOUCH_PK ? touch_row_name(pk_row - TOUCH_PK) : pad_row_name(pk_row)), n, RW - 150 - mg); pb_text(c, RX + 130, 22, s, n, CY, NOBG); }
+        int mx = 1, mr = 1;
+        for (auto & k : kb_cells) { if (k.x4 + k.w4 > mx) mx = k.x4 + k.w4; if (k.row + k.rows > mr) mr = k.row + k.rows; }
+        const int top0 = 138, bot = PHr - mg - 118, ux = std::max(4, (RW - 2 * mg - 12) / mx);
+        int rh = (bot - top0) / std::max(1, mr); if (rh > 150) rh = 150;
+        const std::string cv = pk_row >= TOUCH_PK ? touch_val(pk_row - TOUCH_PK) : pad_val(pk_row);
+        for (int i = 0; i < (int)kb_cells.size(); i++) {
+            const KbCell & k = kb_cells[i];
+            const int X0 = RX + mg + 6 + k.x4 * ux, Y0 = top0 + k.row * rh, W = std::max(8, k.w4 * ux - 4), H = std::max(8, k.rows * rh - 4);
+            const bool on = i == kb_sel, us = kb_used(k.name), cu = k.name == cv;
+            const uint32_t bg = on ? WH : 0x202020u, fg = on ? K : us ? OR : cu ? CY : WH;
+            c.pfill(X0, Y0, X0 + W, Y0 + H, bg); pb_ob(c, X0, Y0, W, H, on ? K : WH);
+            int nn = 2; while (nn > 1 && tw(k.label) * nn > W - 10) nn--;
+            const std::string lb = tw(k.label) * nn > W - 10 ? fit(k.label, (W - 10) / nn) : k.label;
+            pb_text(c, X0 + (W - tw(lb) * nn) / 2, Y0 + (H - 16 * nn) / 2, lb, nn, fg, bg);
+            if (true) { Ui::Hit ht = { (int)floorf((float)(X0 - RX) / c.k), (int)floorf((float)Y0 * 400.0f / (float)PHr), (int)ceilf((float)W / c.k), (int)ceilf((float)H * 400.0f / (float)PHr), i, kb_sel }; hits.push_back(ht); }
+        }
+        if (kb_sel >= 0 && kb_sel < (int)kb_cells.size()) {
+            const KbCell & k = kb_cells[kb_sel];
+            std::string t = k.label + "  (" + k.name + ")"; if (kb_used(k.name)) t += std::string("  ") + phr_("kbp_used");
+            pb_text(c, RX + mg + 12, bot + 12, t, 2, YL, NOBG);
+        }
+        pb_text(c, RX + mg + 12, bot + 52, pb_touch(*this, phr_("kbp_help")), 2, GY, NOBG);
+        return;
+    }
     titlebar(c, "");
     rbox(c, 8, 24, 624, 296, WH, (phr_("kbp_title") + std::string(": ") + (pk_row >= TOUCH_PK ? touch_row_name(pk_row - TOUCH_PK) : pad_row_name(pk_row))).c_str());   /* t859-K */
     int mx = 1, mr = 1;
@@ -31,7 +59,7 @@ inline void Ui::d_kbpick(Canvas & c) {
         const int x = 16 + k.x4 * sc, y = 36 + k.row * rh, w = k.w4 * sc - 2, h = k.rows * rh - 2;
         const bool on = i == kb_sel, us = kb_used(k.name), cu = k.name == cv;
         const uint32_t bg = on ? WH : 0x202020, fg = on ? K : us ? OR : cu ? CY : WH;
-        c.rect(x, y, w, h, bg); c.clip(x, y, w, h); text(c, x + 2, y + 4, k.label, fg, bg); c.unclip();
+        hits.push_back(Hit(x, y, w + 2, h + 2, i, kb_sel)); c.rect(x, y, w, h, bg); c.clip(x, y, w, h); text(c, x + 2, y + 4, k.label, fg, bg); c.unclip();
     }
     if (kb_sel >= 0 && kb_sel < (int)kb_cells.size()) {
         const KbCell & k = kb_cells[kb_sel];
@@ -64,6 +92,6 @@ inline void Ui::k_kbpick(UKey k, Act & a) {
         if (ist) { if (scope == 1 && env.touch_set && cur >= 0 && cur < (int)games.size()) env.touch_set(cur, key, o); else gpad[key] = o; }
         else if (scope == 1 && pk_row < PAD_N) { if (env.pad_set && cur >= 0 && cur < (int)games.size()) env.pad_set(cur, key, o); }
         else gpad[key] = o;
-        dirty = true; save_now = true; scr = ist ? S_TOUCH : (pk_row >= PAD_N ? S_EXT : S_PAD); sel = pad_sel_keep; a.t = A_APPLY;
+        dirty = true; save_now = true; scr = pk_back(); sel = pad_sel_keep; a.t = A_APPLY;
     } else if (k == UK_CANCEL) { open_padkey(pk_row); }
 }

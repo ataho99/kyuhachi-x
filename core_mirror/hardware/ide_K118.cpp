@@ -602,6 +602,8 @@ void IDEATAPICDROMDevice::read_subchannel() {
     else
         astat = 0x13;
 
+    { static int on = -1; if (on < 0) { const char *e = getenv("KH_CDLOG"); on = (e && e[0] == '1') ? 1 : 0; }   /* K-409: log only */
+      static unsigned n = 0; if (on && (n++ < 40 || n % 500 == 0)) LOG_MSG("KHCD sub n=%u cmd1=%02x st=%02x tr=%u abs=%u:%u:%u rel=%u:%u:%u", n, atapi_cmd[1], astat, track, abs.min, abs.sec, abs.fr, rel.min, rel.sec, rel.fr); }
     memset(sector,0,8);
     write = sector;
     *write++ = 0x00;
@@ -5329,6 +5331,87 @@ void PC98_IDE_UpdateIRQ(void) {
         else
             PIC_DeActivateIRQ(9);
     }
+}
+
+/* K-408: a state load replaces the PIC queue with the saved one, and the IDE events are not in its table
+ * (unknown -> no handler), while the drive itself is not part of the state and stays as it was running.
+ * Whatever was waiting for one of those events would then wait for ever: a drive caught spinning up never
+ * became ready, and a command in progress left BUSY set, so the next CD access of the guest hung
+ * (Policenauts, resumed within a second of the CD starting). Finish both here. */
+/* K-420: what the CD drive was doing, in the save state. Without it a game that was waiting for a read when it was saved waits, after
+ * a load, for an answer that never comes (Policenauts: its driver gives up after about ten seconds and asks again, so the next line of
+ * speech is that late; a game that never gives up would stop there). The pending events are not in the saved queue either: they are made again here.
+ * Optional and of fixed size like "cdaudio": older states still open, older builds skip it. */
+#include <iostream>
+struct KhIdeState { uint32_t ver,valid,ctrl,dev; uint32_t c_select,c_ien,c_irq,c_reset,c_pc98; uint32_t feature,count,lba[3],command,drivehead,status,faked,allow,irqs,motor,asleep,state;
+	uint32_t to_host,hostmax,remain,LBA,LBAnext,xlen,xtype,x9,xsize,load,changed,slen,cmdi,cmdn,si,st; unsigned char cmd[12],sense[256],sector[512*128]; };
+static_assert(sizeof(KhIdeState) == 39*4 + 12 + 256 + 512*128,"KhIdeState layout");
+static IDEDevice *kh_ide_done = NULL;
+static IDEATAPICDROMDevice *kh_ide_cd(unsigned int &c,unsigned int &d) {
+	for (c=0;c < MAX_IDE_CONTROLLERS;c++) if (idecontroller[c]) for (d=0;d < 2;d++) { IDEDevice *v = idecontroller[c]->device[d]; if (v && v->type == IDE_TYPE_CDROM) return (IDEATAPICDROMDevice*)v; }
+	return NULL;
+}
+bool kh_ide_cd_busy(void) { unsigned int c,d; IDEATAPICDROMDevice *a = kh_ide_cd(c,d); return a && a->state != IDE_DEV_READY; }
+static void kh_ide_get(KhIdeState &k) {
+	memset(&k,0,sizeof(k)); k.ver = 1; unsigned int c,d; IDEATAPICDROMDevice *a = kh_ide_cd(c,d); if (!a) return; IDEController *i = idecontroller[c];
+	k.valid = 1; k.ctrl = c; k.dev = d; k.c_select = (uint32_t)i->select; k.c_ien = i->interrupt_enable; k.c_irq = i->irq_pending; k.c_reset = i->host_reset; k.c_pc98 = pc98_ide_select;
+	k.feature = a->feature; k.count = a->count; for (int q=0;q < 3;q++) k.lba[q] = a->lba[q]; k.command = a->command; k.drivehead = a->drivehead; k.status = a->status; k.faked = a->faked_command; k.allow = a->allow_writing; k.irqs = a->irq_signal; k.motor = a->motor_on; k.asleep = a->asleep; k.state = (uint32_t)a->state;
+	k.to_host = a->atapi_to_host; k.hostmax = (uint32_t)a->host_maximum_byte_count; k.remain = (uint32_t)a->TransferLengthRemaining; k.LBA = (uint32_t)a->LBA; k.LBAnext = (uint32_t)a->LBAnext; k.xlen = (uint32_t)a->TransferLength; k.xtype = a->TransferSectorType; k.x9 = a->TransferReadCD9; k.xsize = (uint32_t)a->TransferSectorSize;
+	k.load = (uint32_t)a->loading_mode; k.changed = a->has_changed; k.slen = (uint32_t)a->sense_length; k.cmdi = a->atapi_cmd_i; k.cmdn = a->atapi_cmd_total; k.si = (uint32_t)a->sector_i; k.st = (uint32_t)a->sector_total;
+	memcpy(k.cmd,a->atapi_cmd,12); memcpy(k.sense,a->sense,256); memcpy(k.sector,a->sector,sizeof(k.sector));
+}
+static void kh_ide_set(const KhIdeState &k) {
+	kh_ide_done = NULL; unsigned int c,d; IDEATAPICDROMDevice *a = kh_ide_cd(c,d);
+	if (!a || !k.valid || k.ver != 1 || k.ctrl != c || k.dev != d || k.state > (uint32_t)IDE_DEV_ATAPI_BUSY || k.load > (uint32_t)LOAD_READY || k.si > sizeof(k.sector) || k.st > sizeof(k.sector) || k.slen > 256 || k.cmdi > 12 || k.cmdn > 12) return;
+	IDEController *i = idecontroller[c]; const unsigned int pk = IDEEventPack(i->interface_index,a->slave?1u:0u).get();
+	PIC_RemoveSpecificEvents(IDE_DelayedCommand,pk); PIC_RemoveSpecificEvents(IDE_ATAPI_SpinDown,pk); PIC_RemoveSpecificEvents(IDE_ATAPI_SpinUpComplete,pk); PIC_RemoveSpecificEvents(IDE_ATAPI_CDInsertion,pk);
+	i->select = k.c_select & 1u; i->interrupt_enable = k.c_ien != 0; i->irq_pending = k.c_irq != 0; i->host_reset = k.c_reset != 0; if (k.c_pc98 < MAX_IDE_CONTROLLERS) pc98_ide_select = k.c_pc98;
+	a->feature = (uint16_t)k.feature; a->count = (uint16_t)k.count; for (int q=0;q < 3;q++) a->lba[q] = (uint16_t)k.lba[q]; a->command = (uint8_t)k.command; a->drivehead = (uint8_t)k.drivehead; a->status = (uint8_t)k.status; a->faked_command = k.faked != 0; a->allow_writing = k.allow != 0; a->irq_signal = k.irqs != 0; a->motor_on = k.motor != 0; a->asleep = k.asleep != 0; a->state = (IDEDeviceState)k.state;
+	a->atapi_to_host = k.to_host != 0; a->host_maximum_byte_count = k.hostmax; a->TransferLengthRemaining = k.remain; a->LBA = k.LBA; a->LBAnext = k.LBAnext; a->TransferLength = k.xlen; a->TransferSectorType = (uint8_t)k.xtype; a->TransferReadCD9 = (uint8_t)k.x9; a->TransferSectorSize = k.xsize;
+	a->has_changed = k.changed != 0; a->sense_length = k.slen; a->atapi_cmd_i = (unsigned char)k.cmdi; a->atapi_cmd_total = (unsigned char)k.cmdn; a->sector_i = k.si; a->sector_total = k.st;
+	memcpy(a->atapi_cmd,k.cmd,12); memcpy(a->sense,k.sense,256); memcpy(a->sector,k.sector,sizeof(k.sector));
+	a->loading_mode = (int)k.load; if (a->loading_mode == LOAD_INSERT_CD || a->loading_mode == LOAD_DISC_LOADING) a->loading_mode = LOAD_DISC_READIED;   /* the wait for the motor is not made again */
+	if (a->loading_mode == LOAD_DISC_READIED || a->loading_mode == LOAD_READY) PIC_AddEvent(IDE_ATAPI_SpinDown,a->spindown_timeout/*ms*/,pk);
+	if (a->state == IDE_DEV_BUSY || a->state == IDE_DEV_ATAPI_BUSY) PIC_AddEvent(IDE_DelayedCommand,1/*ms*/,pk);
+	kh_ide_done = a;
+	LOG_MSG("K420 cd drive from the state: command %02x/%02x state %u status %02x disc %u->%d\n",k.command,k.cmd[0],k.state,k.status,k.load,a->loading_mode);
+}
+namespace {
+class KhIdeComp : public SaveState::Component {
+public:
+	KhIdeComp() { SaveState::instance().registerComponent("cddrive", *this); }
+private:
+	void getBytes(std::ostream& stream) override { std::vector<KhIdeState> k(1); kh_ide_get(k[0]); stream.write((const char*)&k[0], sizeof(KhIdeState)); }
+	void setBytes(std::istream& stream) override { std::vector<KhIdeState> k(1); stream.read((char*)&k[0], sizeof(KhIdeState)); if (stream) kh_ide_set(k[0]); }
+} kh_ide_comp;
+}
+
+/* the file has no such part (older state), or the load was undone: the drive was not put back, so kh_ide_after_load must free it */
+void kh_ide_state_absent(void) { kh_ide_done = NULL; }
+
+void kh_ide_after_load(void) {
+	IDEDevice *const done = kh_ide_done; kh_ide_done = NULL;
+	for (unsigned int c=0;c < MAX_IDE_CONTROLLERS;c++) {
+		IDEController *ide = idecontroller[c];
+		if (ide == NULL) continue;
+		for (unsigned int d=0;d < 2;d++) {
+			IDEDevice *dev = ide->device[d];
+			if (dev == NULL || dev == done) continue;   /* K-420: put back above */
+			int lm0 = -1,lm1 = -1;
+			const unsigned int st0 = dev->status,state0 = (unsigned int)dev->state;
+			if (dev->type == IDE_TYPE_CDROM) {
+				IDEATAPICDROMDevice *atapi = (IDEATAPICDROMDevice*)dev;
+				lm0 = atapi->loading_mode;
+				if (lm0 == LOAD_INSERT_CD || lm0 == LOAD_DISC_LOADING) atapi->loading_mode = LOAD_DISC_READIED;
+				lm1 = atapi->loading_mode;
+			}
+			if (dev->status & IDE_STATUS_BUSY) {
+				dev->abort_normal();
+				dev->lower_irq();
+			}
+			LOG_MSG("K408 ide after load %u%c: load %d->%d status %02x->%02x state %u->%u\n",c,d ? 's' : 'm',lm0,lm1,st0,(unsigned int)dev->status,state0,(unsigned int)dev->state);
+		}
+	}
 }
 
 void IDE_OnReset(Section *sec) {

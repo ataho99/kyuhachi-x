@@ -50,10 +50,29 @@ inline void Ui::hot_poll() {
 }
 inline void Ui::d_hot(Canvas & c) {
     hot_poll();
+    if (pb_on(c, in_game)) {   /* K-387: 아래 화면 큰 단추 꼴 (패드 버튼에서 R로 들어오는 핫키 화면) */
+        std::vector<PBRow> pr;
+        for (int k = 0; k <= HOT_N; k++) {
+            const int q = k ? hot_fn(k - 1) : 1;
+            bool cu = false; if (k) hot_val(q, &cu);
+            const bool ov = k && hot_overlap(q);
+            PBRow w; w.a = std::string(cu ? "* " : "  ") + phr_(pad_fn_key(q));
+            w.b = k ? hot_text(hot_val(q)) : std::string("SELECT+START");
+            if (ov) w.b += std::string("  ") + phr_("hot_overlap");
+            if (ov) w.col = RD;
+            w.hit = k; w.one = true; pr.push_back(w);   /* K-389: 이름 왼쪽·지금 조합 오른쪽 같은 크기 한 줄 */
+        }
+        std::vector<std::string> hd = { std::string(phr_("hot_tabpad")) + " [" + phr_("tab_hot") + "]" };
+        std::vector<std::string> ft;
+        if (hot_cap) { ft.push_back(phr_("hot_cap_title")); ft.push_back(phr_("hot_cap_sub")); int left = 8 - (int)((ts_ms - hot_cap_t0) / 1000); if (left < 0) left = 0; ft.push_back(std::to_string(left) + phr_("map_sec")); }
+        ft.push_back(sel == 0 ? phr_("pad_menu_fixed") : phr_("hot_desc"));
+        ft.push_back(phr_("map_all"));
+        if (!hot_cap) pb_keys = phr_("hot_help"); pb_draw(*this, c, pr, sel, hd, ft); return;
+    }
     titlebar(c, phr_("hot_title"));
     rbox(c, 16, 24, 608, 296, WH, (std::string(phr_("hot_tabpad")) + " [" + phr_("tab_hot") + "]").c_str());
     for (int k = 0; k <= HOT_N; k++) {
-        const int yy = 44 + k * 32; const bool on = sel == k; const int q = k ? hot_fn(k - 1) : 1;
+        const int yy = 44 + k * 29; const bool on = sel == k; const int q = k ? hot_fn(k - 1) : 1;
         const std::string nm = phr_(pad_fn_key(q));
         const std::string cb = k ? hot_text(hot_val(q)) : std::string("SELECT+START");
         bool cu = false; if (k) hot_val(q, &cu);
@@ -67,13 +86,13 @@ inline void Ui::d_hot(Canvas & c) {
         c.unclip();
         Hit ht = { 28, yy - 4, 584, 28, k, sel }; hits.push_back(ht);
     }
-    text(c, 40, 288, fit(phr_("hot_save"), 560), CY, K);
+    text(c, 40, 288, fit(phr_("map_all"), 560), CY, K);
     if (hot_cap) {
         fillbox(c, 100, 110, 440, 110, K, YL, NULL);
         text(c, 124, 128, fit(phr_("hot_cap_title"), 400), YL, K);
         text(c, 124, 160, fit(phr_("hot_cap_sub"), 400), WH, K);
         int left = 8 - (ts_ms - hot_cap_t0) / 1000; if (left < 0) left = 0;
-        text(c, 124, 188, std::to_string(left) + " s", CY, K);
+        text(c, 124, 188, std::to_string(left) + phr_("map_sec"), CY, K);
     }
     std::vector<std::string> ln;
     ln.push_back(fit(sel == 0 ? phr_("pad_menu_fixed") : phr_("hot_desc"), 560));
@@ -92,7 +111,7 @@ inline void Ui::k_hot(UKey k, Act & a) {
     else if (k == UK_DOWN) sel = (sel + 1) % n;
     else if (k == UK_L) { scr = S_PAD; sel = pad_sel_keep; }
     else if (k == UK_R) { scr = S_EXT; sel = 0; ext_wait = false; }
-    else if (k == UK_CANCEL) { go(S_CONF, rowidx(S_CONF, 4)); }
+    else if (k == UK_CANCEL) { if (pad_from_game) { scr = S_PAD; sel = pad_sel_keep; } else go(S_CONF, rowidx(S_CONF, 4)); }   /* K-420: opened from the game: back to where it was opened */
     else if (k == UK_OK && sel >= 1 && env.pad_cap) {
         int z = 0; bool zb = false; env.pad_cap(0, z, zb); hot_cap = true; hot_cap_t0 = ts_ms;
     }

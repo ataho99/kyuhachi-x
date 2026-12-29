@@ -4,6 +4,7 @@ import android.app.Presentation;
 import android.content.Context;
 import android.graphics.Point;
 import android.hardware.display.DisplayManager;
+import android.os.Build;
 import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
@@ -15,7 +16,10 @@ import android.view.Surface;
 import android.view.SurfaceHolder;
 import android.view.SurfaceView;
 import android.view.View;
+import android.view.WindowInsets;
+import android.view.WindowInsetsController;
 import android.view.WindowManager;
+import android.widget.FrameLayout;
 import java.io.File;
 import java.io.FileWriter;
 import java.text.SimpleDateFormat;
@@ -57,6 +61,8 @@ final class KhDual {
         } catch (Throwable t) { }
         return true;
     }
+
+    boolean isShowing() { return pres != null; }   // K-377: 조작판 Presentation이 떠 있는가
 
     void setWant(boolean w) {
         if (want == w) return;
@@ -117,7 +123,7 @@ final class KhDual {
                 dismiss();
                 return;
             }
-            if (pres != null && pres.getDisplay() != null && pres.getDisplay().getDisplayId() == t.getDisplayId()) return;
+            if (pres != null && pres.getDisplay() != null && pres.getDisplay().getDisplayId() == t.getDisplayId()) { pres.hideBars(); return; }   // K-387: 이미 떠 있어도 다시 감춘다
             dismiss();
             show(t);
         } catch (Throwable e) { log("refresh fail " + e); }
@@ -151,6 +157,25 @@ final class KhDual {
     private class Pres extends Presentation {
         Pres(Context c, Display d) { super(c, d); }
 
+        // K-387: 아래 화면 위에 안드로이드 상태 줄(시계·배터리)과 내비게이션 줄이 겹치지 않게 감춘다. 끌면 잠깐 보이는 꼴(BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE), KhActivity.hideBars_ 와 같은 방식
+        void hideBars() {
+            try {
+                if (Build.VERSION.SDK_INT >= 30) {
+                    getWindow().setDecorFitsSystemWindows(false);
+                    WindowInsetsController c = getWindow().getInsetsController();
+                    if (c != null) { c.hide(WindowInsets.Type.systemBars()); c.setSystemBarsBehavior(WindowInsetsController.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE); }
+                } else {
+                    getWindow().getDecorView().setSystemUiVisibility(View.SYSTEM_UI_FLAG_LAYOUT_STABLE | View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION | View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN | View.SYSTEM_UI_FLAG_HIDE_NAVIGATION | View.SYSTEM_UI_FLAG_FULLSCREEN | View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY);
+                }
+            } catch (Throwable t) { log("hideBars fail " + t); }
+        }
+
+        @Override
+        public void onWindowFocusChanged(boolean hasFocus) {
+            super.onWindowFocusChanged(hasFocus);
+            if (hasFocus) hideBars();   // K-387: 초점이 돌아올 때마다 다시 감춘다
+        }
+
         @Override
         protected void onCreate(Bundle b) {
             super.onCreate(b);
@@ -170,7 +195,28 @@ final class KhDual {
             sv.setOnTouchListener(new View.OnTouchListener() {
                 public boolean onTouch(View v, MotionEvent e) { touch(v, e); return true; }
             });
-            setContentView(sv);
+            // K-390·K-391: 보조 화면의 상태 줄은 이 창이 감출 권한이 없다(SecondaryDisplayLauncher가 쥐고 NOT_FOCUSABLE). 위는 보이는 statusBars, 아래는 navigationBars 전체가 아니라 tappableElement의 bottom(손잡이만 있으면 0, 단추 셋 줄이면 그 높이)만큼 안쪽 여백을 주고 나머지는 검은색으로 둔다. 여백이 바뀌면 SurfaceView 크기가 바뀌어 surfaceChanged로 새 크기가 native에 간다.
+            FrameLayout root = new FrameLayout(getContext());
+            root.setBackgroundColor(0xFF000000);
+            root.addView(sv);
+            root.setOnApplyWindowInsetsListener(new View.OnApplyWindowInsetsListener() {
+                private int lastTop = -1, lastBottom = -1;
+                public WindowInsets onApplyWindowInsets(View v, WindowInsets insets) {
+                    int top = 0, bottom = 0;
+                    try {
+                        if (Build.VERSION.SDK_INT >= 30) {
+                            if (insets.isVisible(WindowInsets.Type.statusBars())) top = insets.getInsets(WindowInsets.Type.statusBars()).top;
+                            if (insets.isVisible(WindowInsets.Type.tappableElement())) bottom = insets.getInsets(WindowInsets.Type.tappableElement()).bottom;
+                        }
+                    } catch (Throwable t) { log("insets fail " + t); }
+                    v.setPadding(0, top, 0, bottom);
+                    if (top != lastTop || bottom != lastBottom) { lastTop = top; lastBottom = bottom; log("insets top=" + top + " bottom=" + bottom + " view=" + v.getWidth() + "x" + v.getHeight()); }
+                    return insets;
+                }
+            });
+            setContentView(root);
+            root.requestApplyInsets();
+            hideBars();   // K-387: 창을 띄울 때 감춘다
         }
     }
 

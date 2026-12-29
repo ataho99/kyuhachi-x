@@ -77,7 +77,7 @@ static const char * phr_(const char * def) {
     g_phr_lock_o.lock(); const char * r = def;
     auto & m = phr_slots(); auto it = m.find(def);
     if (it == m.end()) {
-        size_t dl = strlen(def); PhrSlot s; s.cap = dl + 1 + 240; s.buf = (char *)malloc(s.cap); if (!s.buf) { g_phr_lock_o.unlock(); return def; }   /* 번역이 원문보다 길어도 들어가도록 여유 */
+        size_t dl = strlen(def); PhrSlot s; s.cap = dl + 1 + 1000;   /* K-422: 240 cut origin_changed short in all three languages, right after the step that deletes the saves */ s.buf = (char *)malloc(s.cap); if (!s.buf) { g_phr_lock_o.unlock(); return def; }   /* 번역이 원문보다 길어도 들어가도록 여유 */
         phr_slot_fill(def, s); it = m.insert(std::make_pair(std::string(def), s)).first;
     }
     r = it->second.buf; g_phr_lock_o.unlock(); return r;
@@ -137,7 +137,7 @@ static std::string kh_jtr(const std::string & s) {
         "원판과 같은 파일 - %s [%s] (DB 일치)", "DB 일치 - %s", "DB 일치: %s", "일부 해시 일치 %d/%d", "크기 %d/%d", "제목 유사 %d%%",
         "원판 %s [%s]의 변형(패치판 추정) - %s", "추정 (원판 %s의 변형)", "원판 후보 %s [%s] (확실하지 않음) - %s", "후보 (원판 %s 추정, 확실하지 않음)",
         "FD %d개 (A 부착, 전부 교체 목록)", "FD %d개 (A 부착)", "FD %d개 → 부팅 점수 최고 = A", "중복 %d장 묶음", "미지원 형식만 있음: %s",
-        "CD 이미지 → cd= 로 잡음(내장 DOS 의 D:): %s", "swap 에서 실행 디스크 승격: %s(t45x β)" };
+        "CD 이미지 → cd= 로 잡음(내장 DOS 의 D:): %s", "swap 에서 실행 디스크 승격: %s" };
     for (const char * tp : TPL) { std::string o; if (kh_jtr_tpl(s, tp, o)) return o; }
     static const char * const SEP[] = { " + ", " → ", " · ", ", " };
     size_t bp = std::string::npos, bl = 0;

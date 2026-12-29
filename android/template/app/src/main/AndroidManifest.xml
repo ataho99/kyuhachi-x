@@ -79,9 +79,9 @@
             android:preferMinimalPostProcessing="true"
             android:exported="true"
             >
+            <!-- K-350: 런처 진입은 아래 IconA/IconB 별칭이 맡는다 (이 템플릿 하나가 정본 — 굽기 때 고치지 않음). -->
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
-                <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
             <!-- Let Android know that we can handle some USB devices and should receive this event -->
             <intent-filter>
@@ -93,9 +93,36 @@
                 <category android:name="android.intent.category.DEFAULT" />
                 <data android:scheme="file" />
                 <data android:scheme="content" />
+                <!-- K-033: Nori fallback (VIEW 타입 미지정 매칭) -->
+                <data android:mimeType="*/*" />
+            </intent-filter>
+            <!-- K-184 #9 + K-350 + K-368: 다른 앱 「보내기」(SEND)는 mimeType application/octet-stream 하나만으로 가른다.
+                 보내기는 파일을 주소 자리가 아니라 EXTRA_STREAM 에 실어 scheme/pathPattern 이 안 맞으므로 scheme·pathPattern 은 두지 않는다 (K-368 실측: 거름에 scheme이 있으면 공유 목록에 안 떴음).
+                 못 여는 파일이 오면 앱이 안내 한 줄을 띄우고 목록에 머문다. -->
+            <intent-filter>
+                <action android:name="android.intent.action.SEND" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:mimeType="application/octet-stream" />
             </intent-filter>
         </activity>
+        <!-- K-033: v076c #3852 아이콘 B(기본)/A — K-350부터 이 템플릿에 있음 -->
+        <activity-alias android:name=".IconB" android:targetActivity="KhActivity" android:enabled="true" android:exported="true"
+            android:icon="@mipmap/ic_launcher" android:roundIcon="@mipmap/ic_launcher_round" android:label="@string/app_name">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity-alias>
+        <activity-alias android:name=".IconA" android:targetActivity="KhActivity" android:enabled="false" android:exported="true"
+            android:icon="@mipmap/ic_launcher_a" android:roundIcon="@mipmap/ic_launcher_round" android:label="@string/app_name">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity-alias>
             <activity android:name="KhPhoenix" android:process=":khphoenix" android:exported="false" android:taskAffinity="" android:excludeFromRecents="true" android:theme="@android:style/Theme.Translucent.NoTitleBar" />
+        <!-- K-369: DB 편집기 (앱 안 WebView, 외부 노출 없음) -->
+        <activity android:name="KhDbEditActivity" android:exported="false" android:windowSoftInputMode="adjustResize" android:configChanges="layoutDirection|locale|orientation|uiMode|screenLayout|screenSize|smallestScreenSize|keyboard|keyboardHidden|navigation" />
     </application>
 
 </manifest>

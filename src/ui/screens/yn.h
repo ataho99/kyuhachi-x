@@ -22,12 +22,13 @@ inline void Ui::d_yn(Canvas & c, Scr under) {
         return;
     }
     g_pause_full = false;
-    int bw = 520, bx, by;   /* t672 (#656): 420 -> 520 (영어 본문이 … 로 잘리던 것) */ confirm_box(c, bw, 150, phr_("확인"), bx, by);
-    for (int i = 0; i < 3; i++) if (!yn_msg[i].empty()) text(c, bx + 24, by + 22 + i * 22, fit(yn_msg[i], bw - 48), WH, K);
+    int bw = (yn_act == YN_INDIVRESET || yn_act == YN_INDIVALL) ? 600 : 520, bx, by;   /* t672 (#656): 420 -> 520 (영어 본문이 … 로 잘리던 것) · K-384: 개별 초기화 목록 줄은 600 */ std::vector<std::string> yl_; for (int i = 0; i < 3; i++) if (!yn_msg[i].empty()) { if (tw(yn_msg[i]) <= bw - 48) yl_.push_back(yn_msg[i]); else for (auto & w_ : wrap_words(yn_msg[i], bw - 48)) yl_.push_back(w_); }   /* K-420: long lines go on, the box grows; they used to end in "..." with the question cut off */
+    const int yx_ = yl_.size() > 3 ? ((int)yl_.size() - 3) * 22 : 0; confirm_box(c, bw, 150 + yx_, phr_("확인"), bx, by);
+    for (size_t i = 0; i < yl_.size(); i++) text(c, bx + 24, by + 22 + (int)i * 22, yl_[i], WH, K);
     const char * q[] = { yn_act == YN_SPECIAL ? T("특별 설정 사용") : phr_("예"), yn_act == YN_SPECIAL ? T("그냥 실행") : phr_("아니오") }; int cw = choices_w(q, 2); const int cx0 = bx + ((bw - cw) >> 1) + 4;
-    choices(c, cx0, by + 100, q, 2, ynsel, WH, false);
+    choices(c, cx0, by + 100 + yx_, q, 2, ynsel, WH, false);
     hits.clear(); ov::g_chit.clear();   /* 4: 확인창 터치 - 예/아니오 두 칸만 받는다(뒤 화면 줄은 막음). 탭 = 위/아래 키 + 결정 */
-    for (int i = 0, hx = cx0; i < 2; i++) { Hit ht = { hx - 2, by + 97, tw(q[i]) + 12, 24, i, ynsel }; hits.push_back(ht); hx += tw(q[i]) + 16; }
+    for (int i = 0, hx = cx0; i < 2; i++) { Hit ht = { i ? hx - 6 : hx - 82, by + 84 + yx_, tw(q[i]) + 90, 50, i, ynsel };   /* K-420: a finger is wider than the word; the two meet in the middle */ hits.push_back(ht); hx += tw(q[i]) + 16; }
     if (yn_act == YN_SPECIAL) { if (center_on(c)) center092b::chelp(c, T("←→:선택  ○:결정  ×:취소")); else helpline(c, T("←→:선택  ○:결정  ×:취소")); }
     else if (center_on(c)) center092b::chelp(c, T("←→:선택  ○:결정"));
     else helpline(c, phr_("←→:선택, ○:결정, ×:아니오"));

@@ -8,7 +8,7 @@ struct GProfile {
     std::vector<GKey> bootkeys;  /* t36cd: 부팅 후 키·명령 주입(--autokeys 없이도 동작). bootkeys=3000:type=dir~,9000:enter */
     std::string cd, autoexec;    /* t36cd: CD 슬롯(이미지 경로 또는 이름) · 내장 DOS 의 autoexec 줄(| 로 구분) */
     std::string title, engine, src, reason, imgdir, cycles, font, extra, never_map;
-    std::map<std::string, std::string> ov, pad, kv;
+    std::map<std::string, std::string> ov, pad, kv, pad_def;   /* K-408: pad_def = 추가 DB 의 btn_* (전역에서 스스로 바꾼 버튼이 이긴다) */
     std::vector<std::string> swap; bool install_required = false;
 };
 struct GMouse { unsigned at_ms; float dx, dy; int act; };   /* act: 0 이동만, 1 좌 누름, 2 좌 뗌, 3 우 누름, 4 우 뗌 */

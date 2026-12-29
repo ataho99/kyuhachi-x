@@ -44,6 +44,8 @@ struct UiEnt {   /* 작품의 실행 방법 한 가지 */
 struct UiFont { std::string name, group, path, why; bool ok = false; };   /* 글꼴 폴더의 bmp 한 개 */
 struct ValRow { std::string key, val, src, cov; };   /* t48a (#614 ③): 적용값 표 한 줄 = 키·최종값·출처·덮인 값 */
 struct KbCell { std::string label, name; int x4 = 0, w4 = 0, row = 0, rows = 1; };   /* build 5a-2c: one key of the PC-98 layout */
+struct DfRow { std::string path, disk, img, when; uint32_t size = 0; bool changed = false, known = false, gone = false, older = false; };   /* K-415: one file inside a disk. gone = not on the disk, only among those taken out: can be put in (K-421). known = the original disk was there to compare with */
+struct DfPut { std::string file, label, when; uint32_t size = 0; int kind = 0; bool same = false; int n = 1; std::vector<std::pair<std::string, std::string>> set; };   /* n = files taken out at that time; set = all of them (file, path on the disk) for kind 3 = put them all back at once. What can be put in: 0 a file taken out before · 1 the disk before the last put · 2 the disk before the first put */
 struct Env {   /* 호스트(또는 하니스)가 채우는 입출력 */
     std::function<std::vector<KbCell>()> kbcells;   /* all keys of the layout, in picker names */
     std::function<std::string(int, const std::string &)> sha_of;    /* (game, image name or path) -> sha1 hex, empty when unknown */
@@ -63,21 +65,25 @@ struct Env {   /* 호스트(또는 하니스)가 채우는 입출력 */
     std::function<bool(int, const std::string &)> has_img;
     std::function<bool(int, const std::string &, const ent::Kv &, const std::string &)> save;   /* (작품, 항목, 값, 기본 지정할 항목 이름 또는 빈칸) */
     std::function<bool(int, const std::string &, bool)> del;   /* (작품, 항목, 되돌리기만) */
+    std::function<bool(int)> df_can; std::function<void(int, std::vector<DfRow> &)> df_list; std::function<std::string(int, const std::vector<DfRow> &, const std::vector<int> &)> df_get; std::function<void(int, const DfRow &, std::vector<DfPut> &)> df_vers; std::function<std::string(int, const DfRow &, const DfPut &)> df_put;   /* K-415: the files inside the disks */
     std::function<bool(int, const std::string &, const std::string &)> setkey;   /* user.ini [game] key=val */
     std::function<bool(int, int, std::string &)> hdd_make;   /* (작품, MB, 만든 파일 이름) */
     std::function<bool(int, const std::string &, const ent::Kv &)> save_test;   /* 임시 user.ini 에 시험용으로 */
-    std::function<bool(int, ent::Kv &)> resolved;   /* 지금 실제 배치(자동 판정 포함) */
+    std::function<const uint32_t * (int, int, int, int &, int &)> cover;   /* K-409: 게임 폴더 옆의 표지. (게임, 칸 폭, 칸 높이) -> 칸에 맞게 줄인 그림. 없으면 NULL */
+    std::function<bool(int, ent::Kv &)> resolved; std::function<bool(int)> font_bold;   /* 지금 실제 배치(자동 판정 포함) */
     std::function<void(int)> reload;   /* 저장 뒤 항목 다시 읽기 */
     std::function<std::string(const std::string &)> font_group;   /* 글꼴 이름 → 묶음 */
     std::function<bool(int, std::vector<ValRow> &)> values;   /* t48a (#614 ③): 작품의 적용값 표 */
     std::function<void(int, std::map<std::string, std::string> &)> pad_get;   /* t48e (#646): 작품 user.ini [pad] 의 btn_* */
     std::function<bool(int, const std::string &, const std::string &)> pad_set;   /* (작품, btn_ 키, 값; 빈 값 = 지움) */
+    std::function<int(int)> indiv_reset;   /* K-384: 작품 user.ini 「지움」 열쇠 초기화 (1=됨 0=실패) */
     std::function<void(int, std::map<std::string, std::string> &)> touch_get;   /* t859-K: 작품 user.ini [touch] 의 btn_touch_* */
     std::function<bool(int, const std::string &, const std::string &)> touch_set;   /* (작품, btn_touch_ 키, 값; 빈 값 = 지움) */
-    std::function<int(int, int &, bool &)> pad_cap;   /* hotkey combo capture: 0 begin - 1 poll (0 wait 1 got 2 ended) - 2 end - 3 reload the input-layer table */
+    std::function<int(int, int &, bool &)> pad_cap; std::function<int(int, int &, std::string &)> pad_find; std::function<bool()> pad6; std::function<std::string(int)> pad_def88; std::function<std::string(int, int)> pad_def;   /* K-405 */    /* hotkey combo capture: 0 begin - 1 poll (0 wait 1 got 2 ended) - 2 end - 3 reload the input-layer table */
     std::function<void(int)> raw_ctl;   /* extra-buttons tab: 1 = start watching raw input, 0 = stop */
     std::function<std::string(int)> raw_line;   /* i >= 0: i-th newest raw input line; -1: "EXIT" when the tab should close */
     std::function<int()> padkind;   /* 0 그 밖 1 Xbox 2 PlayStation 3 Retroid(닌텐도 배치) */
+    std::function<int(int, std::vector<FileItem> &)> dos_list;   /* K-409: 도스 게임의 실행 파일 목록(배치 → exe → 설치 · 설정, 뒤 갈래는 dir=true). 값 1 = 정해져 있어 안 물어도 됨, 0 = 물어야 함, -1 = 도스 게임 아님 */
     std::function<bool(int, const std::string &, const std::string &, std::vector<FileItem> &)> exelist;   /* 2b: (작품, 디스크 이름·경로, 이미지 안 폴더, 목록 = 하위 폴더 + 실행 파일) */
     std::function<std::string(int, const std::string &)> diag;   /* 정리안 §7: 진단 (op 0 진동 시험 · 2 컨트롤러 정보 · 3 전체 로그, 사용자 응답) → 본문 */ std::function<std::string(const std::string &)> diag_save;   /* 진단 로그 파일 저장 → 경로(실패 = 빈 문자열) */
     std::function<int(int, std::string *, bool)> special;   /* K-342: 특별 설정 (작품, 설명 받을 곳, 잊기) → -1 없음 0 안 씀 1 씀 2 안 고름 */
@@ -87,11 +93,13 @@ struct Env {   /* 호스트(또는 하니스)가 채우는 입출력 */
 struct UiGame {
     std::string id, title, boot_note; std::string disk[2];
     std::string company, year, genre, patch, devices, disknote;   /* gamedb 항목(인포메이션) */
+    std::string machine;   /* K-362: 작품 기종 (pc88 이면 인포메이션 칸에 「기종 PC-88」) */
+    std::string savekeys, loadkeys;   /* K-366: known.ini/userdisk_keys 의 저장·불러오기 키 이름 (인포 표시용, 비면 없음) */
     std::string title_jp, intro[3];   /* v0.6.8: library_meta 에서 (일본어 제목 · 소개 최대 3줄, 화면엔 2줄) */
     int play_s = 0; bool has_demo = false;   /* 플레이 시간(초) · 오프닝(데모) 디스크 유무 */
     std::vector<std::string> fds; std::string cur_fd[2];   /* 디스크 교체 목록(표시 이름) · 지금 A/B 에 들어 있는 것 */ std::map<std::string, std::string> ov; std::string src;
     std::vector<uint32_t> thmb; int tw_ = 0, th_ = 0;  /* 마지막 저장 THMB (0x00RRGGBB) */
-    SlotInfo slot[5]; int lastslot = -1;   /* 1b: 5칸 = 0 자동 · 1 퀵 · 2~4 일반 1~3 */
+    SlotInfo slot[10]; /* K-413: 5 = before.g98s, the place left by the last load, 6 = before2.g98s, an earlier one · K-412: 7~9 = slot04~06, where 0.8.2 could save by moving the cursor below the list. Shown for loading only, when there is something */ int lastslot = -1;   /* 1b: 5칸 = 0 자동 · 1 퀵 · 2~4 일반 1~3 */
     /* r017: 판정·출처·실행 불가 */
     char grade = '-'; std::string judge, metasrc, block, jshort, dosnote; bool autoreg = false; bool nosrc = false; bool gone_hide = false;   /* nosrc: 원본이 없어 실행 대신 목록 정리로 보낸다 (#144-2) */
     std::string title_db, title_user;   /* t49a (#809): DB·game.ini 제목 / 사용자 지정 표시 제목(user.ini [game] title_user=, 비면 없음) */
@@ -110,7 +118,7 @@ struct UiGame {
     std::vector<UiEnt> ents;
 };
 
-enum Scr { S_MAIN, S_PICK, S_SCREEN, S_CONF, S_SAVE, S_EXTRA, S_QUIT, S_GAME, S_KEYS, S_HELP, S_START, S_SWAP, S_SWAPI, S_ABOUT, S_ADD, S_SORT, S_ENT, S_ENTMENU, S_TPL, S_EDIT, S_FILE, S_KEYSEQ, S_STEP, S_SWAPED, S_FONT, S_OSK, S_NAME, S_YN, S_HDDASK, S_LANG, S_PAD, S_PADKEY, S_EXEPICK, S_HOT, S_EXT, S_KBPICK, S_SET, S_GKB, S_SHARE, S_SHIMP, S_SHPREV, S_SHIM, S_STEM, S_TIDY, S_CHEAT, S_DIAG, S_LINES, S_TOUCH, S_MPLAY };   /* t859-K: S_TOUCH 맨 끝 추가(기존 값 재배치 없음) */   /* K-088: S_MPLAY 맨 끝 추가(기존 값 재배치 없음) */
+enum Scr { S_MAIN, S_PICK, S_SCREEN, S_CONF, S_SAVE, S_EXTRA, S_QUIT, S_GAME, S_KEYS, S_HELP, S_START, S_SWAP, S_SWAPI, S_ABOUT, S_ADD, S_SORT, S_ENT, S_ENTMENU, S_TPL, S_EDIT, S_FILE, S_KEYSEQ, S_STEP, S_SWAPED, S_FONT, S_OSK, S_NAME, S_YN, S_HDDASK, S_LANG, S_PAD, S_PADKEY, S_EXEPICK, S_HOT, S_EXT, S_KBPICK, S_SET, S_GKB, S_SHARE, S_SHIMP, S_SHPREV, S_SHIM, S_STEM, S_TIDY, S_CHEAT, S_DIAG, S_LINES, S_TOUCH, S_MPLAY, S_DFILES /* K-415 */ };   /* t859-K: S_TOUCH 맨 끝 추가(기존 값 재배치 없음) */   /* K-088: S_MPLAY 맨 끝 추가(기존 값 재배치 없음) */
 /* kx-clean: 「목록 정리」 한 줄 (host 가 games\<id> 를 훑어 채운다). st: 0 정상 · 1 원본 없음 · 2 중복 의심 */
 struct TidyRow { std::string id, title, src; int st = 0; bool hidden = false, saves = false; };
 

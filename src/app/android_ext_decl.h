@@ -21,6 +21,8 @@ static std::string kha_mixer_patch(std::string cc);
 static void kha_ld_diag(const char * tag);
 static void kha_ld_tick(unsigned now);
 static void kha_ev_watch(const SDL_Event * e);
+static int  kha_open_dbedit_activity(const std::string & path_utf8);   /* K-369: 앱 안 WebView 편집기 열기 */
+static void kha_dbedit_poll(void);   /* K-369: 편집기 저장 표시(flag) 보고 목록 갱신 */
 #else
 static const unsigned g_kha_hold = 0; static int g_kha_glidle = 0;
 static inline void kha_cfg_load(void) {}
@@ -40,6 +42,9 @@ static inline std::string kha_mixer_patch(std::string cc) { return cc; }
 static inline void kha_ld_diag(const char *) {}
 static inline void kha_ld_tick(unsigned) {}
 template <class E> static inline void kha_ev_watch(const E *) {}
+static inline int  kha_open_dbedit_activity(const std::string &) { return -1; }   /* K-369 */
+static void gh_dbedit_poll(void);   /* K-375: 정의는 ui_env.h */
+static inline void kha_dbedit_poll(void) { gh_dbedit_poll(); }   /* K-369/K-375 */
 #endif
 #ifdef __ANDROID__
 static std::string kha_krf(const std::string & f) { return f.empty() ? std::string("kyuhachi_font") : f; }

@@ -23,7 +23,7 @@ inline void Ui::d_cheat(Canvas & c) {
         } else if (ch_lvl == 1) {
             static const char * lb[12] = { "1", "2", "3", "4", "5", "6", "7", "8", "9", "<", "0", "OK" };
             hd.push_back(std::string(phr_(ch_tgt == 0 ? "ch_pad_find" : "ch_pad_write"))); hd.push_back(ch_buf + "_");
-            for (int i = 0; i < 12; i++) add_(lb[i], i); nc = 3; tc = false;
+            for (int i = 0; i < 12; i++) add_(lb[i], i); nc = 3;
             pb_draw(*this, c, r, ch_pad, hd, ft, nc, tc); return;
         } else if (ch_lvl == 2) {
             hd.push_back(std::string(phr_("ch_count")) + " " + std::to_string(ch_n) + (ch_n > 8 ? std::string("  ") + phr_("ch_many") : std::string()));
@@ -63,7 +63,7 @@ inline void Ui::d_cheat(Canvas & c) {
         text(c, 64, 70, fit(ch_buf + "_", 400), YL, K);
         static const char * lb[12] = { "1", "2", "3", "4", "5", "6", "7", "8", "9", "<", "0", "OK" };
         for (int i = 0; i < 12; i++) { int x = 150 + (i % 3) * 110, y = 108 + (i / 3) * 52; bool s = i == ch_pad;
-            c.rect(x, y, 96, 40, s ? WH : GY); c.rect(x + 1, y + 1, 94, 38, s ? WH : K);
+            hits.push_back(Hit(x - 4, y - 4, 104, 48, i, ch_pad)); c.rect(x, y, 96, 40, s ? WH : GY); c.rect(x + 1, y + 1, 94, 38, s ? WH : K);
                 text(c, x + (96 - tw(lb[i])) / 2, y + 11, lb[i], s ? K : WH, s ? WH : K); }
         helpline(c, phr_("ch_help_pad"));
     } else if (ch_lvl == 2) {

@@ -18,6 +18,7 @@
 #include "settings/kh_mimpi.h"  /* K-171b: mim::music_dir (user music) */
 /* K-088: player song scan (defined below, used by the menu loop). */
 static void gh_mplay_scan(void);
+static void gh_font_badsize_note(const std::string & p);   /* K-372: 정의는 main_core.h */
 /* ---- r012: 작품을 고르기 전 UI 루프. true = 게임 시작(out_id), false = 끝내기 */
 static bool gh_shot_to(const std::string & path) {
     snprintf(gApp.shot_path, sizeof gApp.shot_path, "%s", path.c_str()); gApp.shot_w = gApp.shot_h = 0; gApp.shot_crop = 0; gApp.shot_req = 1;
@@ -120,7 +121,7 @@ static bool kha_datadir_pick(void) {   /* K-171b 2단계 PC 진단: KH_TEST_PICK
     if (khd::save_datadir_ini(ap, d) != 0) { gh_log("K171B2 pick save fail %s", ap.c_str()); return false; }
     khd::set_session_root(std::string());
     kha_datadir_refresh(ap);
-    if (khd::follow_gamefolder(gApp.ui_.gamefolder, d)) gh_log("K171B2 pick follow gamefolder");
+    if (khd::follow_gamefolder(gApp.ui_.gamefolder, d, !khd::test_perm_denied())) gh_log("K171B2 pick follow gamefolder");   /* K-353 */
     kha_datadir_pin(ap, gApp.savedir, gApp.ui_.gamefolder + "/saves");   /* K-171b-fix */
     kha_datadir_migrate_run(ap, gApp.ui_.gamefolder, old_root, std::string(), !khd::test_perm_denied());   /* K-171b-3: 새 폴더에 없는 것만 복사 */
     gApp.note = std::string(phr_("데이터 폴더")) + ": " + d; gApp.note_until = SDL_GetTicks() + 6000u;
@@ -170,7 +171,7 @@ static bool gh_ui_main_(std::string & out_id) {
             unsigned th = 0, tm = 0;
             for (size_t i = 0; i < U.games.size() && i < sw.outs.size(); i++) {
                 ui::UiGame & G = U.games[i];
-                for (int s = 0; s < 5; s++) G.slot[s] = sw.outs[i].slot[s];
+                for (int s = 0; s < 10; s++) G.slot[s] = sw.outs[i].slot[s];
                 G.lastslot = sw.outs[i].lastslot;
                 if (G.lastslot >= 0) { G.thmb = G.slot[G.lastslot].th; G.tw_ = G.slot[G.lastslot].tw_; G.th_ = G.slot[G.lastslot].th_; } else G.thmb.clear();
                 th += sw.outs[i].nhit; tm += sw.outs[i].nmiss;
@@ -192,6 +193,7 @@ static bool gh_ui_main_(std::string & out_id) {
         static unsigned g_idle_f = 0;   /* v076zv #4799: 입력이 없는 프레임 수 — 가만히 있으면 30fps 로 내려 CPU·합성 부담을 줄인다 */
         while (SDL_PollEvent(&e)) { if (gh_menu_ev_wakes(e)) g_idle_f = 0;   /* K-104: 스트림성(축·모션·센서·오디오·SYSWM) 이벤트는 idle 계수 유지(처리는 그대로) */
             if (gh_evpre(e, 0)) continue;
+            if (kh_burn_sdl_activity(e)) continue;   /* K-367: 어둡게 한 위 화면을 깨운 그 입력은 메뉴로 안 넘긴다 (Ui::key 쪽에서도 한 번 더 막는다) */
             if (e.type == SDL_QUIT) return false;
             if (e.type == SDL_TEXTINPUT) { U.text_in(e.text.text); continue; }
             if (e.type == SDL_TEXTEDITING) { U.ime_edit(e.edit.text); continue; }   /* t48a: IME 조합 중 글자 */
@@ -230,7 +232,8 @@ static bool gh_ui_main_(std::string & out_id) {
                 if (a.arg == 1) { gApp.noB = true; gApp.resume_slot = 0; U.cur = gApp.cur_game = a.game; out_id = U.games[a.game].id; ui::settings_save(U, gApp.cfgpath); return true; }
                 if (a.arg == 2) { gh_boot_seq(true); }
                 if (a.arg == 6) { std::string rid = U.games[a.game].id, miss; if (!gh_orig_present(rid, miss)) { gApp.note = std::string(phr_("원본 이미지가 없습니다: ")) + aw::acp_to_u8(miss); gApp.note_until = SDL_GetTicks() + 6000u; break; }   /* t601: 원본이 없으면 초기화 막음(사본 보존) */
-                    int nn = gh_reset_disks(rid); gApp.note = nn > 0 ? phr_("원본 디스크로 초기화했습니다 (사본 ") + std::to_string(nn) + phr_("개 삭제)") : phr_("초기화할 디스크 사본이 없습니다 (원본 그대로)"); gApp.note_until = SDL_GetTicks() + 3000u; }
+                    int nn = gh_reset_disks(rid); if (ui::Ui::gm_mach(U.games[a.game]) == 3) { gApp.note = phr_(nn > 0 ? "dos_reset_done" : "dos_reset_none"); gApp.note_until = SDL_GetTicks() + 3000u; break; }
+                    gApp.note = nn > 0 ? phr_("원본 디스크로 초기화했습니다 (사본 ") + std::to_string(nn) + phr_("개 삭제)") : phr_("초기화할 디스크 사본이 없습니다 (원본 그대로)"); gApp.note_until = SDL_GetTicks() + 3000u; }
                 break;
             case ui::A_QUIT: if (a.arg) ui::settings_save(U, gApp.cfgpath); return false;
             default: break; }
@@ -255,6 +258,8 @@ static bool gh_ui_main_(std::string & out_id) {
         khmp::poll(SDL_GetTicks());   /* K-088: 재생 중이면 due 이벤트 먹임(정지 상태면 no-op) */
         if (U.lang_chg) gh_lang_apply_now(U);   /* K-037: 문구만 갈아끼움(DB·목록 재로딩 없음) · t52g (#133) 후속 */
         if (gApp.menushot && !gApp.headless && gApp.win && gh_menushot_tick(U)) return false;   /* t52f 시험 */
+        khd_pump();   /* K-368: 첫 화면·목록·설정에서도 아래 화면 터치 처리(꺼진 아래 화면 깨우기) */
+        kha_dbedit_poll();   /* K-369: DB 편집기에서 저장하고 돌아오면 목록 갱신 */
         gh_xtest_poll(U); { const bool busy0_ = (gApp.note_until && SDL_GetTicks() < gApp.note_until) || U.scr != ui::S_MAIN && U.scr != ui::S_PICK; const bool testm_ = gApp.headless || gApp.menushot; static unsigned lastpub_ = 0; static unsigned p_n_ = 0; static Uint64 p_t0_ = 0, p_dsum_ = 0, p_psum_ = 0; static unsigned p_dmax_ = 0, p_pmax_ = 0; static double p_msum_ = 0, p_hsum_ = 0; static unsigned p_mn_ = 0, p_hn_ = 0; const unsigned now0_ = SDL_GetTicks(); const int fxe0_ = U.bgfx_pv() >= 0 ? U.bgfx_pv() : U.g.bgfx; const bool star0_ = fxe0_ > 0; const unsigned idle_ms_ = (star0_ ? KH_MENU_IDLE_BG_MS : 500u); const bool want_ = busy0_ || testm_ || g_idle_f <= 10u || now0_ - lastpub_ >= idle_ms_ - 2u; if (!want_) { const unsigned el0_ = now0_ - lastpub_; unsigned rem_ = idle_ms_ > el0_ ? idle_ms_ - el0_ : 0u; unsigned wait_ = rem_ > 100u ? 100u : rem_; if (star0_ && wait_ > 10u) wait_ = 10u; if (wait_ == 0u) wait_ = 1u; SDL_Event we0_; if (SDL_WaitEventTimeout(&we0_, wait_)) SDL_PushEvent(&we0_); } else { lastpub_ = now0_; U.fs_now = gh_fs_now(); U.ts_ms = (int)SDL_GetTicks(); U.now_s = (long long)time(NULL); const unsigned m0_ = U.k108_miss; const Uint64 d0_ = SDL_GetPerformanceCounter(); U.draw(c); const Uint64 d1_ = SDL_GetPerformanceCounter(); const double fq_ = (double)SDL_GetPerformanceFrequency(); const unsigned dms_ = (unsigned)((double)(d1_ - d0_) * 1000.0 / fq_); if (dms_ > p_dmax_) p_dmax_ = dms_; p_dsum_ += dms_; if (U.k108_miss != m0_) { p_msum_ += dms_; p_mn_++; } else { p_hsum_ += dms_; p_hn_++; }
         if (g_k37_menu_t0_) { gh_log("T37 menu first frame %ums", SDL_GetTicks() - g_k37_menu_t0_); g_k37_menu_t0_ = 0; }
         if (gApp.note_until && SDL_GetTicks() < gApp.note_until)
@@ -627,7 +632,30 @@ static void gh_uitest(void) {
             if (tk.compare(0, 11, "stagelabel:") == 0) { std::string sl = tk.substr(11); for (auto & ch3 : sl) if (ch3 == '_') ch3 = ' '; U.stage_next_label = sl; continue; }   /* t49a 시험 전용: 일시정지 메뉴의 「다음 단계」 줄 켜기 (_ = 공백) */
             if (tk.compare(0, 3, "hk:") == 0) { U.hk_script(tk.substr(3)); continue; }   /* t48b 시험 전용: 한글 키보드 키 누르기 열 */
             if (tk.compare(0, 4, "tap:") == 0) { int vx = 0, vy = 0; sscanf(tk.c_str() + 4, "%d,%d", &vx, &vy); bool hit = U.pointer(vx, vy); gh_log("uikeys: tap %d,%d hit=%d", vx, vy, hit ? 1 : 0); continue; }
-            if (tk == "hitdump") { for (size_t hi = 0; hi < U.hits.size(); hi++) { const ui::Ui::Hit & h = U.hits[hi]; gh_log("uikeys: HIT x=%d y=%d w=%d h=%d i=%d sel=%d", h.x, h.y, h.w, h.h, h.i, h.sel); } for (size_t ci = 0; ci < ov::g_chit.size(); ci++) { const ov::ChHit & ch = ov::g_chit[ci]; gh_log("uikeys: CHIT x=%d y=%d w=%d h=%d idx=%d cur=%d", ch.x, ch.y, ch.w, ch.h, ch.idx, ch.cur); } gh_log("uikeys: HITDUMP n=%d c=%d scr=%d sel=%d", (int)U.hits.size(), (int)ov::g_chit.size(), (int)U.scr, U.sel); continue; }
+            if (tk == "panelon") { kd::g_nw = (void *)1; ui::g_ui_panel_fn = []() -> bool { return true; }; gh_log("uikeys: panelon (pb_on 참 흉내)"); continue; }   /* K-387 시험 전용: 아래 화면이 떠 있는 상태 흉내 (윈도우 스텁은 항상 거짓) */
+            if (tk.compare(0, 5, "ptap:") == 0) { int vx = 0, vy = 0; int pw3 = 1240, ph3 = 1080; const char * pp3 = tk.c_str() + 5;   /* ptap:x,y 또는 ptap:WxH:x,y */ ov::g_helpdev = 2;   /* K-392: 실기기 gh_touch_feed는 손가락 탭 때 터치로 표시한다 — 뒤로 화살표 판정용 */
+                { const std::string sp3 = tk.substr(5); const size_t cc3 = sp3.find(':'); if (cc3 != std::string::npos && sp3.find('x') < cc3) { pw3 = atoi(sp3.c_str()); ph3 = atoi(sp3.c_str() + sp3.find('x') + 1); pp3 = tk.c_str() + 5 + cc3 + 1; } }
+                sscanf(pp3, "%d,%d", &vx, &vy); bool done = false;   /* K-387 시험 전용: ui_env gh_touch_feed 의 -2000/-2010 판정을 그대로 태운다 (윈도엔 그 함수가 없음) */
+                { static std::vector<uint32_t> pb3_; ov::g_khd_nobk = true; U.draw_panel_xf(pb3_, pw3, ph3, false, std::string(), std::string()); ov::g_khd_nobk = false; }   /* 판을 먼저 그려 hit 를 채운다 */
+                { int bx0 = 0, by0 = 0; if (U.back_arrow_panel_on() && U.back_xy(bx0, by0) && vx >= bx0 && vx < bx0 + 48 && vy >= by0 && vy < by0 + 48) { U.key(ui::UK_CANCEL); gh_log("uikeys: ptap back arrow -> cancel scr=%d sel=%d", (int)U.scr, U.sel); done = true; } }   /* K-389: 아래 화면 ← 탭 흉내 (실기기 khd nav[0] 길) */
+                for (int h = (int)U.hits.size() - 1; h >= 0 && !done; h--) { const ui::Ui::Hit & t = U.hits[h];
+                    if (vx < t.x || vx >= t.x + t.w || vy < t.y || vy >= t.y + t.h) continue;
+                    if (t.i == -2000 || t.i == -2001) { const int tp = t.i == -2001 ? U.pg_fwd_top : U.pg_back_top; const int ts = t.i == -2001 ? U.pg_fwd_sel : U.pg_back_sel; if (tp >= 0) { U.lst_top = tp; U.lst_pg_top = tp; U.sel = ts; } gh_log("uikeys: ptap page hit i=%d x=%d y=%d w=%d h=%d top=%d sel=%d", t.i, t.x, t.y, t.w, t.h, tp, ts); done = true; }   /* K-389: ui_env 배선과 같은 직접 이동 */
+                    else if (t.i == -2010 || t.i == -2011) { ui::g_rdpg += (t.i == -2011 ? 1 : -1); if (ui::g_rdpg < 0) ui::g_rdpg = 0; gh_log("uikeys: ptap readpage hit i=%d x=%d y=%d w=%d h=%d -> %d", t.i, t.x, t.y, t.w, t.h, ui::g_rdpg); done = true; }
+                    else if (t.i == -330) { U.kb_open(); gh_log("uikeys: ptap kbpick open scr=%d", (int)U.scr); done = true; }   /* K-390: ui_env 배선 흉내 */
+                    else if (t.i == -340 || t.i == -341) { U.key(t.i == -340 ? ui::UK_LEFT : ui::UK_RIGHT); gh_log("uikeys: ptap diag answer %d wait=%d ans=%s", t.i, U.diag_wait, U.diag_ans.c_str()); done = true; }
+                    else if (U.scr == ui::S_KBPICK) { U.kb_sel = t.i; U.key(ui::UK_OK); gh_log("uikeys: ptap kbpick cell %d -> ok scr=%d", t.i, (int)U.scr); done = true; }
+                    else if (U.scr == ui::S_FILE && t.i <= -300) { if (t.i == -320) { U.fl_sort_kind = !U.fl_sort_kind; U.fl_goto(U.fl_dir); } else if (t.i == -321) { U.key(ui::UK_SQ); } else { const int ri = -300 - t.i; if (ri >= 0 && ri < (int)U.fl_roots.size()) { U.fl_ri = ri; U.fl_goto(U.fl_roots[ri].second); } } gh_log("uikeys: ptap file btn %d", t.i); done = true; }
+                    else if (U.scr == ui::S_FILE && t.i >= 0) { U.sel = t.i; U.key(ui::UK_OK); gh_log("uikeys: ptap file item %d -> ok dir=%s", t.i, U.fl_dir.c_str()); done = true; }   /* K-390: 폴더 들어가기 흉내 */
+                    else if ((U.scr == ui::S_SET || U.scr == ui::S_CONF || U.scr == ui::S_SCREEN) && t.i >= 0) { U.sel = t.i; U.key(ui::UK_OK); gh_log("uikeys: ptap row %d -> ok scr=%d sel=%d grp=%d fx=%d osd=%d", t.i, (int)U.scr, U.sel, U.conf_grp, U.scr_fx_pg ? 1 : 0, U.scr_osd_pg ? 1 : 0); done = true; }   /* K-392 시험 전용: ui_env gh_touch_feed의 행 탭(번호 지정+○) 흉내 — 폴더·허브 행용 */
+                    else gh_log("uikeys: ptap hit i=%d (page codes 아님)", t.i); }
+                if (!done) gh_log("uikeys: ptap %d,%d no page hit", vx, vy); continue; }
+            if (tk.compare(0, 5, "vtap:") == 0) {   /* K-420 test only: a tap at menu coordinates (640x400) through the real gh_touch_feed */
+                int vx = 0, vy = 0; sscanf(tk.c_str() + 5, "%d,%d", &vx, &vy); ov::g_helpdev = 2; ov::g_curvis = false; SDL_Event e; while (SDL_PollEvent(&e)) {}
+                for (int q = 0; q < 2; q++) { SDL_zero(e); e.type = q ? SDL_FINGERUP : SDL_FINGERDOWN; e.tfinger.fingerId = 9001; e.tfinger.x = (float)((vx + 0.5) / 640.0 + 10.0); e.tfinger.y = (float)((vy + 0.5) / 400.0 + 10.0); gh_touch_feed(e); }
+                int nk = 0; const int s0 = (int)U.scr, c0 = U.curSel(); ui::Act la; while (SDL_PollEvent(&e)) { if (e.type != SDL_KEYDOWN || e.key.windowID != 7777) continue; const ui::UKey k = gh_ev2uk(e, NULL); if (k != ui::UK_NONE) { la = U.key(k); nk++; } }
+                gh_log("uikeys: VTAP %d,%d keys=%d scr %d->%d sel %d->%d act=%d", vx, vy, nk, s0, (int)U.scr, c0, U.curSel(), (int)la.t); continue; }
+            if (tk == "hitdump") { for (const ov::HBtn & b : ov::g_hbtn) gh_log("uikeys: HBTN %c x=%d y=%d w=%d h=%d", b.k, b.x, b.y, b.w, b.h); for (size_t hi = 0; hi < U.hits.size(); hi++) { const ui::Ui::Hit & h = U.hits[hi]; gh_log("uikeys: HIT x=%d y=%d w=%d h=%d i=%d sel=%d", h.x, h.y, h.w, h.h, h.i, h.sel); } for (size_t ci = 0; ci < ov::g_chit.size(); ci++) { const ov::ChHit & ch = ov::g_chit[ci]; gh_log("uikeys: CHIT x=%d y=%d w=%d h=%d idx=%d cur=%d", ch.x, ch.y, ch.w, ch.h, ch.idx, ch.cur); } gh_log("uikeys: HITDUMP n=%d c=%d scr=%d sel=%d", (int)U.hits.size(), (int)ov::g_chit.size(), (int)U.scr, U.sel); continue; }
             if (tk.compare(0, 6, "mflat:") == 0) { int v = atoi(tk.c_str() + 6); if (v < 0) v = 0; if (v > 2) v = 2; U.g.menuflat = v; U.dirty = true; gh_log("uikeys: MFLAT %d", v); continue; }   /* K-092c 시험 전용: 모양 직접 지정 */
             if (tk.compare(0, 4, "mar:") == 0) { int v = atoi(tk.c_str() + 4) ? 1 : 0; U.g.menu_ar = v; U.dirty = true; gh_log("uikeys: K103 MAR %d (0=1610 direct 1=43 band)", v); continue; }   /* K-103 판별 캡처 토큰: 메뉴 화면비 직접 지정 */
             if (tk.compare(0, 6, "toast:") == 0) { std::string tn_ = tk.substr(6); for (size_t qq_ = 0; qq_ < tn_.size(); qq_++) if (tn_[qq_] == '_') tn_[qq_] = ' '; U.save_note = tn_; U.save_note_until = U.ts_ms + 250000; U.save_note_pend = 0; gh_log("uikeys: TOAST on"); continue; }   /* K-092c 시험 전용: 저장 알림 강제 표시 */
@@ -714,7 +742,7 @@ static void gh_uitest(void) {
             }
             if (tk == "blkdump") { if (U.pick >= 0 && U.pick < (int)U.vis.size()) { int gi = U.vis[U.pick]; gh_log("uikeys: BLKDUMP row=%s row_old_games_gi_block='%s' row_by_id_block='%s' cur=%s cur_by_id_block='%s' cur_games_cur_block='%s' sel_entry='%s' scr=%d", U.games[gi].id.c_str(), U.games[gi].block.c_str(), U.blk_row(gi).c_str(), U.game() ? U.game()->id.c_str() : "", U.blk_cur().c_str(), U.game() ? U.game()->block.c_str() : "", U.sel_entry.c_str(), (int)U.scr); } continue; }
 if (tk == "blocks") { for (auto & gg : U.games) gh_log("uikeys: BLOCKS %s block='%s'", gg.id.c_str(), gg.block.c_str()); continue; }
-            if (tk.compare(0, 5, "main:") == 0) { const std::string mn = tk.substr(5); U.in_game = false; U.scr = ui::S_MAIN; U.mainsel = mn == "start" ? 0 : mn == "pick" ? 1 : mn == "tool" ? 2 : mn == "set" ? 3 : mn == "quit" ? 4 : 0; continue; }   /* 5b-3: main row by name (K-098: tool=2) */
+            if (tk.compare(0, 5, "main:") == 0) { const std::string mn = tk.substr(5); U.in_game = false; U.scr = ui::S_MAIN; U.mainsel = mn == "start" ? 0 : mn == "pick" ? 1 : mn == "pc98" ? ui::Ui::mrow(1) : mn == "pc88" ? ui::Ui::mrow(2) : mn == "dos" ? ui::Ui::mrow(3) : mn == "tool" ? ui::Ui::mbase() - 3 : mn == "set" ? ui::Ui::mbase() - 2 : mn == "quit" ? ui::Ui::mbase() - 1 : 0; continue; }   /* 5b-3: main row by name (K-098: tool=2) */
             if (tk == "extraopen") { U.go(ui::S_EXTRA, 0); continue; }
             if (tk == "extrastate") { std::string rs2; for (int id2 : U.extra_ids()) rs2 += std::to_string(id2) + " "; const int fb = U.base_of(U.cur); const int fav2 = (fb >= 0 && fb < (int)U.games.size()) ? (U.games[fb].fav ? 1 : 0) : -1;
                 gh_log("uikeys: EXTRASTATE scr=%d sub=%d sel=%d n=%d fav=%d ids[%s]", (int)U.scr, U.extra_sub, U.sel, U.nitems(), fav2, rs2.c_str()); continue; }
@@ -749,6 +777,7 @@ if (tk == "blocks") { for (auto & gg : U.games) gh_log("uikeys: BLOCKS %s block=
             if (tk.compare(0, 7, "addnew:") == 0) { U.add_new.push_back(tk.substr(7)); U.add_new_why.push_back("시험: 자동 판정 근거 줄"); continue; }   /* t44c: 방금 추가한 작품 목록 */
             if (tk == "addscr") { U.scr = ui::S_ADD; U.sel = 0; continue; }
             if (tk.compare(0, 4, "cur:") == 0) { for (size_t i = 0; i < U.games.size(); i++) if (U.games[i].id == tk.substr(4)) { U.cur = (int)i; U.entg = (int)i; gApp.cur_game = (int)i; } continue; }   /* t48e2 시험 전용: 현재 작품 지정 */
+            if (tk.compare(0, 8, "grpkeys:") == 0) { FILE * kf = fopen(tk.c_str() + 8, "rb"), * ko = fopen((tk.substr(8) + ".out").c_str(), "wb"); if (kf && ko) { char ln[1024]; while (fgets(ln, sizeof ln, kf)) { std::string v = ln; while (!v.empty() && (v.back() == '\n' || v.back() == '\r')) v.pop_back(); fprintf(ko, "%s\t%s\n", v.c_str(), aw::grp_key_u8(v).c_str()); } } if (kf) fclose(kf); if (ko) fclose(ko); continue; }   /* K-412 test: names -> group keys */
             if (tk == "scrcfg") { U.scr_from = ui::S_MAIN; U.enter_screen_cfg(); U.go(ui::S_SCREEN, 0); continue; }
             if (tk.compare(0, 5, "bgms:") == 0) { U.ts_ms = atoi(tk.c_str() + 5); continue; }
             if (tk.compare(0, 9, "k108idle:") == 0) {   /* K-108 측량 전용: 별 켠 쉬는 상태의 실제 갱신 주기를 메뉴 루프와 같은 간격으로 잰다. k108idle:<ms>[:태그]. U.draw 캐시 경로 + gh_publish 로 gate 간격마다 돌리고 K108 perf 한 줄. */
@@ -776,6 +805,8 @@ if (tk == "blocks") { for (auto & gg : U.games) gh_log("uikeys: BLOCKS %s block=
             if (tk == "phospg") { U.scr_from = ui::S_MAIN; U.enter_screen_cfg(); U.go(ui::S_SCREEN, 0); U.phos_pg = true; U.sel = 0; continue; }   /* t662 (#635) test only: open the phosphor page */
             if (tk.compare(0, 9, "phosdump:") == 0) { const int ci = U.cur; const bool ok = ci >= 0 && ci < (int)ui::Ui::MAXG;
                 gh_log("uikeys: PHOSDUMP %s scr=%d pg=%d sel=%d scope=%d g=%d eff=%d t=%d ovm=%x", tk.c_str() + 9, (int)U.scr, U.phos_pg ? 1 : 0, U.sel, U.scope, U.g.phos, U.eff().phos, ok ? U.t[ci].phos : -1, ok ? U.ovm[ci] : 0u); continue; }
+            if (tk.compare(0, 5, "six6:") == 0) { gh_pad6_test = atoi(tk.c_str() + 5); continue; }   /* K-405 시험 */
+            if (tk.compare(0, 8, "findgot:") == 0) { const std::string v = tk.substr(8); if (v.find('|') == std::string::npos) kh_find_pb = atoi(v.c_str()); else kh_find_x = v; continue; }
             if (tk == "padscr") { U.scr = ui::S_PAD; U.sel = 0; continue; }
             if (tk.compare(0, 6, "lines:") == 0) { U.ln_name.clear(); U.ln_pct.clear(); std::string ls = tk.substr(6); size_t p = 0; while (p <= ls.size()) { size_t q = ls.find(',', p); if (q == std::string::npos) q = ls.size(); if (q > p) { U.ln_name.push_back(ls.substr(p, q - p)); U.ln_pct.push_back(100); } p = q + 1; } continue; }   /* t844 시험 전용: 줄 이름 채우기 */
             if (tk == "linesscr") { U.scr = ui::S_LINES; U.sel = 0; continue; }   /* t844 시험 전용 */
@@ -786,6 +817,13 @@ if (tk == "blocks") { for (auto & gg : U.games) gh_log("uikeys: BLOCKS %s block=
             if (tk == "pickend") { U.in_game = false; U.scr = ui::S_PICK; U.pick = (int)U.vis.size() + 1; continue; }
             if (tk == "startmenu") { U.in_game = false; U.start_ret = ui::S_MAIN; U.startsel = 3; U.scr = ui::S_START; U.sel = 3; continue; }
             if (tk == "pgrows") { const int ssv = U.scope, sg = U.conf_grp; for (int sc2 = 0; sc2 < 2; sc2++) { U.scope = sc2; for (int gp = 1; gp <= 10; gp++) { U.conf_grp = gp; std::string rr; for (int id : U.rowids(ui::S_CONF)) rr += std::to_string(id) + " "; gh_log("uikeys: PGROWS scope=%d grp=%d rows[%s]", sc2, gp, rr.c_str()); } } U.scope = ssv; U.conf_grp = sg; continue; }
+            if (tk == "rowdump") { const int ssv = U.scope, sg = U.conf_grp; const bool sig = U.in_game; const unsigned svch = U.g.ch_seen; const bool svfx = U.scr_fx_pg, svosd = U.scr_osd_pg; const std::vector<std::string> svln = U.ln_name; if (U.ln_name.empty()) U.ln_name.push_back("음성"); static const int grps[] = { 1, 2, 3, 5, 6, 8, 11, 12, 13, 14, 15, 16, 17 };   /* K-392 시험 전용: 실제 그리기(rowids)가 쓰는 줄 전수 — 범위 둘 × 게임 중/밖, 채널 전부 열린 꼴로도 */
+                for (int ig2 = 0; ig2 < 2; ig2++) { U.in_game = ig2 != 0; for (int ch2 = 0; ch2 < 2; ch2++) { U.g.ch_seen = ch2 ? 0xFFu : svch; for (int sc2 = 0; sc2 < 2; sc2++) { U.scope = sc2; U.scope_lock = 0; { std::string rr; for (int id : U.hub_items()) rr += std::to_string(id) + " "; gh_log("uikeys: ROWDUMP ig=%d ch=%d scope=%d page=hub rows[%s]", ig2, ch2, sc2, rr.c_str()); }
+                        for (size_t gi2 = 0; gi2 < sizeof(grps) / sizeof(grps[0]); gi2++) { U.conf_grp = grps[gi2]; std::string rr; for (int id : U.rowids(ui::S_CONF)) rr += std::to_string(id) + " "; gh_log("uikeys: ROWDUMP ig=%d ch=%d scope=%d page=conf%d rows[%s]", ig2, ch2, sc2, grps[gi2], rr.c_str()); }
+                        U.scr_fx_pg = false; U.scr_osd_pg = false; { std::string rr; for (int id : U.rowids(ui::S_SCREEN)) rr += std::to_string(id) + " "; gh_log("uikeys: ROWDUMP ig=%d ch=%d scope=%d page=screen rows[%s]", ig2, ch2, sc2, rr.c_str()); }
+                        U.scr_fx_pg = true; { std::string rr; for (int id : U.rowids(ui::S_SCREEN)) rr += std::to_string(id) + " "; gh_log("uikeys: ROWDUMP ig=%d ch=%d scope=%d page=fx rows[%s]", ig2, ch2, sc2, rr.c_str()); }
+                        U.scr_fx_pg = false; U.scr_osd_pg = true; { std::string rr; for (int id : U.rowids(ui::S_SCREEN)) rr += std::to_string(id) + " "; gh_log("uikeys: ROWDUMP ig=%d ch=%d scope=%d page=osd rows[%s]", ig2, ch2, sc2, rr.c_str()); } U.scr_osd_pg = false; } } }
+                U.scope = ssv; U.conf_grp = sg; U.in_game = sig; U.g.ch_seen = svch; U.scr_fx_pg = svfx; U.scr_osd_pg = svosd; U.ln_name = svln; continue; }
             if (tk == "lkinit") { khlk_init(std::string(), std::string(), gApp.exedir + "\\games\\" + U.games[U.cur].id + "\\linekey.tsv"); kh_lk_fill(U.ln_name, U.ln_pct); gh_log("uikeys: LKINIT on=%d lines=%d", kh_linekey_on, (int)U.ln_name.size()); continue; }
             if (tk.compare(0, 6, "lgset:") == 0) { std::string a6 = tk.substr(6); size_t c6 = a6.rfind(':'); if (c6 != std::string::npos) kh_lk_set(a6.substr(0, c6), atoi(a6.c_str() + c6 + 1), U.cur); continue; }   /* t844 시험 전용 */
             if (tk == "lineskeys") { std::string ls2; for (size_t i = 0; i < U.ln_name.size(); i++) ls2 += U.ln_name[i] + "=" + std::to_string(U.ln_pct[i]) + " "; gh_log("uikeys: LINES %s act=%d", ls2.c_str(), nact); continue; }
@@ -827,7 +865,7 @@ if (tk == "blocks") { for (auto & gg : U.games) gh_log("uikeys: BLOCKS %s block=
             if (tk.compare(0, 7, "ynlock:") == 0) { U.yn_lock_frames = atoi(tk.c_str() + 7); continue; }   /* t854 시험 전용 */
             if (tk == "ynstate") { gh_log("uikeys: YNSTATE scr=%d ynsel=%d lock=%d fr=%d", (int)U.scr, U.ynsel, U.yn_lock_frames, U.yn_frames); continue; }
             if (tk == "scrstate") { std::string rr; if (U.scr == ui::S_CONF) for (int id : U.rowids(ui::S_CONF)) rr += std::to_string(id) + " ";
-                gh_log("uikeys: SCRSTATE scr=%d sel=%d grp=%d sm=%d ig=%d n=%d rows[%s]", (int)U.scr, U.sel, U.conf_grp, U.save_mode ? 1 : 0, U.in_game ? 1 : 0, U.nitems(), rr.c_str()); continue; }
+                gh_log("uikeys: SCRSTATE scr=%d sel=%d grp=%d sm=%d ig=%d n=%d fx=%d osd=%d bgfx=%d rows[%s]", (int)U.scr, U.sel, U.conf_grp, U.save_mode ? 1 : 0, U.in_game ? 1 : 0, U.nitems(), U.scr_fx_pg ? 1 : 0, U.scr_osd_pg ? 1 : 0, U.bgfx_pg ? 1 : 0, rr.c_str()); continue; }   /* K-394: fx/osd/bgfx 표시 추가 */
             if (tk.compare(0, 10, "synthdump:") == 0) {   /* K-066b 시험 전용: MIDI 음원 실효값 + 출처 (gamedb 기본값 · 사용자 덮개 증명용) */
                 const int ci = U.cur; const bool ok = ci >= 0 && ci < (int)U.games.size();
                 const ui::Settings ef = ok ? U.effective(ci) : U.g;
@@ -1057,7 +1095,7 @@ if (tk == "extscr") { U.scr = ui::S_EXT; U.sel = 0; U.ext_wait = false; continue
                 gh_png(pq_.c_str(), pb_.data(), pw, ph);
                 gh_log("uikeys: MPLAYPANEL %s k=%.4f n=%d ox=%d oy=%d", pq_.c_str(), X_.k, X_.n, X_.ox, X_.oy);
                 continue; }
-            if (tk.compare(0, 11, "panelarrow:") == 0) {   /* K-097 추가3: 아래 화면 실경로(중앙 판정 back_arrow_on)로 캡처 WxH:name */
+            if (tk.compare(0, 11, "panelarrow:") == 0) {   /* K-097 추가3: 아래 화면 실경로(중앙 판정 back_arrow_panel_on)로 캡처 WxH:name */
                 std::string sp = tk.substr(11), nm = "panelarrow";
                 int pw = 1240, ph = 1080;
                 size_t cc = sp.find(':');
@@ -1065,11 +1103,11 @@ if (tk == "extscr") { U.scr = ui::S_EXT; U.sel = 0; U.ext_wait = false; continue
                 if (cc != std::string::npos) nm = sp.substr(cc + 1);
                 if (pw < 320) pw = 320; if (ph < 200) ph = 200; if (pw > 1920) pw = 1920; if (ph > 1920) ph = 1920;
                 static std::vector<uint32_t> pb2_;
-                const ov::PanelXf X_ = U.draw_panel_xf(pb2_, pw, ph, U.back_arrow_on(), std::string(), std::string());
+                const ov::PanelXf X_ = U.draw_panel_xf(pb2_, pw, ph, U.back_arrow_panel_on(), std::string(), std::string());   /* K-389: 아래 화면 화살표 판정 */
                 char nb2_[128]; snprintf(nb2_, sizeof nb2_, "\\%s.png", nm.c_str());
                 std::string pq2_ = gApp.uitest_dir + nb2_;
                 gh_png(pq2_.c_str(), pb2_.data(), pw, ph);
-                gh_log("uikeys: PANELARROW %s arrow=%d k=%.4f", pq2_.c_str(), U.back_arrow_on() ? 1 : 0, X_.k);
+                gh_log("uikeys: PANELARROW %s arrow=%d k=%.4f", pq2_.c_str(), U.back_arrow_panel_on() ? 1 : 0, X_.k);
                 continue; }
             if (tk.compare(0, 12, "mplaytaptest") == 0) {   /* K-093: 하단판 hit 전수 시험[:저장명] */
                 std::string nm = tk.size() > 12 && tk[12] == ':' ? tk.substr(13) : std::string();
@@ -1358,10 +1396,13 @@ if (tk == "extscr") { U.scr = ui::S_EXT; U.sel = 0; U.ext_wait = false; continue
                 std::string gp, tb, rw; for (auto & kv : U.gpad) if (kv.first.compare(0, 8, "btn_hot_") == 0) gp += kv.first + "=" + kv.second + " ";
                 for (int q = 1; q < FN_N; q++) tb += std::to_string(q) + ":" + std::to_string(kh_hot[q].btn) + (kh_hot[q].sel ? "s" : "") + " ";
                 for (int k2 = 0; k2 < ui::Ui::HOT_N; k2++) { const int q = ui::Ui::hot_fn(k2); rw += std::string(ui::Ui::pad_fn_name(q)) + "=" + U.hot_text(U.hot_val(q)) + (U.hot_overlap(q) ? "(OVERLAP)" : "") + " "; }
-                gh_log("uikeys: HOTSTATE scr=%d sel=%d cap=%d gpad[%s] table[%s] rows[%s]", (int)U.scr, U.sel, U.hot_cap ? 1 : 0, gp.c_str(), tb.c_str(), rw.c_str()); continue; }   /* t48e 시험 전용: 조작 설정 화면으로 */
+                gh_log("uikeys: HOTSTATE scr=%d sel=%d cap=%d gpad[%s] table[%s] rows[%s]", (int)U.scr, U.sel, U.hot_cap ? 1 : 0, gp.c_str(), tb.c_str(), rw.c_str()); continue; }   /* t48e 시험 전용: 패드 버튼 화면으로 */
             if (tk.compare(0, 4, "scr:") == 0) { U.scr = (ui::Scr)atoi(tk.c_str() + 4); U.sel = 0; continue; }   /* t50a 시험 전용 (#877): 화면 번호로 직접 이동 - 안 닿던 화면의 도움말 폭 실측용 */
             if (tk == "lang") { std::vector<std::string> ids, why; for (auto & gg : U.games) ids.push_back(gg.id); U.open_lang(ids, why, ui::S_MAIN); continue; }   /* t50a 시험 전용: 언어 화면 */
             if (tk.compare(0, 7, "padkey:") == 0) { U.open_padkey(atoi(tk.c_str() + 7)); continue; }   /* t50a 시험 전용: 패드 키 고르기 화면 */
+            if (tk.compare(0, 8, "fontscr:") == 0) { U.open_font(atoi(tk.c_str() + 8), ui::S_CONF); continue; }   /* K-387 시험 전용: 글꼴 화면(mode) */
+            if (tk.compare(0, 7, "mkopen:") == 0) { U.mk_open(atoi(tk.c_str() + 7)); U.scr = ui::S_FONT; continue; }   /* K-387 시험 전용: 내 글꼴 가져오기 열기 */
+            if (tk == "fileopen") { if (U.cur >= 0) U.eg = U.cur; U.fl_open("disk_a", -1); continue; }   /* K-390 시험 전용: 파일 고르기 열기(fl_roots 채움) */
             if (tk.compare(0, 4, "osk:") == 0) { U.osk_open(atoi(tk.c_str() + 4), "", ui::S_MAIN, false); continue; }   /* t50a 시험 전용: 화면 키보드 (0=이름 · 그 밖=DOS 명령) */
             if (tk.compare(0, 6, "scope:") == 0) { U.scope = atoi(tk.c_str() + 6); if (U.scope == 1 && U.cur >= 0 && U.cur < (int)U.games.size() && !U.has_t[U.cur]) { U.t[U.cur] = U.effective(U.cur); U.has_t[U.cur] = true; } continue; }
             if (tk.compare(0, 8, "stkdump:") == 0) {   /* #619/#620 test only: stick values, global vs effective */
@@ -1378,6 +1419,128 @@ if (tk == "extscr") { U.scr = ui::S_EXT; U.sel = 0; U.ext_wait = false; continue
                 for (size_t i = 0; i < U.games.size(); i++) if (U.games[i].id == gid) gi = (int)i;
                 if (gi < 0 || sl < 0 || sl > 7) { gh_log("uikeys: DELSLOT bad arg %s", r.c_str()); continue; }
                 bool before = plat::exists(gh_slot_n(gi, sl)); gh_delete_slot(gi, sl); gh_log("uikeys: DELSLOT %s slot%02d before=%d after=%d listed_used=%d", gid.c_str(), sl + 1, before ? 1 : 0, plat::exists(gh_slot_n(gi, sl)) ? 1 : 0, U.games[gi].slot[sl].used ? 1 : 0); continue; }
+            if (tk.compare(0, 9, "burnwait:") == 0) { SDL_Delay(atoi(tk.c_str() + 9)); continue; }   /* K-367 test-only: 이만큼 기다린다 (GL 스레드는 계속 돈다) */
+            if (tk == "burntest") { kh_burn_selftest(); continue; }   /* K-367 test-only */
+            if (tk == "followtest") { int fl_ = 0; int ps_ = khd::follow_selftest_counts(&fl_); gh_log("K355 follow selftest pass=%d fail=%d", ps_, fl_); continue; }   /* K-353 test-only */
+            if (tk == "k350ext") { static const char * const GOOD[] = { "a.hdi", "B.HDM", "x.d88", "y.cue", "z.iso", "w.bin", "v.xdf", "u.NHD", NULL }; static const char * const BAD[] = { "a.txt", "b.mp3", "noext", "a.hdi.txt", "dir/file", "c.zip", NULL }; int ps_ = 0, fl_ = 0; for (int i_ = 0; GOOD[i_]; i_++) { if (aw::img_ext(GOOD[i_])) ps_++; else fl_++; } for (int i_ = 0; BAD[i_]; i_++) { if (!aw::img_ext(BAD[i_])) ps_++; else fl_++; } gh_log("K350 ext selftest pass=%d fail=%d", ps_, fl_); continue; }   /* K-350 test-only: 확장자 가리기 (aw::img_ext = 매니페스트·자바 게이트와 같은 목록) */
+            if (tk == "k368perm") { int fl_ = 0; int ps_ = khd::perm_selftest_counts(&fl_); gh_log("K368 perm selftest pass=%d fail=%d", ps_, fl_); continue; }   /* K-368 test-only */
+            if (tk == "k370perm") { int fl_ = 0; int ps_ = khd::perm_gate_outcome_selftest(&fl_); gh_log("K370 permflow selftest pass=%d fail=%d", ps_, fl_); continue; }   /* K-370 test-only */
+            if (tk == "k372fontnote") { gh_font_badsize_note("Ys (Disk A).bmp"); continue; }   /* K-372 test-only */
+            if (tk == "k375poll") {   /* K-375 test-only: kha_dbedit_poll 그대로 — db/my_games.ini를 갈아쓰고 flag를 세운 뒤 poll → 목록 제목이 바뀌어야 한다 */
+                int ps_ = 0, fl_ = 0;
+                const std::string dbd_ = gApp.exedir + "\\db"; plat::mkdir(dbd_.c_str());
+                const std::string mg_ = dbd_ + "\\my_games.ini";
+                std::string sha_, tid_, before_; int tgi_ = -1;
+                for (size_t gi_ = 0; gi_ < U.games.size() && tgi_ < 0; gi_++) { if (U.games[gi_].id.empty() || U.games[gi_].fds.empty()) continue; if (U.games[gi_].title.find("ZZZ") != std::string::npos) tgi_ = (int)gi_; }
+                if (tgi_ < 0) for (size_t gi_ = 0; gi_ < U.games.size() && tgi_ < 0; gi_++) { if (!U.games[gi_].id.empty() && !U.games[gi_].fds.empty()) tgi_ = (int)gi_; }
+                if (tgi_ < 0) { gh_log("K375 poll SKIP no game cur=%d", U.cur); continue; }
+                tid_ = U.games[tgi_].id; before_ = U.games[tgi_].title;
+                { std::string dir_ = U.imgdir_of(tgi_); std::vector<std::string> fl_, sb_; aw::list_dir(dir_, fl_, &sb_);
+                  FILE * f_ = fopen(mg_.c_str(), "wb");
+                  for (auto & fn_ : fl_) { if (!aw::img_ext(fn_)) continue; FILE * im_ = plat::fopen_any_rb(aw::join(dir_, fn_)); if (!im_) continue; prof::Sha1 hs_; static uint8_t bb_[65536]; size_t nn_;   /* K-375: 스택 배열은 uitest 프레임+갱신 사슬에서 오버플로 — static 으로 둔다 */ while ((nn_ = fread(bb_, 1, sizeof bb_, im_)) > 0) hs_.add(bb_, nn_); fclose(im_); std::string s_ = hs_.hex(); if (s_.size() == 40) { if (!sha_.empty()) sha_ += ","; sha_ += s_; if (f_) fprintf(f_, "[game:x_%s]\ntitle=PollChangedTitle\nmedia_img=%s\n", s_.substr(0, 12).c_str(), s_.c_str()); } }
+                  if (f_) fclose(f_); }
+                if (sha_.empty()) { gh_log("K375 poll SKIP no sha id=%s", tid_.c_str()); continue; }
+                auto title_now_ = [&]() { for (auto & g_ : U.games) if (g_.id == tid_) return g_.title; return std::string(); };
+                { FILE * f_ = fopen((gApp.exedir + "\\dbedit_saved.flag").c_str(), "wb"); if (f_) { fputc('1', f_); fclose(f_); } }
+                unsigned long long t0_ = SDL_GetTicks();
+                kha_dbedit_poll();
+                unsigned long long dt_ = SDL_GetTicks() - t0_;
+                std::string now_ = title_now_();
+                if (now_ == "PollChangedTitle") ps_++; else { fl_++; gh_log("K375 poll FAIL title='%s' want PollChangedTitle (ms=%llu)", now_.c_str(), dt_); }
+                gh_log("K375 poll selftest pass=%d fail=%d refresh_ms=%llu", ps_, fl_, dt_);
+                { FILE * rf_ = fopen((gApp.uitest_dir + "\\k375poll.txt").c_str(), "wb"); if (rf_) { fprintf(rf_, "pass=%d fail=%d refresh_ms=%llu before=%s title=%s id=%s sha=%s games=%d\n", ps_, fl_, dt_, before_.c_str(), now_.c_str(), tid_.c_str(), sha_.c_str(), (int)U.games.size()); fclose(rf_); } }
+                continue; }
+            if (tk == "k384yn0" || tk == "k384yn1") { U.indiv_yn_open(ui::S_SCREEN, tk == "k384yn1"); continue; }   /* K-384 test-only: 개별 초기화 확인창 */
+            if (tk == "k384reset") {   /* K-384 test-only: 화면 설정 진입 백업 → 개별 초기화(yn_do 그대로) → B(취소) 복원 흉내(screen.h·conf_restore와 같은 줄) */
+                int gi_ = 0; for (size_t i_ = 0; i_ < U.games.size() && gi_ == 0; i_++) if (U.games[i_].dir.find("testgame-2") != std::string::npos) gi_ = (int)i_; if (gi_ == 0) for (size_t i_ = 0; i_ < U.games.size(); i_++) if (U.games[i_].dir.find("testgame") != std::string::npos) { gi_ = (int)i_; break; } U.cur = gi_; U.scope = 1;
+                U.enter_screen_cfg(); U.enter_conf_cfg();
+                U.yn_act = ui::Ui::YN_INDIVRESET; U.yn_ret = ui::S_SCREEN;
+                ui::Act a_ = U.yn_do();
+                if (U.backup_has) { U.eff() = U.backup; if (U.bk_cur >= 0 && U.bk_cur < ui::Ui::MAXG) { U.ov_set(U.bk_cur, U.bk_ovm); U.sync_t(U.bk_cur); } U.backup_has = false; }
+                U.conf_restore();
+                gh_log("K384RESET ov=%llu eff_ratio=%d g_ratio=%d msg=%s", (unsigned long long)U.ovm[gi_], U.effective(gi_).ratio, U.g.ratio, U.msg.c_str());
+                continue; }
+            if (tk == "k387rent") {   /* K-387 시험 전용: 옛 실행 선택(rent)을 잡고 초기화 → 정보 칸 실행 줄이 새 기본값으로 바뀌는지 */
+                int gi_ = 0; for (size_t i_ = 0; i_ < U.games.size() && gi_ == 0; i_++) if (U.games[i_].dir.find("testgame-2") != std::string::npos) gi_ = (int)i_; if (gi_ == 0) for (size_t i_ = 0; i_ < U.games.size(); i_++) if (U.games[i_].dir.find("testgame") != std::string::npos) { gi_ = (int)i_; break; }
+                if ((int)U.rent.size() <= gi_) U.rent.resize(gi_ + 1, -1);
+                int ei0 = U.row_ent(gi_); if (ei0 >= 0) U.rent[gi_] = ei0;
+                const std::string before_ = ei0 >= 0 ? U.games[gi_].ents[ei0].label : std::string("-");
+                U.cur = gi_; U.scope = 1; U.yn_act = ui::Ui::YN_INDIVRESET; U.yn_ret = ui::S_SCREEN;
+                ui::Act a_ = U.yn_do(); (void)a_;
+                int ei1 = U.row_ent(gi_); const std::string after_ = ei1 >= 0 ? U.games[gi_].ents[ei1].label : std::string("-");
+                gh_log("K387RENT before=%s after=%s rent=%d msg=%s", before_.c_str(), after_.c_str(), gi_ < (int)U.rent.size() ? U.rent[gi_] : -99, U.msg.c_str());
+                continue; }
+            if (tk == "k384check") {   /* K-384 test-only: 다시 켠 뒤 상태 출력 */
+                int gi_ = 0; for (size_t i_ = 0; i_ < U.games.size() && gi_ == 0; i_++) if (U.games[i_].dir.find("testgame-2") != std::string::npos) gi_ = (int)i_; if (gi_ == 0) for (size_t i_ = 0; i_ < U.games.size(); i_++) if (U.games[i_].dir.find("testgame") != std::string::npos) { gi_ = (int)i_; break; } prof::Ini ui_;
+                prof::ini_load(U.games[gi_].dir + "/user.ini", ui_);
+                gh_log("K384CHECK ov=%llu lang=%s title_user=%s eff_ratio=%d", (unsigned long long)U.ovm[gi_], prof::ini_get(ui_, "game", "game_lang").c_str(), prof::ini_get(ui_, "game", "title_user").c_str(), U.effective(gi_).ratio);
+                continue; }
+            if (tk == "k372permseq") {   /* K-372 test-only: kha_lib_init 차례 흉내 — 권한 없이 켬(폴백) → 권한 생김 → 다시 판정. KH_TEST_ANDROID=1 필요 */
+                int ps_ = 0, fl_ = 0;
+                const std::string ddini_ = gApp.exedir + "\\android.ini";   /* kha_cfgpath와 같은 파일 */
+                std::string dd_saved_; { FILE * f_ = fopen(ddini_.c_str(), "rb"); if (f_) { char b_[2048]; size_t n_ = fread(b_, 1, sizeof b_ - 1, f_); b_[n_] = 0; fclose(f_); dd_saved_ = b_; } }
+                auto seq_ = [&](bool perm_after, bool datadir_missing, const std::string & want) {
+                    khd::set_session_root(std::string());
+                    khd::set_session_root(gApp.exedir);   /* 켤 때 폴백이 걸린 상태 흉내 (권한 없이 켬) */
+                    bool pok = perm_after;
+                    std::string rr_ = khd::read_datadir_ini(gApp.exedir); if (rr_.empty()) rr_ = khd::default_root();
+                    bool cleared = khd::perm_session_clear(pok, khd::session_root(), gApp.exedir, rr_, datadir_missing);
+                    if (cleared) khd::set_session_root(std::string());
+                    std::string gf;
+                    std::string r0 = khd::root_for(gApp.exedir);   /* 실제 길: session이 이기면 앱 폴더가 root가 된다 */
+                    khd::follow_gamefolder(gf, r0, pok, khd::ujoin(gApp.exedir, "games"), true);
+                    if (gf == want) ps_++; else { fl_++; gh_log("K372 permseq FAIL gf=%s want=%s perm=%d missing=%d", gf.c_str(), want.c_str(), perm_after ? 1 : 0, datadir_missing ? 1 : 0); }
+                };
+                { FILE * f_ = fopen(ddini_.c_str(), "wb"); if (f_) fclose(f_); std::remove(ddini_.c_str()); }
+                khd::reset();
+                seq_(true, false, khd::ujoin(khd::default_root(), "games"));   /* 권한 받음 → 자료 폴더 games */
+                seq_(false, false, "");                                        /* 취소 → 정해지지 않음 */
+                { FILE * f_ = fopen(ddini_.c_str(), "wb"); if (f_) { fprintf(f_, "datadir=/nonexistent_372\n"); fclose(f_); } khd::reset();   /* 자료 폴더가 없어진 경우 */
+                  seq_(true, true, khd::ujoin(gApp.exedir, "games")); }
+                { FILE * f_ = fopen(ddini_.c_str(), "wb"); if (f_) { fprintf(f_, "datadir=%s\n", gApp.exedir.c_str()); fclose(f_); } khd::reset();   /* 사용자가 앱 속을 고른 경우 */
+                  seq_(true, false, khd::ujoin(gApp.exedir, "games")); }
+                { FILE * f_ = fopen(ddini_.c_str(), "wb"); if (f_) { if (!dd_saved_.empty()) fwrite(dd_saved_.data(), 1, dd_saved_.size(), f_); fclose(f_); } }
+                khd::reset(); khd::set_session_root(std::string());
+                gh_log("K372 permseq selftest pass=%d fail=%d", ps_, fl_);
+                continue; }
+            if (tk == "k368permoff") { khd::set_user_writable(false); gh_log("K368 permoff forced (android_branch=%d writable=%d)", khd::android_branch() ? 1 : 0, khd::user_writable_flag() ? 1 : 0); continue; }   /* K-368 test-only: 권한 없음 흉내 (KH_TEST_ANDROID=1 과 함께) */
+            if (tk == "k368nogame") { U.cur = -1; U.pick = 0; gh_log("K368 nogame forced cur=%d", U.cur); continue; }   /* K-368 test-only: 선택 작품 없음 상태 */
+            if (tk == "k368pump") { int ps_ = 0, fl_ = 0;   /* K-368 test-only: 꺼진 아래 화면을 터치가 깨우고 큐가 비는지 */
+                kh_burn_init(SDL_GetTicks()); g_burn.lower_off = true;
+#if defined(__ANDROID__)
+                { std::lock_guard<std::mutex> lk(kd::g_mx); kd::g_q.push_back(kd::Touch{ 0, 77, 100.0f, 100.0f, 800, 600 }); }
+                khd_pump();
+                if (!g_burn.lower_off) ps_++; else fl_++;
+                { std::lock_guard<std::mutex> lk(kd::g_mx); if (kd::g_q.empty()) ps_++; else fl_++; }
+                khd_pump(); if (!g_burn.lower_off) ps_++; else fl_++;
+#else
+                kh_burn_lower_activity(KB_LOWER_TOUCH, SDL_GetTicks());   /* 윈도 빌드는 pump 본체가 스텁 — 깨우기 판정 자체만 본다 */
+                if (!g_burn.lower_off) ps_++; else fl_++;
+                khd_pump(); if (!g_burn.lower_off) ps_++; else fl_++;
+                gh_log("K368 pump selftest (win stub) pass=%d fail=%d", ps_, fl_); continue;
+#endif
+                gh_log("K368 pump selftest pass=%d fail=%d", ps_, fl_); continue; }
+            if (tk == "k368bad") { int ps_ = 0, fl_ = 0; std::string fo_;   /* K-368 test-only: 못 여는 파일은 kind 0 (게임으로 안 감) */
+                { FILE * tf_ = fopen((gApp.uitest_dir + "\\k368badtest.hdi").c_str(), "wb"); if (tf_) fclose(tf_); }
+                auto tryk_ = [&](const std::string & raw, int want) { std::string o_; int k_ = gh_fe_resolve(raw, o_); if (k_ == want) ps_++; else { fl_++; gh_log("K368 badcase raw='%s' kind=%d want=%d", raw.c_str(), k_, want); } };
+                tryk_("/nonexistent_368/foo.txt", 0);
+                tryk_("/nonexistent_368/foo.hdi", 0);
+                tryk_(gApp.uitest_dir + "\\k368badtest.hdi", 2);
+                tryk_(gApp.uitest_dir, 3);
+                gh_log("K368 badfile selftest pass=%d fail=%d", ps_, fl_); continue; }
+            if (tk.compare(0, 7, "glshot:") == 0) { gh_shot_to(gApp.uitest_dir + "\\" + tk.substr(7) + ".png"); continue; }   /* K-367 test-only: GL 화면 그대로 */
+            if (tk.compare(0, 6, "glsim:") == 0) {   /* K-367 test-only: GL 스레드 합성 흉내 (gl_rect·gl_ovrect·어둡기 판정 그대로, 800x600 창) */
+                kh_burn_upper_eval(SDL_GetTicks());
+                const int W = 800, Hh = 600; std::vector<uint32_t> winv((size_t)W * Hh, 0xFF000000u);
+                ov::Canvas wc = { winv.data(), W, Hh };   /* buf = 마지막으로 그린 UI 그림 (shot: 뒤에 오면 그 그림) */
+                int px, py, pw, ph; gl_rect(W, Hh, 640, 400, FIT_1610, px, py, pw, ph);
+                const int bm_ = gl_bezel_m(W, Hh); int ux, uy, urw, urh; gl_rect_raw(W - 2 * bm_, Hh - 2 * bm_, 640, 400, FIT_1610, ux, uy, urw, urh); ux += bm_; uy += bm_;
+                ov::blit_scaled(wc, buf, 640, 400, px, py, pw, ph);
+                const bool dim_ = g_burn.upper_dim;
+                if (dim_) for (size_t i_ = 0; i_ < winv.size(); i_++) { uint32_t v_ = winv[i_]; uint32_t r_ = ((v_ >> 16) & 255) / 5, g_ = ((v_ >> 8) & 255) / 5, b_ = (v_ & 255) / 5; winv[i_] = 0xFF000000u | (r_ << 16) | (g_ << 8) | b_; }
+                gh_log("GLSIM %s shift x=%d y=%d rect=%d,%d %dx%d dim=%d", tk.c_str(), px - ux, py - uy, px, py, pw, ph, dim_ ? 1 : 0);
+                char pp[700]; snprintf(pp, sizeof pp, "%s\\%s.png", gApp.uitest_dir.c_str(), tk.substr(6).c_str()); gh_png(pp, winv.data(), W, Hh); continue;
+            }
             if (tk.compare(0, 11, "resetdisks:") == 0) { std::string gid = tk.substr(11); int nn = gh_reset_disks(gid); gh_log("uikeys: RESETDISKS %s deleted=%d", gid.c_str(), nn); continue; }   /* S3 retro-test token */
             if (tk.compare(0, 10, "spawntest:") == 0) { gh_spawn_test(tk.substr(10), "", 4); continue; }   /* S3 retro-test token */
             if (tk.compare(0, 6, "guard:") == 0) { gApp.note.clear(); gApp.note_until = 0; bool gok = gh_disk_guard(tk.substr(6)); gh_log("uikeys: GUARD id=%s ok=%d note='%s'", tk.substr(6).c_str(), gok ? 1 : 0, gApp.note.c_str()); continue; }   /* #451 test-only: disk preflight result */

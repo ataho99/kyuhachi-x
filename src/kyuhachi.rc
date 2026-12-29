@@ -14,7 +14,7 @@ BEGIN
     BLOCK "040904B0"
     BEGIN
       VALUE "ProductName", "Kyuhachi X"
-      VALUE "FileDescription", "Kyuhachi X - PC-98 BOOTLOADER"
+      VALUE "FileDescription", "Kyuhachi X"
       VALUE "ProductVersion", KH_VERSION ""
       VALUE "FileVersion", KH_VERSION ""
       VALUE "OriginalFilename", "KyuhachiX.exe"

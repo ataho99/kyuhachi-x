@@ -28,17 +28,10 @@ static void icon(uint32_t * buf, int bw, int bh, int b, const Rect & r, uint32_t
 }
 static void render(uint32_t * buf, int dw, int dh, const Geo & g, unsigned mask) {
     memset(buf, 0, (size_t)dw * dh * 4);
-    ov::Canvas cv = { buf, dw, dh };
     for (int b = 0; b < NB; b++) {
-        const Rect & r = g.r[b]; bool on = ((mask >> b) & 1u) != 0, round = b == B_O || b == B_X;
-        uint32_t edge = on ? pm(235, 255, 255, 255) : pm(190, 200, 208, 230), face = on ? pm(235, 255, 192, 0) : pm(130, 32, 40, 64);
-        uint32_t ink = on ? pm(255, 0, 0, 0) : pm(255, 255, 255, 255);
-        shape(buf, dw, dh, r, round, 0, edge); shape(buf, dw, dh, r, round, r.w / 24 > 2 ? r.w / 24 : 2, face);
-        if (b < B_SEL) icon(buf, dw, dh, b, r, ink);
-        else {
-            const char * t = b == B_SEL ? "SELECT" : "START"; int tw = ov::tw(t);
-            ov::text(cv, r.x + (r.w - tw) / 2, r.y + (r.h - 16) / 2, t, ink);
-        }
+        const Rect & r = g.r[b]; bool on = ((mask >> b) & 1u) != 0;
+        static const int AR[4] = { 2, 3, 0, 1 };   /* UP DOWN LEFT RIGHT */
+        ts3::key_into(buf, dw, dh, r.x, r.y, r.w, r.h, on, b < 4 ? AR[b] : -1, b == B_SEL ? "SELECT" : b == B_START ? "START" : b == B_O ? "\xE2\x97\x8B" : b == B_X ? "\xC3\x97" : "");   /* K-420: same plate as the simple layout */
     }
 }
 }   /* namespace vpad */

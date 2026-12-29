@@ -1,0 +1,727 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>게임 DB 편집</title>
+<style>
+:root{--bg:#14181d;--panel:#1d232b;--panel2:#232b35;--line:#39434f;--fg:#e8edf2;--dim:#9fb0c0;--acc:#ffb347;--bad:#ff6b5e;--ok:#7dd87d}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--fg);font-family:system-ui,-apple-system,"Segoe UI",sans-serif;font-size:15px}
+header{display:flex;flex-wrap:wrap;gap:8px;align-items:center;padding:10px 12px;border-bottom:1px solid var(--line);background:var(--panel);position:sticky;top:0;z-index:5}   /* K-375: 좁은/낮은 화면에서도 저장 단추는 맨 위에 붙어 있다 */
+header h1{font-size:17px;margin:0 10px 0 0}
+button,select,input[type=text],textarea{background:var(--panel2);color:var(--fg);border:1px solid var(--line);border-radius:6px;padding:7px 10px;font-size:14px}
+button{cursor:pointer}
+button:hover{border-color:var(--acc)}
+button.primary{background:#7a4d12;border-color:var(--acc)}
+#dirty{color:var(--acc);font-weight:bold}
+main{display:flex;gap:0;align-items:stretch}
+aside{width:270px;min-width:210px;border-right:1px solid var(--line);padding:10px;display:flex;flex-direction:column;gap:8px;overflow-y:auto;min-height:0}
+aside input[type=text]{width:100%}
+#gamelist{overflow-y:auto;flex:1;min-height:120px}
+.gitem{padding:7px 9px;border-radius:6px;cursor:pointer;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.gitem:hover{background:var(--panel2)}
+.gitem.sel{background:#7a4d12}
+.gitem .sub{color:var(--dim);font-size:12px}
+section{flex:1;padding:12px;min-width:0}
+.field{margin:0 0 10px}
+.field label{display:block;color:var(--dim);font-size:13px;margin-bottom:3px}
+.field input[type=text],.field textarea{width:100%}
+.field textarea{min-height:64px;resize:vertical}
+.cnt{font-size:12px;color:var(--dim);float:right}
+.cnt.over{color:var(--bad);font-weight:bold}
+.err{color:var(--bad)}
+.warnbox{border:1px solid var(--bad);border-radius:8px;padding:8px 12px;margin:0 0 12px;display:none;background:#2b1a17}
+.warnbox button{padding:2px 8px;margin-left:8px}
+.hint{color:var(--dim);font-size:13px}
+#dropzone{border:1px dashed var(--line);border-radius:8px;padding:10px;color:var(--dim);font-size:13px;text-align:center}
+#dropzone.over{border-color:var(--acc);color:var(--acc)}
+progress{width:100%;height:14px}
+details{border:1px solid var(--line);border-radius:8px;padding:8px 12px;margin:10px 0;background:var(--panel)}
+summary{cursor:pointer;color:var(--acc)}
+.kvrow{display:flex;gap:6px;margin:4px 0}
+.kvrow input{flex:1;min-width:0}
+#tabs{display:flex;gap:6px;flex-wrap:wrap}
+.tabsel{border-color:var(--acc)!important}
+#modal{position:fixed;inset:0;background:rgba(0,0,0,.6);display:none;align-items:center;justify-content:center}
+#modal .box{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:16px;max-width:420px;width:90%}
+#modal .row{display:flex;gap:8px;justify-content:flex-end;margin-top:12px;flex-wrap:wrap}
+footer{padding:8px 12px;border-top:1px solid var(--line);color:var(--dim);font-size:13px}
+@media (max-width:640px){main{flex-direction:column}aside{width:auto;min-width:0;border-right:none;border-bottom:1px solid var(--line)}#gamelist{max-height:180px}header{gap:6px}header h1{flex:1 1 100%}header button,header select{flex:1 1 auto;min-width:0;padding:7px 6px;font-size:13px;white-space:normal}#fname{flex:1 1 100%}#dropzone{overflow-wrap:break-word}section{min-width:0}}
+@media (min-width:641px){html,body{height:100%}body{display:flex;flex-direction:column;overflow:hidden}main{flex:1;min-height:0}aside{min-height:0}section{overflow-y:auto}.field textarea{min-height:110px}}
+.field textarea{font-family:inherit;line-height:1.5}
+@media (max-height:419px){footer{display:none}}   /* K-375: 낮은 화면에서는 맨 아래 글을 감춘다 */
+#picklist{max-height:38vh;overflow-y:auto;border:1px solid var(--line);border-radius:8px;padding:6px}
+</style>
+</head>
+<body>
+<header>
+  <h1 id="ttl"></h1>
+  <select id="langsel" aria-label="language">
+    <option value="ko">한국어</option><option value="en">English</option><option value="ja">日本語</option>
+  </select>
+  <button id="openbtn"></button>
+  <input type="file" id="filein" accept=".ini" multiple hidden>
+  <button id="savebtn" class="primary"></button>
+  <button id="copybtn"></button>
+  <span id="dirty"></span>
+  <span id="fname" class="hint"></span>
+</header>
+<div id="tabs" style="padding:8px 12px 0"></div>
+<div id="warnsave" class="warnbox" style="margin:8px 12px 0"></div>
+<main>
+  <aside>
+    <input type="text" id="search" autocomplete="off">
+    <button id="newbtn"></button>
+    <div id="bridgeinis" style="display:none"></div>
+    <div id="gamelist"></div>
+    <div id="dropzone"></div>
+    <button id="imgbtn" style="width:100%"></button>
+    <input type="file" id="imgin" accept=".hdi,.hdm,.fdi,.d88,.d77,.88d,.98d,.nfd,.dup,.xdf,.dsk,.fim,.flp,.img,.ima,.thd,.vhd,.td0,.iso,.cue,.mdf,.ccd,.hdd,.hdn,.dim,.tfd,.fdd,.bin" hidden>
+    <div id="imgprog" style="display:none">
+      <progress id="prog" max="100" value="0"></progress>
+      <div><span id="progmsg" class="hint"></span> <button id="progstop"></button></div>
+    </div>
+  </aside>
+  <section id="editor"></section>
+</main>
+<footer id="locline"></footer>
+<div id="modal"><div class="box">
+  <div id="modaltext"></div>
+  <div class="row"><button id="mbtn0"></button><button id="mbtn1"></button><button id="mbtn2"></button></div>
+</div></div>
+<script>
+"use strict";
+/* ================= core (pure, node test ok) ================= */
+var META=["title","title_en","title_jp","company","year","genre","patch","patch_by","lang","desc"];
+var RUN=["boot","boot_drive","keys","bootkeys","cycles","font","font_kind","mouse","joystick","sound","never_map","slowcpu","special_cycles","special_segment_limits","special_note","special_note_en","special_note_jp"];
+var LIMIT={}; META.forEach(function(k){LIMIT[k]=300;}); LIMIT.desc=6000; RUN.forEach(function(k){LIMIT[k]=2000;});
+var SAMPLE="; Sample (fake example only)\n[game:my_sample]\ntitle=Sample Game\ntitle_en=Sample Game\ncompany=Sample Soft\nyear=1994\ngenre=Adventure\npatch=v1.0\npatch_by=Sample Patch\nlang=en\ndesc=A tiny fake game used as an example. It is not a real game.\nmedia_img=0123456789abcdef0123456789abcdef01234567\n";
+function splitLines(text){
+  var lines=[],re=/(\r\n|\n|\r)/g,m,last=0;
+  while((m=re.exec(text))!==null){lines.push({body:text.slice(last,m.index),eol:m[1]});last=m.index+m[1].length;}
+  lines.push({body:text.slice(last),eol:""});
+  if(lines.length&&lines[lines.length-1].body===""&&lines[lines.length-1].eol===""&&text!=="")lines.pop();
+  return lines;
+}
+function parseDoc(text){
+  var bom=false;
+  if(text.charCodeAt(0)===0xFEFF){bom=true;text=text.slice(1);}
+  var lines=splitLines(text);
+  var doc={bom:bom,lines:lines,secs:[]};
+  var cur=null;
+  for(var i=0;i<lines.length;i++){
+    var b=lines[i].body;
+    var hm=b.match(/^\s*\[([^\]]+)\]\s*$/);
+    if(hm){cur={name:hm[1].trim(),head:i,kv:{},kvLine:{},end:lines.length};doc.secs.push(cur);continue;}
+    if(!cur)continue;
+    if(/^\s*[;#]/.test(b))continue;
+    var em=b.match(/^([^=]*)=(.*)$/);
+    if(em){var k=em[1].trim();if(!(k in cur.kv)){cur.kv[k]=em[2];cur.kvLine[k]=i;}}
+  }
+  for(var j=0;j<doc.secs.length;j++)doc.secs[j].end=(j+1<doc.secs.length)?doc.secs[j+1].head:lines.length;
+  return doc;
+}
+function docEol(doc){
+  for(var i=0;i<doc.lines.length;i++)if(doc.lines[i].eol)return doc.lines[i].eol;
+  return "\n";
+}
+function serializeDoc(doc){
+  var out="";
+  for(var i=0;i<doc.lines.length;i++)out+=doc.lines[i].body+doc.lines[i].eol;
+  return (doc.bom?"\uFEFF":"")+out;
+}
+function findSec(doc,name){for(var i=0;i<doc.secs.length;i++)if(doc.secs[i].name===name)return doc.secs[i];return null;}
+function setKv(doc,sec,key,value){
+  value=String(value).replace(/\r\n|\r|\n/g," ");
+  if(key==="desc")value=value.replace(/\s+/g," ").trim();
+  if(key in sec.kvLine){
+    var li=sec.kvLine[key],body=doc.lines[li].body,eq=body.indexOf("=");
+    doc.lines[li].body=body.slice(0,eq+1)+value;
+    sec.kv[key]=value;
+  }else{
+    var at=sec.end;
+    while(at>sec.head+1&&doc.lines[at-1].body.trim()==="")at--;
+    var eol=docEol(doc);
+    if(at>0&&doc.lines[at-1].eol==="")doc.lines[at-1].eol=eol;
+    doc.lines.splice(at,0,{body:key+"="+value,eol:eol});
+    sec.kv[key]=value;sec.kvLine[key]=at;
+    for(var i=0;i<doc.secs.length;i++){var s=doc.secs[i];if(s.end>at)s.end++;if(s.head>at)s.head++;}
+    sec.end++;
+  }
+}
+function delKv(doc,sec,key){
+  if(!(key in sec.kvLine))return;
+  var li=sec.kvLine[key];
+  doc.lines.splice(li,1);
+  delete sec.kv[key];delete sec.kvLine[key];
+  for(var i=0;i<doc.secs.length;i++){var s=doc.secs[i];if(s.head>li)s.head--;if(s.end>li)s.end--;}
+  for(var k in sec.kvLine)if(sec.kvLine[k]>li)sec.kvLine[k]--;
+}
+function addSection(doc,name){
+  var eol=docEol(doc),lines=doc.lines;
+  if(lines.length&&lines[lines.length-1].body!==""){if(lines[lines.length-1].eol==="")lines[lines.length-1].eol=eol;lines.push({body:"",eol:eol});}
+  if(lines.length&&lines[lines.length-1].body!==""&&lines[lines.length-1].eol==="")lines[lines.length-1].eol=eol;
+  var head=lines.length;
+  lines.push({body:"["+name+"]",eol:eol});
+  var sec={name:name,head:head,kv:{},kvLine:{},end:lines.length};
+  doc.secs.push(sec);
+  return sec;
+}
+function mediaTokens(sec){
+  var out=[];
+  for(var k in sec.kv){
+    if(k.indexOf("media_")===0){var parts=sec.kv[k].split(",");for(var i=0;i<parts.length;i++){var t=parts[i].trim();if(t)out.push(t);}}
+  }
+  return out;
+}
+function shaOk40(s){return /^[0-9a-fA-F]{40}$/.test(s);}
+/* incremental SHA-1 (chunked image hashing without loading whole file) */
+function Sha1(){this.h=[0x67452301,0xEFCDAB89,0x98BADCFE,0x10325476,0xC3D2E1F0];this.buf=new Uint8Array(64);this.buflen=0;this.len=0;}
+Sha1.prototype._block=function(b,off){
+  var w=new Int32Array(80),i,t;
+  for(i=0;i<16;i++)w[i]=(b[off+i*4]<<24)|(b[off+i*4+1]<<16)|(b[off+i*4+2]<<8)|b[off+i*4+3];
+  for(i=16;i<80;i++){var x=w[i-3]^w[i-8]^w[i-14]^w[i-16];w[i]=(x<<1)|(x>>>31);}
+  var a=this.h[0],bb=this.h[1],c=this.h[2],d=this.h[3],e=this.h[4];
+  for(i=0;i<80;i++){
+    var f,k;
+    if(i<20){f=(bb&c)|(~bb&d);k=0x5A827999;}else if(i<40){f=bb^c^d;k=0x6ED9EBA1;}else if(i<60){f=(bb&c)|(bb&d)|(c&d);k=0x8F1BBCDC;}else{f=bb^c^d;k=0xCA62C1D6;}
+    t=(((a<<5)|(a>>>27))+f+e+k+w[i])|0;e=d;d=c;c=(bb<<30)|(bb>>>2);bb=a;a=t;
+  }
+  this.h[0]=(this.h[0]+a)|0;this.h[1]=(this.h[1]+bb)|0;this.h[2]=(this.h[2]+c)|0;this.h[3]=(this.h[3]+d)|0;this.h[4]=(this.h[4]+e)|0;
+};
+Sha1.prototype.update=function(u8){
+  this.len+=u8.length;
+  var off=0;
+  if(this.buflen>0){var need=64-this.buflen,take=Math.min(need,u8.length);this.buf.set(u8.subarray(0,take),this.buflen);this.buflen+=take;off+=take;if(this.buflen===64){this._block(this.buf,0);this.buflen=0;}}
+  while(u8.length-off>=64){this._block(u8,off);off+=64;}
+  if(off<u8.length){this.buf.set(u8.subarray(off),0);this.buflen=u8.length-off;}
+};
+Sha1.prototype.hex=function(){
+  var save={h:this.h.slice(),buflen:this.buflen,len:this.len,buf:this.buf.slice()};
+  var bitLenHi=Math.floor(this.len/0x20000000),bitLenLo=(this.len<<3)>>>0;
+  var pad=new Uint8Array([0x80]);this.update(pad);
+  while(this.buflen!==56)this.update(new Uint8Array([0]));
+  var tail=new Uint8Array(8);
+  tail[0]=(bitLenHi>>>24)&255;tail[1]=(bitLenHi>>>16)&255;tail[2]=(bitLenHi>>>8)&255;tail[3]=bitLenHi&255;
+  tail[4]=(bitLenLo>>>24)&255;tail[5]=(bitLenLo>>>16)&255;tail[6]=(bitLenLo>>>8)&255;tail[7]=bitLenLo&255;
+  this.update(tail);
+  var out="";
+  for(var i=0;i<5;i++){var h=this.h[i]>>>0;out+=("00000000"+h.toString(16)).slice(-8);}
+  this.h=save.h;this.buflen=save.buflen;this.len=save.len;this.buf=save.buf;
+  return out;
+};
+function sha1HexOf(u8){var s=new Sha1();s.update(u8);return s.hex();}
+function byteLen(str){return new TextEncoder().encode(str).length;}
+function secKvSig(sec){var ks=Object.keys(sec.kv).sort();return ks.map(function(k){return k+"="+sec.kv[k];}).join("\n");}
+function changedGameSecs(origDoc,doc){
+  var out=[];
+  doc.secs.forEach(function(s){
+    if(s.name.indexOf("game:")!==0&&s.name.indexOf("override:")!==0&&s.name.indexOf("pad:")!==0)return;
+    var o=findSec(origDoc,s.name);
+    if(!o||secKvSig(o)!==secKvSig(s))out.push(s.name);
+  });
+  return out;
+}
+function extractSecBodies(doc,name){
+  var s=findSec(doc,name);if(!s)return null;
+  var arr=[];for(var i=s.head;i<s.end;i++)arr.push(doc.lines[i].body);
+  while(arr.length&&arr[arr.length-1].trim()==="")arr.pop();
+  return arr;
+}
+function mergeChanged(baseText,editedDoc,names){
+  var doc=parseDoc(baseText);
+  names.forEach(function(nm){
+    var bodies=extractSecBodies(editedDoc,nm);if(!bodies)return;
+    var eol=docEol(doc);
+    var nb=bodies.map(function(b){return {body:b,eol:eol};});
+    var sec=findSec(doc,nm);
+    if(sec){doc.lines.splice.apply(doc.lines,[sec.head,sec.end-sec.head].concat(nb));}
+    else{
+      if(doc.lines.length&&doc.lines[doc.lines.length-1].body!==""){if(!doc.lines[doc.lines.length-1].eol)doc.lines[doc.lines.length-1].eol=eol;doc.lines.push({body:"",eol:eol});}
+      else if(doc.lines.length&&doc.lines[doc.lines.length-1].body===""&&doc.lines[doc.lines.length-1].eol==="")doc.lines[doc.lines.length-1].eol=eol;
+      doc.lines.push.apply(doc.lines,nb);
+    }
+    var nd=parseDoc(serializeDoc(doc));nd.bom=doc.bom;doc=nd;
+  });
+  return serializeDoc(doc);
+}
+function validateDoc(doc){
+  var errs=[],seen={},i;
+  for(i=0;i<doc.secs.length;i++){
+    var s=doc.secs[i];
+    if(seen[s.name])errs.push({sec:s.name,field:null,msg:"dupname"});
+    seen[s.name]=1;
+    if(s.name.indexOf("game:")!==0)continue;
+    var toks=mediaTokens(s);
+    if(toks.length===0)errs.push({sec:s.name,field:"media_img",msg:"nosha"});
+    for(var j=0;j<toks.length;j++)if(!shaOk40(toks[j]))errs.push({sec:s.name,field:"media_img",msg:"badsha"});
+  }
+  return errs;
+}
+/* ================= i18n ================= */
+var STR={
+ko:{cancel:"취소",title:"게임 DB 편집",openf:"파일 열기",save:"저장 (.ini 내려받기)",copy:"전체 복사",search:"찾기",newgame:"새 게임",drop:"여기에 .ini 또는 디스크 이미지 파일을 끌어 놓으세요",imgpriv:"이미지는 밖으로 나가지 않습니다. sha1만 잽니다.",stop:"멈추기",reading:"읽는 중…",dirty:"고침 있음",saved:"저장함",copied:"복사했음",loc:"저장한 파일은 게임 폴더 안 db 폴더나 앱 폴더 안 db 폴더에 넣고, 앱에서 작품 추가 > 목록 갱신을 누르세요.",unsaved:"저장하지 않은 고침이 있습니다. 그래도 닫을까요?",more:"더 보기 (실행 설정 · 특별 설정 · override · pad)",verified:"직접 돌려 봤습니다",addcurrent:"지금 게임에 이미지 더하기",addnew:"새 게임으로 만들기",cancel:"취소",askimg:"모르는 이미지입니다. 어떻게 할까요?",shaof:"sha1",over:"넘음 (앱이 무시합니다)",media:"이미지 sha1",presec:"묶음 이름",other:"다른 칸 (고칠 수 없음)",addrow:"줄 더하기",del:"지우기",warntitle:"저장 전에 확인할 것",nosha:"sha1 없음 (이 묶음은 앱에서 쓰이지 않습니다)",badsha:"40글자 sha1이 아닙니다",dupname:"묶음 이름이 겹칩니다",empty:"파일을 열거나 끌어 놓으세요. 예시로 가짜 게임 하나가 들어 있습니다.",title_k:"제목",title_en_k:"제목 (영어)",title_jp_k:"제목 (일본어)",company_k:"제작사",year_k:"연도",genre_k:"장르",patch_k:"패치 판",patch_by_k:"패치 만든 이",lang_k:"언어",desc_k:"소개",verified_k:"직접 돌려 봤습니다 (켜면 실행 설정이 앱에 쓰입니다)",imgpick:"이미지 고르기",appfiles:"앱 db 파일",builtinro:"내장 (읽기 전용)",closeanyway:"닫기",saveto:"저장하면 자료 폴더의 db 폴더에 바로 씁니다. 기존 파일이 있으면 .bak으로 남깁니다.",savedin:"저장함: ",pickgame:"내 게임에서 고르기",gameshint:"앱에서 목록을 갱신하면 채워집니다",readfail:"my_games.ini를 읽지 못해 저장하지 않았습니다",toobig:"파일이 너무 큽니다 (1MB 이하만 열립니다)",saveapp:"저장",titlehint:"앱을 영어 · 일본어로 쓸 때 나오는 제목"},
+en:{cancel:"Cancel",title:"Game DB Editor",openf:"Open file",save:"Save (download .ini)",copy:"Copy all",search:"Search",newgame:"New game",drop:"Drop .ini or disc image files here",imgpriv:"Images never leave this page. Only sha1 is computed.",stop:"Stop",reading:"Reading…",dirty:"Unsaved changes",saved:"Saved",copied:"Copied",loc:"Put the saved file in a game's db folder or the app folder's db folder, then run Add Work > Refresh List in the app.",unsaved:"Unsaved changes. Close anyway?",more:"More (run · special · override · pad)",verified:"I ran this game myself",addcurrent:"Add image to current game",addnew:"Create a new game",cancel:"Cancel",askimg:"Unknown image. What should I do?",shaof:"sha1",over:"over the limit (the app ignores it)",media:"Image sha1",presec:"Section name",other:"Other keys (read-only)",addrow:"Add row",del:"Delete",warntitle:"Check before saving",nosha:"no sha1 (this section is unused by the app)",badsha:"not a 40-char sha1",dupname:"duplicate section name",empty:"Open or drop a file. One fake example game is loaded.",title_k:"Title",title_en_k:"Title (English)",title_jp_k:"Title (Japanese)",company_k:"Maker",year_k:"Year",genre_k:"Genre",patch_k:"Patch version",patch_by_k:"Patch by",lang_k:"Language",desc_k:"Description",verified_k:"Tested by me (enables run settings in the app)",imgpick:"Pick image",appfiles:"App db files",builtinro:"built-in (read-only)",closeanyway:"Close",saveto:"Saved straight into the data folder's db folder. An existing file is kept as .bak.",savedin:"Saved: ",pickgame:"Pick from my games",gameshint:"Refresh the list in the app to fill these in",readfail:"Could not read my_games.ini, so nothing was saved",toobig:"File too large (max 1 MB)",saveapp:"Save",titlehint:"Title shown when the app language is English or Japanese"},
+ja:{cancel:"キャンセル",title:"ゲームDBエディタ",openf:"ファイルを開く",save:"保存 (.ini をダウンロード)",copy:"全体をコピー",search:"検索",newgame:"新しいゲーム",drop:".ini またはディスクイメージをここにドロップ",imgpriv:"イメージが外に出ることはありません。sha1 だけを計算します。",stop:"停止",reading:"読み込み中…",dirty:"未保存の変更",saved:"保存しました",copied:"コピーしました",loc:"保存したファイルはゲームフォルダ内の db フォルダかアプリフォルダ内の db フォルダに入れ、アプリで作品追加 > 一覧更新を押してください。",unsaved:"保存していない変更があります。閉じますか？",more:"詳細 (実行設定 · 特殊設定 · override · pad)",verified:"自分で実行して確認しました",addcurrent:"現在のゲームにイメージを追加",addnew:"新しいゲームとして作成",cancel:"キャンセル",askimg:"未知のイメージです。どうしますか？",shaof:"sha1",over:"上限超過 (アプリは無視します)",media:"イメージ sha1",presec:"セクション名",other:"その他のキー (読み取り専用)",addrow:"行を追加",del:"削除",warntitle:"保存前の確認",nosha:"sha1 がありません (このセクションは使われません)",badsha:"40文字の sha1 ではありません",dupname:"セクション名が重なっています",empty:"ファイルを開くかドロップしてください。見本の偽ゲームが1つ入っています。",title_k:"タイトル",title_en_k:"タイトル (英語)",title_jp_k:"タイトル (日本語)",company_k:"制作",year_k:"年",genre_k:"ジャンル",patch_k:"パッチ版",patch_by_k:"パッチ製作者",lang_k:"言語",desc_k:"紹介",verified_k:"自分で実行して確認しました (実行設定がアプリで有効になります)",imgpick:"イメージを選ぶ",appfiles:"アプリdbファイル",builtinro:"内蔵（読み取り専用）",closeanyway:"閉じる",saveto:"保存するとデータフォルダのdbフォルダに直接書きます。既存ファイルは.bakとして残ります。",savedin:"保存しました: ",pickgame:"マイゲームから選ぶ",gameshint:"アプリで一覧を更新すると埋まります",readfail:"my_games.iniを読めなかったため保存しませんでした",toobig:"ファイルが大きすぎます（1MBまで）",saveapp:"保存",titlehint:"アプリ言語が英語・日本語のときに表示されるタイトル"}};
+var RUNLBL={ko:{boot:"부팅",boot_drive:"부팅 드라이브",keys:"키",bootkeys:"부팅 키",cycles:"CPU 속도",font:"글꼴",font_kind:"글꼴 종류",mouse:"마우스",joystick:"조이스틱",sound:"소리",never_map:"패드 제외 키",slowcpu:"느린 CPU",special_cycles:"특별 속도",special_segment_limits:"특별 세그먼트 검사",special_note:"특별 메모",special_note_en:"특별 메모 (영어)",special_note_jp:"특별 메모 (일본어)"},en:{boot:"Boot",boot_drive:"Boot drive",keys:"Keys",bootkeys:"Boot keys",cycles:"CPU cycles",font:"Font",font_kind:"Font kind",mouse:"Mouse",joystick:"Joystick",sound:"Sound",never_map:"Keys never on pad",slowcpu:"Slow CPU",special_cycles:"Special cycles",special_segment_limits:"Special segment limits",special_note:"Special note",special_note_en:"Special note (EN)",special_note_jp:"Special note (JP)"},ja:{boot:"起動",boot_drive:"起動ドライブ",keys:"キー",bootkeys:"起動キー",cycles:"CPU速度",font:"フォント",font_kind:"フォント種別",mouse:"マウス",joystick:"ジョイスティック",sound:"サウンド",never_map:"パッドに割り当てないキー",slowcpu:"低速CPU",special_cycles:"特殊速度",special_segment_limits:"特殊セグメント制限",special_note:"特殊メモ",special_note_en:"特殊メモ (英語)",special_note_jp:"特殊メモ (日本語)"}};
+function pickLang(){
+  var h=(typeof location!=="undefined"&&location.hash||"").replace("#","");
+  if(h==="en"||h==="ja"||h==="ko")return h;
+  if(typeof location!=="undefined"){try{var q=new URLSearchParams(location.search).get("lang");if(q==="en"||q==="ja"||q==="ko")return q;}catch(e){}}
+  if(typeof KhBridge!=="undefined"){try{var bl=KhBridge.lang();if(bl==="en"||bl==="ja"||bl==="ko")return bl;}catch(e){}}   /* K-373: 앱 언어 */
+  var n=(typeof navigator!=="undefined"&&navigator.language||"ko").toLowerCase();
+  if(n.indexOf("en")===0)return "en";
+  if(n.indexOf("ja")===0)return "ja";
+  return "ko";
+}
+/* ================= UI (browser only) ================= */
+if(typeof module!=="undefined"&&module.exports){module.exports={parseDoc:parseDoc,serializeDoc:serializeDoc,setKv:setKv,delKv:delKv,addSection:addSection,mediaTokens:mediaTokens,validateDoc:validateDoc,changedGameSecs:changedGameSecs,mergeChanged:mergeChanged,extractSecBodies:extractSecBodies,findSec:findSec,Sha1:Sha1,sha1HexOf:sha1HexOf,byteLen:byteLen,META:META,RUN:RUN,LIMIT:LIMIT,SAMPLE:SAMPLE};}
+if(typeof document!=="undefined"){
+document.addEventListener("DOMContentLoaded",function(){
+var lang=pickLang();
+function T(k){return (STR[lang]&&STR[lang][k])||STR.ko[k]||k;}
+function lbl(k){return (RUNLBL[lang]&&RUNLBL[lang][k])||(STR[lang]&&STR[lang][k+"_k"])||k;}
+var docs=[],curDoc=0,curSec=null,dirty=false,stopHash=false;
+var $=function(id){return document.getElementById(id);};
+function applyLang(){
+  document.documentElement.lang=lang;
+  $("ttl").textContent=T("title");document.title=T("title");
+  $("openbtn").textContent=T("openf");$("savebtn").textContent=T("save");$("copybtn").textContent=T("copy");
+  $("search").placeholder=T("search");$("newbtn").textContent=T("newgame");
+  $("dropzone").innerHTML=T("drop")+"<br>"+T("imgpriv");
+  $("progstop").textContent=T("stop");$("locline").textContent=BRIDGE?T("saveto"):T("loc");
+  $("imgbtn").textContent=T("imgpick");$("imgbtn").style.display=BRIDGE?"none":"";   /* K-375: 안드 고르기 단추는 sha1 칸 밑으로 옮김 */
+  $("savebtn").textContent=BRIDGE?T("saveapp"):T("save");
+  $("dropzone").style.display=BRIDGE?"none":"";   /* K-373: 안드에서는 끌어 놓기 칸 숨김 */
+  $("langsel").value=lang;
+  renderTabs();renderList();renderEditor();renderBridgeInis();
+  if(BRIDGE&&!window.__khOpened){window.__khOpened=true;   /* K-373: 첫 화면은 my_games.ini가 있으면 그것, 없으면 내장본 (sample은 다리 없을 때만) */
+    var first=null;bridgeList.forEach(function(en){if(en.name.toLowerCase()==="my_games.ini"&&!first)first=en;});
+    if(!first)bridgeList.forEach(function(en){if(en.builtin&&!first)first=en;});
+    if(first){var b64=KhBridge.readIni(first.id);if(b64!==null&&b64!==undefined)openIniBytes(first.name,b64dec(b64),!!first.builtin);}
+  }
+}
+function markDirty(d){dirty=d;$("dirty").textContent=d?"● "+T("dirty"):"";}
+function newDoc(name,text){
+  var doc=parseDoc(text);doc.name=name;doc.dirty=false;
+  docs.push(doc);curDoc=docs.length-1;
+  var g=doc.secs.filter(function(s){return s.name.indexOf("game:")===0;});
+  curSec=g.length?g[0].name:null;
+  markDirty(false);renderTabs();renderList();renderEditor();
+  $("fname").textContent=name;
+}
+function cur(){return docs[curDoc]||null;}
+function secByName(n){var d=cur();if(!d)return null;for(var i=0;i<d.secs.length;i++)if(d.secs[i].name===n)return d.secs[i];return null;}
+function renderTabs(){
+  var t=$("tabs");t.innerHTML="";
+  docs.forEach(function(d,i){
+    var b=document.createElement("button");b.textContent=d.name;if(i===curDoc)b.className="tabbtn tabsel";
+    b.onclick=function(){if(dirty&&!confirm(T("unsaved")))return;curDoc=i;var g=d.secs.filter(function(s){return s.name.indexOf("game:")===0;});curSec=g.length?g[0].name:null;renderTabs();renderList();renderEditor();};
+    t.appendChild(b);
+  });
+}
+function gameSecs(d){return d.secs.filter(function(s){return s.name.indexOf("game:")===0;});}
+function renderList(){
+  var box=$("gamelist");box.innerHTML="";
+  var d=cur();if(!d)return;
+  var q=$("search").value.toLowerCase();
+  gameSecs(d).forEach(function(s){
+    var tt=s.kv.title||s.name;
+    if(q&&tt.toLowerCase().indexOf(q)<0&&s.name.toLowerCase().indexOf(q)<0)return;
+    var el=document.createElement("div");el.className="gitem"+(s.name===curSec?" sel":"");
+    el.innerHTML="<div></div><div class='sub'></div>";
+    el.children[0].textContent=tt;el.children[1].textContent=s.name;
+    el.onclick=function(){curSec=s.name;var top_=box.scrollTop;renderList();box.scrollTop=top_;renderEditor();$("editor").scrollTop=0;};
+    box.appendChild(el);
+  });
+}
+function byteCnt(txt,lim,span){
+  var n=byteLen(txt),over=n>lim;
+  span.textContent=n*10<lim*7?"":n+" / "+lim+(over?" — "+T("over"):"");   /* 넉넉할 때는 안 보임 (바이트 수) */
+  span.className="cnt"+(over?" over":"");
+  return over;
+}
+function field(key,val,lim,area){
+  var wrap=document.createElement("div");wrap.className="field";
+  var lab=document.createElement("label");lab.textContent=lbl(key);
+  var cnt=document.createElement("span");cnt.className="cnt";
+  lab.appendChild(cnt);wrap.appendChild(lab);
+  var inp=document.createElement(area?"textarea":"input");
+  if(!area){inp.type="text";}
+  inp.value=val||"";inp.dataset.key=key;
+  inp.addEventListener("input",function(){byteCnt(inp.value,lim,cnt);});
+  byteCnt(inp.value,lim,cnt);
+  wrap.appendChild(inp);
+  return wrap;
+}
+function collectFromEditor(sec){
+  var d=cur();if(!d||!sec)return;
+  var changed=false;
+  var inputs=document.querySelectorAll("#editor [data-key]");
+  for(var i=0;i<inputs.length;i++){
+    var k=inputs[i].dataset.key,v=inputs[i].value;
+    var old=sec.kv[k]||"";
+    if(v!==old){setKv(d,sec,k,v);changed=true;}
+  }
+  var ov=findSec(d,"override:"+sec.name.slice(5));
+  var pd=findSec(d,"pad:"+sec.name.slice(5));
+  [["ov",ov],["pd",pd]].forEach(function(pair){
+    var kind=pair[0],s=pair[1];if(!s)return;
+    var rows=document.querySelectorAll("#editor [data-"+kind+"-key]");
+    var seenRows={};
+    for(var r=0;r<rows.length;r++){
+      var kk=rows[r].value;
+      var row=rows[r].parentNode;var vin=row.querySelector("[data-"+kind+"-val]");
+      var vv=vin?vin.value:"";
+      if(kk&&vv!==undefined&&(s.kv[kk]||"")!==vv){setKv(d,s,kk,vv);changed=true;}
+      if(kk)seenRows[kk]=1;
+    }
+  });
+  var ver=document.getElementById("verifiedchk");
+  if(ver){
+    var want=ver.checked?"1":"";
+    var cur1=sec.kv.verified||"";
+    if((want==="1")!==(cur1==="1")){ if(want==="1")setKv(d,sec,"verified","1"); else delKv(d,sec,"verified"); changed=true; }
+  }
+  if(changed){markDirty(true);}
+}
+function kvRows(d,prefix,kind){
+  var s=findSec(d,prefix+":"+curSec.slice(5));
+  var box=document.createElement("div");
+  var ttl=document.createElement("div");ttl.textContent=prefix+":"+(curSec?curSec.slice(5):"");ttl.className="hint";
+  box.appendChild(ttl);
+  function row(k,v){
+    var r=document.createElement("div");r.className="kvrow";
+    var ki=document.createElement("input");ki.type="text";ki.value=k;ki.dataset[kind+"Key"]="1";ki.placeholder="key";
+    var vi=document.createElement("input");vi.type="text";vi.value=v;vi.dataset[kind+"Val"]="1";vi.placeholder="value";
+    var db=document.createElement("button");db.textContent=T("del");
+    db.onclick=function(){ if(s&&ki.value&&s.kv[ki.value]!==undefined){delKv(d,s,ki.value);markDirty(true);} r.remove(); };
+    r.appendChild(ki);r.appendChild(vi);r.appendChild(db);box.appendChild(r);
+  }
+  if(s)for(var k in s.kv)row(k,s.kv[k]);
+  var ab=document.createElement("button");ab.textContent=T("addrow");
+  ab.onclick=function(){row("","");};
+  box.appendChild(ab);
+  return box;
+}
+function renderEditor(){
+  var ed=$("editor");ed.innerHTML="";
+  var d=cur();if(!d){ed.textContent=T("empty");return;}
+  var sec=secByName(curSec);
+  if(!sec){ed.textContent=T("empty");return;}
+  var known={};META.concat(RUN).concat(["verified"]).forEach(function(k){known[k]=1;});
+  var head=document.createElement("div");head.className="field";
+  var hl=document.createElement("label");hl.textContent=T("presec")+" ("+sec.name+")";head.appendChild(hl);
+  var mi=document.createElement("div");mi.className="field";
+  var mil=document.createElement("label");mil.textContent=T("media");
+  var mic=document.createElement("span");mic.className="cnt";mil.appendChild(mic);mi.appendChild(mil);
+  var mediaVal="";for(var k in sec.kv)if(k.indexOf("media_")===0){if(mediaVal)mediaVal+=",";mediaVal+=sec.kv[k];}
+  var mediaKey=null;for(var k2 in sec.kv)if(k2.indexOf("media_")===0&&!mediaKey)mediaKey=k2;
+  if(!mediaKey)mediaKey="media_img";
+  var mt=document.createElement("input");mt.type="text";mt.value=mediaVal;mt.dataset.key=mediaKey;mt.dataset.mediaMain="1";
+  mt.addEventListener("input",function(){byteCnt(mt.value,40*8,mic);});
+  mi.appendChild(mt);ed.appendChild(mi);
+  if(BRIDGE){   /* K-375: 내 게임에서 고르기 — sha1 칸 바로 밑에서 펼쳐진다 */
+    var pb=document.createElement("button");pb.textContent=T("pickgame");pb.style.margin="0 0 10px";
+    var pbox=document.createElement("div");pbox.id="gamepicker";pbox.style.display="none";pbox.style.marginBottom="10px";
+    var pq=document.createElement("input");pq.type="text";pq.placeholder=T("search");pq.style.width="100%";pq.style.marginBottom="6px";
+    var pl=document.createElement("div");pl.id="picklist";
+    pbox.appendChild(pq);pbox.appendChild(pl);
+    pq.addEventListener("input",function(){fillPickList(pl,pq.value.toLowerCase());});
+    pb.onclick=function(){
+      if(pbox.style.display==="none"){pbox.style.display="block";fillPickList(pl,pq.value.toLowerCase());}   /* K-377: 펼칠 때 찾기 칸에 저절로 초점을 주지 않는다 (자판이 목록을 가림) */
+      else pbox.style.display="none";
+    };
+    ed.appendChild(pb);ed.appendChild(pbox);
+  }
+  ed.appendChild(head);
+  META.forEach(function(k){
+    if(k==="lang"){
+      var wrap=document.createElement("div");wrap.className="field";
+      var lab=document.createElement("label");lab.textContent=lbl(k);wrap.appendChild(lab);
+      var sel=document.createElement("select");sel.dataset.key="lang";
+      ["","ko","en","jp","cn"].forEach(function(v){var o=document.createElement("option");o.value=v;o.textContent=v||"—";sel.appendChild(o);});
+      sel.value=sec.kv.lang||"";wrap.appendChild(sel);ed.appendChild(wrap);return;
+    }
+    ed.appendChild(field(k,sec.kv[k]||"",LIMIT[k]||300,k==="desc"));
+    if(k==="title_en"||k==="title_jp"){var hh=document.createElement("div");hh.className="hint";hh.style.margin="-6px 0 10px";hh.textContent=T("titlehint");ed.appendChild(hh);}   /* K-373 */
+  });
+  var det=document.createElement("details");
+  var sum=document.createElement("summary");sum.textContent=T("more");det.appendChild(sum);
+  var vc=document.createElement("div");vc.className="field";
+  var vlab=document.createElement("label");
+  var vchk=document.createElement("input");vchk.type="checkbox";vchk.id="verifiedchk";vchk.checked=(sec.kv.verified==="1");
+  vlab.appendChild(vchk);vlab.appendChild(document.createTextNode(" "+lbl("verified_k")));
+  vc.appendChild(vlab);det.appendChild(vc);
+  RUN.forEach(function(k){det.appendChild(field(k,sec.kv[k]||"",LIMIT[k]||300,k==="keys"||k==="bootkeys"));});
+  det.appendChild(kvRows(d,"override","ov"));
+  det.appendChild(kvRows(d,"pad","pd"));
+  var other=[];for(var kk in sec.kv)if(!known[kk]&&kk.indexOf("media_")!==0)other.push(kk);
+  if(other.length){
+    var ot=document.createElement("div");ot.className="hint";ot.textContent=T("other")+": "+other.map(function(k){return k+"="+(sec.kv[k]||"");}).join(" · ");
+    det.appendChild(ot);
+  }
+  ed.appendChild(det);
+  if(!ed.dataset.wired){ed.dataset.wired="1";var saveSoon=function(){collectFromEditor(secByName(curSec));var gb=$("gamelist");var tp=gb?gb.scrollTop:0;renderList();if(gb)gb.scrollTop=tp;};ed.addEventListener("input",saveSoon);ed.addEventListener("change",saveSoon);}   /* K-375: 제목 고치면 왼쪽 목록 이름이 바로 바뀐다 */
+  showWarnings();
+}
+function showWarnings(){
+  var box=$("warnsave");var d=cur();
+  if(!d){box.style.display="none";return;}
+  var errs=validateDoc(d);
+  if(!errs.length){box.style.display="none";box.innerHTML="";return;}
+  box.style.display="block";box.innerHTML="";
+  var hd=document.createElement("b");hd.textContent=T("warntitle");box.appendChild(hd);
+  errs.slice(0,12).forEach(function(e){
+    var div=document.createElement("div");
+    var b=document.createElement("button");b.textContent="→ "+e.sec;
+    b.onclick=function(){curSec=e.sec;renderList();renderEditor();var el=document.querySelector("#editor [data-key='"+(e.field||"title")+"']");if(el)el.focus();};
+    div.appendChild(b);div.appendChild(document.createTextNode(" "+T(e.msg)));
+    box.appendChild(div);
+  });
+}
+function docText(d){collectFromEditor(secByName(curSec));return serializeDoc(d);}
+function download(name,text){
+  var bytes=new TextEncoder().encode(text);
+  var blob=new Blob([bytes],{type:"text/plain;charset=utf-8"});
+  var a=document.createElement("a");a.href=URL.createObjectURL(blob);a.download=name;
+  document.body.appendChild(a);a.click();a.remove();
+  setTimeout(function(){URL.revokeObjectURL(a.href);},4000);
+  markDirty(false);$("fname").textContent=T("saved")+": "+name;
+}
+function readIniFile(file){
+  var rd=new FileReader();
+  rd.onload=function(){
+    var buf=new Uint8Array(rd.result);
+    var bom=buf.length>=3&&buf[0]===0xEF&&buf[1]===0xBB&&buf[2]===0xBF;
+    var body=bom?buf.subarray(3):buf;
+    var text=new TextDecoder("utf-8").decode(body);
+    if(bom)text="\uFEFF"+text;
+    newDoc(file.name,text);
+  };
+  rd.readAsArrayBuffer(file);
+}
+function findBySha(sha){
+  sha=sha.toLowerCase();
+  for(var di=0;di<docs.length;di++){
+    var d=docs[di];
+    for(var si=0;si<d.secs.length;si++){
+      var toks=mediaTokens(d.secs[si]);
+      for(var j=0;j<toks.length;j++)if(toks[j].toLowerCase()===sha)return {doc:di,sec:d.secs[si].name};
+    }
+  }
+  return null;
+}
+var modalCb=null;
+function askModal(text,b1,b2,cb){
+  $("modaltext").textContent=text;
+  $("mbtn0").style.display=(b2===T("cancel"))?"none":"";   /* K-375: 취소가 둘 되지 않게 */
+  $("mbtn0").textContent=T("cancel");$("mbtn1").textContent=b1;$("mbtn2").textContent=b2;
+  $("modal").style.display="flex";
+  modalCb=cb;
+}
+$("mbtn0").onclick=function(){$("modal").style.display="none";modalCb=null;};
+$("mbtn1").onclick=function(){$("modal").style.display="none";if(modalCb)modalCb(1);};
+$("mbtn2").onclick=function(){$("modal").style.display="none";if(modalCb)modalCb(2);};
+function hashImageFile(file){
+  stopHash=false;
+  $("imgprog").style.display="block";
+  var sha=new Sha1(),off=0,CH=1024*1024,total=file.size;
+  $("prog").value=0;$("progmsg").textContent=T("reading")+" "+file.name;
+  function step(){
+    if(stopHash){$("progmsg").textContent="";$("imgprog").style.display="none";return;}
+    if(off>=total){
+      var hex=sha.hex();
+      $("imgprog").style.display="none";
+      onImageSha(file,hex);
+      return;
+    }
+    var slice=file.slice(off,Math.min(off+CH,total));
+    var rd=new FileReader();
+    var t0=performance.now();
+    rd.onload=function(){sha.update(new Uint8Array(rd.result));off+=slice.size;$("prog").value=total?Math.round(off*100/total):100;step();};
+    rd.readAsArrayBuffer(slice);
+  }
+  step();
+}
+function onImageSha(file,hex){
+  var hit=findBySha(hex);
+  if(hit){curDoc=hit.doc;curSec=hit.sec;renderTabs();renderList();renderEditor();return;}
+  var d=cur();if(!d){askModal(T("askimg")+" ("+T("shaof")+" "+hex+")",T("addnew"),T("cancel"),function(c){if(c===1)makeNewGame(hex,file);});return;}
+  askModal(T("askimg")+" ("+T("shaof")+" "+hex+")",T("addcurrent"),T("addnew"),function(c){
+    if(c===1){
+      var sec=secByName(curSec);if(!sec)return;
+      var key=null;for(var k in sec.kv)if(k.indexOf("media_")===0){key=k;break;}
+      if(!key){setKv(d,sec,"media_img",hex);}
+      else{var cur1=(sec.kv[key]||"").trim();setKv(d,sec,key,cur1?cur1+","+hex:hex);}
+      markDirty(true);renderEditor();
+    }else if(c===2){makeNewGame(hex,file);}
+  });
+}
+function makeNewGame(hex,file){
+  var d=cur();if(!d){newDoc("gamedb.ini",SAMPLE);d=cur();}
+  var base="game:x_"+hex.slice(0,12),name=base,n=2;
+  while(findSec(d,name))name=base+"_"+(n++);
+  var sec=addSection(d,name);
+  setKv(d,sec,"media_img",hex);
+  var stem=file.name.replace(/\.[^.]*$/,"").replace(/[^A-Za-z0-9]+/g," ").trim();
+  if(stem)setKv(d,sec,"title",stem);
+  curSec=name;markDirty(true);renderList();renderEditor();
+}
+function handleFiles(files){
+  var list=Array.prototype.slice.call(files);
+  list.forEach(function(f){
+    var nm=f.name.toLowerCase();
+    if(nm.slice(-4)===".ini")readIniFile(f);
+    else hashImageFile(f);
+  });
+}
+/* K-369: 안드로이드 앱 안 WebView 다리 (KhBridge). 윈도에서는 undefined라 지금 길 그대로. */
+var BRIDGE=(typeof KhBridge!=="undefined");
+function b64enc(bytes){var s="",CH=0x8000;for(var i=0;i<bytes.length;i+=CH)s+=String.fromCharCode.apply(null,bytes.subarray(i,i+CH));return btoa(s);}
+function b64dec(b64){var bin=atob(b64),u=new Uint8Array(bin.length);for(var i=0;i<bin.length;i++)u[i]=bin.charCodeAt(i);return u;}
+var bridgeList=[];
+function openIniBytes(name,bytes,readonly){
+  var bom=bytes.length>=3&&bytes[0]===0xEF&&bytes[1]===0xBB&&bytes[2]===0xBF;
+  var text=new TextDecoder("utf-8").decode(bom?bytes.subarray(3):bytes);
+  if(bom)text="\uFEFF"+text;
+  newDoc(name,text);
+  if(readonly){
+    var d=docs[curDoc];d.readonly=true;d.origText=text;
+    /* K-371: 이미 고친 my_games.ini의 묶음이 있으면 그 값으로 보여 준다 (비교 기준은 내장 원본 그대로) */
+    if(BRIDGE){
+      var mine=null;bridgeList.forEach(function(en){if(en.name==="my_games.ini")mine=en;});
+      if(mine){try{
+        var mb=KhBridge.readIni(mine.id);
+        if(mb){var mtxt=new TextDecoder("utf-8").decode(b64dec(mb));var mdoc=parseDoc(mtxt);
+          mdoc.secs.forEach(function(ms){
+            var ts=findSec(d,ms.name);
+            if(!ts){ts=addSection(d,ms.name);}
+            for(var k in ms.kv)setKv(d,ts,k,ms.kv[k]);
+          });
+        }
+      }catch(e){}}
+    }
+    renderList();renderEditor();
+  }
+}
+window.__khResult=function(kind,payload,extra){
+  if(kind==="ini")openIniBytes(extra||"gamedb.ini",b64dec(payload),false);
+  else if(kind==="ini-too-big")$("fname").textContent=T("toobig")+" ("+(extra||"")+")";
+};
+function fillPickList(box,q){   /* K-375: sha1 칸 밑 고르기 목록 (찾기 칸 + 안에서 굴러감) */
+  box.innerHTML="";
+  var list=[];try{list=JSON.parse(KhBridge.listGames());}catch(e){}
+  list.forEach(function(g){
+    if(q&&(g.title+" "+g.id).toLowerCase().indexOf(q)<0)return;
+    var ok=g.sha1s&&g.sha1s.some(function(s){return /^[0-9a-fA-F]{40}$/.test(s);});
+    var b=document.createElement("button");b.style.display="block";b.style.width="100%";b.style.margin="3px 0";b.style.textAlign="left";
+    b.textContent=g.title+" ("+g.id+")";
+    if(!ok){b.disabled=true;var sp=document.createElement("span");sp.className="hint";sp.style.display="block";sp.textContent=T("gameshint");box.appendChild(b);box.appendChild(sp);return;}
+    b.onclick=function(){
+      var d=cur();var sec=secByName(curSec);if(!d||!sec)return;
+      var key=null;for(var k in sec.kv)if(k.indexOf("media_")===0){key=k;break;}
+      if(!key)key="media_img";
+      setKv(d,sec,key,g.sha1s.join(","));
+      if(!sec.kv.title)setKv(d,sec,"title",g.title);   /* K-375: 비어 있는 제목 칸까지 채운다 */
+      markDirty(true);renderList();renderEditor();
+    };
+    box.appendChild(b);
+  });
+}
+window.__khCanClose=function(){return !dirty;};
+window.__khAskClose=function(){askModal(T("unsaved"),T("closeanyway"),T("cancel"),function(c){if(c===1&&BRIDGE)KhBridge.closeEditor();});};
+function renderBridgeInis(){
+  var box=$("bridgeinis");if(!BRIDGE){box.style.display="none";return;}
+  box.style.display="block";box.innerHTML="";
+  var hd=document.createElement("div");hd.className="hint";hd.textContent=T("appfiles");box.appendChild(hd);
+  var list=[];try{list=JSON.parse(KhBridge.listInis());}catch(e){}bridgeList=list;
+  list.forEach(function(en){
+    var b=document.createElement("button");b.style.display="block";b.style.width="100%";b.style.margin="3px 0";b.style.textAlign="left";
+    b.textContent=en.name+(en.readonly?" ("+T("builtinro")+")":"");
+    b.onclick=function(){var b64=KhBridge.readIni(en.id);if(b64!==null&&b64!==undefined)openIniBytes(en.name,b64dec(b64),!!en.readonly);};
+    box.appendChild(b);
+  });
+}
+$("openbtn").onclick=function(){if(BRIDGE)KhBridge.pickIni();else $("filein").click();};
+$("imgbtn").onclick=function(){$("imgin").click();};   /* K-375: 안드에서는 숨김 (단추는 sha1 칸 밑) */
+$("imgin").addEventListener("change",function(){if(this.files.length)hashImageFile(this.files[0]);this.value="";});
+$("filein").addEventListener("change",function(){handleFiles(this.files);this.value="";});
+$("savebtn").onclick=function(){
+  var d=cur();if(!d)return;
+  collectFromEditor(secByName(curSec));
+  showWarnings();
+  if(BRIDGE){   /* K-369/K-371: 자료 폴더 db에 바로 쓴다 (기존 파일은 .bak). 내장본은 고친 묶음만 기존 my_games.ini에 병합 */
+    var outText, nm;
+    if(d.readonly){
+      var origDoc=parseDoc(d.origText||"");
+      var names=changedGameSecs(origDoc,d);
+      var baseText="", lead=[];
+      for(var li=0;li<origDoc.lines.length;li++){var lb=origDoc.lines[li].body;if(/^\s*\[/.test(lb))break;lead.push(lb);}
+      var mine=null;bridgeList.forEach(function(en){if(en.name==="my_games.ini")mine=en;});
+      if(mine){var mb2=null;try{mb2=KhBridge.readIni(mine.id);}catch(e){}
+        if(mb2===null||mb2===undefined){$("fname").textContent=T("readfail");return;}   /* K-373/K-375: 못 읽음(null)은 멈추고, 빈 파일("")은 빈 글로 진행한다 */
+        baseText=new TextDecoder("utf-8").decode(b64dec(mb2));}
+      if(!baseText)baseText=lead.join("\n")+(lead.length?"\n":"");
+      outText=mergeChanged(baseText,d,names);
+      nm="my_games.ini";
+    }else{
+      outText=serializeDoc(d);nm=d.name||"my_games.ini";
+    }
+    var res={};try{res=JSON.parse(KhBridge.saveIni(nm,b64enc(new TextEncoder().encode(outText)),!!d.readonly));}catch(e){res={ok:false,error:String(e)};}
+    if(res.ok){if(!d.readonly)d.name=res.name;markDirty(false);$("fname").textContent=T("savedin")+res.path;renderTabs();renderBridgeInis();}
+    else $("fname").textContent=res.error||"";
+    return;
+  }
+  if(d.readonly){   /* K-371 윈도: 내장 고침은 고친 묶음만 담긴 파일로 내려받는다 */
+    var od2=parseDoc(d.origText||""), nm2=changedGameSecs(od2,d), lead2=[];
+    for(var li2=0;li2<od2.lines.length;li2++){var lb2=od2.lines[li2].body;if(/^\s*\[/.test(lb2))break;lead2.push(lb2);}
+    download("my_games.ini",mergeChanged(lead2.join("\n")+(lead2.length?"\n":""),d,nm2));
+    markDirty(false);return;
+  }
+  d.dirty=false;
+  download(d.name||"gamedb.ini",serializeDoc(d));
+};
+$("copybtn").onclick=function(){
+  var d=cur();if(!d)return;
+  var text=docText(d);
+  function done(){$("fname").textContent=T("copied");}
+  if(navigator.clipboard&&navigator.clipboard.writeText){navigator.clipboard.writeText(text).then(done,function(){$("fname").textContent=T("empty");});}
+  else{var ta=document.createElement("textarea");ta.value=text;document.body.appendChild(ta);ta.select();try{document.execCommand("copy");done();}catch(e){}ta.remove();}
+};
+$("newbtn").onclick=function(){
+  var d=cur();if(!d){newDoc("gamedb.ini",SAMPLE);return;}
+  var base="game:my_new_game",name=base,n=2;
+  while(findSec(d,name))name=base+"_"+(n++);
+  var sec=addSection(d,name);
+  setKv(d,sec,"title","");setKv(d,sec,"media_img","");
+  curSec=name;markDirty(true);renderList();renderEditor();
+};
+$("search").addEventListener("input",renderList);
+$("langsel").addEventListener("change",function(){lang=this.value;applyLang();});
+$("progstop").onclick=function(){stopHash=true;};
+var dz=$("dropzone");
+["dragenter","dragover"].forEach(function(ev){dz.addEventListener(ev,function(e){e.preventDefault();dz.classList.add("over");});});
+["dragleave","drop"].forEach(function(ev){dz.addEventListener(ev,function(e){e.preventDefault();dz.classList.remove("over");});});
+dz.addEventListener("drop",function(e){if(e.dataTransfer)handleFiles(e.dataTransfer.files);});
+document.addEventListener("dragover",function(e){e.preventDefault();});
+document.addEventListener("drop",function(e){e.preventDefault();if(e.dataTransfer&&e.dataTransfer.files.length)handleFiles(e.dataTransfer.files);});
+window.addEventListener("beforeunload",function(e){if(dirty){e.preventDefault();e.returnValue=T("unsaved");}});
+if(!BRIDGE)newDoc("sample.ini",SAMPLE);   /* K-375: 다리가 있으면 sample 탭을 만들지 않는다 (첫 화면은 applyLang이 연다) */
+applyLang();
+if(location.hash.indexOf("selftest")>=0){
+  try{
+    var d1=parseDoc(SAMPLE);
+    var ok1=serializeDoc(d1)===SAMPLE;
+    var h=sha1HexOf(new TextEncoder().encode("abc"));
+    var ok2=h==="a9993e364706816aba3e25717850c26c9cd0d89d";
+    document.title="SELFTEST roundtrip="+(ok1?"OK":"FAIL")+" sha1="+(ok2?"OK":"FAIL");
+    var pre=document.createElement("pre");pre.id="selftestout";pre.textContent=document.title;document.body.appendChild(pre);
+  }catch(e){document.title="SELFTEST ERROR "+e;}
+}
+});
+}
+</script>
+</body>
+</html>

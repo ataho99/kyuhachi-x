@@ -8,7 +8,8 @@ inline void Ui::d_quit(Canvas & c) {
         auto put_ = [&](const std::string & s, int n, int cxr, int cyr, int maxw, uint32_t fg, uint32_t bg) {   /* v076zg: 실제 픽셀 좌표 글씨 */
             std::string t = pb_fitn(s, n, maxw); pb_text(c, cxr - tw(t) * n / 2, cyr - 8 * n, t, n, fg, bg); };
         auto ob_ = [&](int X0, int Y0, int w, int h, uint32_t col) { pb_ob(c, X0, Y0, w, h, col); };   /* 외곽선 ④ */
-        put_(phr_("게임을 끝낼까요?"), 3, RX + RW / 2, PHr * 37 / 100, RW - 2 * mg, WH, NOBG);
+        put_(phr_("게임을 끝낼까요?"), 3, RX + RW / 2, PHr * 34 / 100, RW - 2 * mg, WH, NOBG);
+        put_(phr_(can_auto ? "pg_yn2" : "pg_yn2_lost"), 2, RX + RW / 2, PHr * 42 / 100, RW - 2 * mg, WH, NOBG);
         hits.clear(); ov::g_chit.clear();
         for (int b = 0; b < 2; b++) {
             const int idx = b == 0 ? 2 : 0; const bool on = quitsel == idx && g_curvis; const int X0 = RX + mg + b * (c2 + gp);
@@ -20,12 +21,13 @@ inline void Ui::d_quit(Canvas & c) {
     }
     g_pause_full = false;
     const char * q[] = { phr_("취소"), phr_("pg_quit") }; int cw = choices_w(q, 2); int bw = cw + 64 > 360 ? cw + 64 : 360, bx, by;   /* K-060b #12: 2택(취소·끝내기) — 상·하단 같은 모양 */
+    const char * msg = in_game ? phr_(can_auto ? "pg_yn2" : "pg_yn2_lost") : phr_("설정을 저장하고 끝냅니까?"); if (tw(msg) + 40 > bw) bw = tw(msg) + 40;
     confirm_box(c, bw, 112, phr_("확인"), bx, by);
-    const char * msg = phr_("설정을 저장하고 끝냅니까?"); text(c, bx + ((bw - tw(msg)) >> 1), by + 30, msg, WH, K);
+    text(c, bx + ((bw - tw(msg)) >> 1), by + 30, msg, WH, K);
     choices(c, bx + ((bw - cw) >> 1) + 4, by + 70, q, 2, quitsel, WH, false);
     hits.clear(); ov::g_chit.clear();   /* kx-touch: 두 칸 탭 = 위/아래 키(칸 이동) + 결정 */
     for (int i = 0, hx = bx + ((bw - cw) >> 1) + 4; i < 2; i++) {
-        Hit ht = { hx - 2, by + 67, tw(q[i]) + 12, 24, i, quitsel }; hits.push_back(ht); hx += tw(q[i]) + 16; }
+        Hit ht = { i ? hx - 6 : hx - 82, by + 54, tw(q[i]) + 90, 50, i, quitsel }; hits.push_back(ht); hx += tw(q[i]) + 16; }
     if (center_on(c)) center092b::chelp(c, T("←→:선택  ○:결정"));
     else helpline(c, phr_("←→:선택, ○:결정, ×:취소"));
 }

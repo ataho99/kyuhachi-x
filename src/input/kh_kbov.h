@@ -69,7 +69,8 @@ static bool g_ov_auto = false;        /* t848: 패드가 연결되어 있으면 
 static bool (*g_pad_fn)(void) = 0;    /* t848: 호스트가 채움 - 실제 패드가 연결돼 있는가 */
 static int g_topctl = -1;               /* v076c #3851: 위 화면 조작 표시 -1 자동(아래 조작판 켜짐=끔, 꺼짐=켬) 0 끔 1 켬 */
 static bool (*g_panel_fn)(void) = 0;    /* v076c: 아래 화면 조작판이 켜져 있는가(호스트가 채움) */
-static inline bool ov_on(void) { return g_ov_on && !(g_ov_auto && g_pad_fn && g_pad_fn()) && !(g_panel_fn && g_panel_fn() && g_topctl <= 0); }   /* v076k: 아래 조작판이 켜져 있으면 위 버튼 줄 숨김(위 화면 조작 표시를 「켬」으로 두면 보임) */
+static bool g_row_off = false;   /* K-420: the simple touch layout is in use, its one menu button replaces the row */
+static inline bool ov_on(void) { return !g_row_off && g_ov_on && !(g_ov_auto && g_pad_fn && g_pad_fn()) && !(g_panel_fn && g_panel_fn() && g_topctl <= 0); }   /* v076k: 아래 조작판이 켜져 있으면 위 버튼 줄 숨김(위 화면 조작 표시를 「켬」으로 두면 보임) */
 static int g_kbswap = 0;   /* v076zq #4102-28/29: 아래 화면 키보드 배치 0 = 트랙패드 아래·키 위(기본 B) 1 = 트랙패드 위·키 아래(A). settings.ini kbswap */
 static int g_padmode = 0;   /* v076k: 아래 화면 배치 0 = 배치1(키보드+트랙패드+L·R) 1 = 배치2(키보드 없음, 트랙패드 위·L·R 아래) (K-025: kbswap=1 과 함께면 새 배치 — 트랙패드+L·R 위, 키 2줄 아래) */
 static int g_padlayout = 0;   /* v076e: 아래 화면 배치 0 트랙패드 있음 1 없음 (설정 반영은 state_io.h) */

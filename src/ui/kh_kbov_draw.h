@@ -6,6 +6,7 @@
  * 이미 메뉴 열림時は draw 를 부르지 않으므로 "메뉴가 열려 있으면 안 그림"이 이중으로 보장된다. */
 #include "input/kh_kbtable.h"   /* E2: 원본은 상위 TU 선행을 가정. 오버레이 단독 검사 자립용으로 명시 */
 #include "input/kh_ctlzone.h"   /* E2: 조종 바 배치·라벨·가시 훅 */
+#include "ui/kh_ovstyle.h"
 namespace kbov {
 
 /* ---- 그리기 (가상 캔버스에 ARGB 로 그린 뒤 프레임에 알파 합성) */
@@ -13,50 +14,28 @@ static int g_tk = 256, g_tx = 0, g_ty = 0;   /* t848: 아이콘 크기 변환(�
 static void fill(int x, int y, int w, int h, uint32_t c) {
     if (g_tk != 256) { int x1 = g_tx + (x + w - g_tx) * g_tk / 256, y1 = g_ty + (y + h - g_ty) * g_tk / 256; x = g_tx + (x - g_tx) * g_tk / 256; y = g_ty + (y - g_ty) * g_tk / 256; w = x1 - x; h = y1 - y; if (w < 1) w = 1; if (h < 1) h = 1; }
     for (int j = y < 0 ? 0 : y; j < y + h && j < 400; j++) for (int i = x < 0 ? 0 : x; i < x + w && i < 640; i++) g_img[j * 640 + i] = c; }
-/* PC-98 느낌의 단색 비트맵 아이콘(16x16 칸 안에 칸 단위 사각형으로). ix,iy = 아이콘 원점 */
-static void icon(int s, int x, int y, uint32_t ink) {   /* E2R */
-    int ix = x + 12, iy = y + 6;   /* E2R */
-    if (s == OV_KBD) {   /* 윗줄 6칸 · 가운데 6칸 · 아랫줄 스페이스 모양 */
-        for (int c = 0; c < 6; c++) { fill(x + 5 + c * 5, y + 6, 3, 4, ink); fill(x + 5 + c * 5, y + 12, 3, 4, ink);   /* E2R */ }
-        fill(x + 11, y + 18, 18, 4, ink);   /* E2R */
-    } else if (s == OV_MENU) {   /* 세 줄 */
-        fill(ix + 1, iy + 2, 14, 3, ink); fill(ix + 1, iy + 7, 14, 3, ink); fill(ix + 1, iy + 12, 14, 3, ink);
-    } else if (s == OV_SAVE) {   /* 아래 화살표 + 받침 */
-        fill(ix + 6, iy, 4, 7, ink); for (int r = 0; r < 5; r++) fill(ix + 2 + r, iy + 7 + r, 12 - 2 * r, 1, ink);
-        fill(ix + 1, iy + 13, 14, 2, ink); fill(ix + 1, iy + 10, 2, 5, ink); fill(ix + 13, iy + 10, 2, 5, ink);
-    } else if (s == OV_LOAD) {   /* 위 화살표 + 받침 */
-        for (int r = 0; r < 5; r++) fill(ix + 6 - r, iy + r, 4 + 2 * r, 1, ink); fill(ix + 6, iy + 5, 4, 7, ink);
-        fill(ix + 1, iy + 13, 14, 2, ink); fill(ix + 1, iy + 10, 2, 5, ink); fill(ix + 13, iy + 10, 2, 5, ink);
-    } else if (s == OV_BOOST) {   /* ▶▶ */
-        for (int t = 0; t < 2; t++) for (int j = 0; j < 12; j++) { int d = j < 6 ? j : 11 - j; fill(ix + 1 + 7 * t, iy + 2 + j, d * 6 / 5 + 1, 1, ink); }
-    } else if (s == OV_TMODE) {   /* K-241: 터치 방식 - 손가락(직접 탭)이면 점, 트랙패드면 바깥 틀 */
-        if (g_tmode_fn && g_tmode_fn()) { fill(x + 16, y + 8, 8, 8, ink); fill(x + 19, y + 16, 2, 6, ink); }
-        else { fill(x + 7, y + 7, 26, 2, ink); fill(x + 7, y + 19, 26, 2, ink); fill(x + 7, y + 7, 2, 14, ink); fill(x + 31, y + 7, 2, 14, ink); fill(x + 17, y + 12, 6, 4, ink); }
-    } else if (s == OV_TBAR) {   /* t860: 터치 바 모양 - 윗줄 + 아래 네 칸 */
-        fill(x + 5, y + 7, 30, 3, ink); for (int c = 0; c < 4; c++) fill(x + 5 + c * 8, y + 13, 6, 7, ink);
-    }
-}
+/* K-420: plate and icons live in kh_ovstyle.h, shared with the touch buttons */
+static void icon(int s, int x, int y, uint32_t ink) { ovs::icon([](int a, int b, int w, int h, uint32_t c) { fill(a, b, w, h, c); }, s, x, y, ink, g_tmode_fn && g_tmode_fn()); }
+static void plate(int x, int y, int w, int h, const ovs::Look & k) { ovs::plate([](int a, int b, int c, int d, uint32_t v) { fill(a, b, c, d, v); }, x, y, w, h, k); }
 static bool slot_lit(int s) { return s == OV_KBD ? g_vis : s == OV_BOOST ? (g_boost_fn ? g_boost_fn() : false) : s == OV_TBAR ? (g_tbar_fn ? g_tbar_fn() : false) : s == OV_TMODE ? (g_tmode_fn ? g_tmode_fn() : false) : false; }
 static void rebuild(void) {
     memset(g_img, 0, sizeof g_img);
     ov::Canvas cv = { g_img, 640, 400 };
     bool caps = g_caps_fn ? g_caps_fn() : false, kana = g_kana_fn ? g_kana_fn() : false; g_lastcaps = caps; g_lastkana = kana; g_lastboost = g_boost_fn ? g_boost_fn() : false; g_lasttb = g_tbar_fn ? g_tbar_fn() : false;
     if (g_vis) {
-        fill(PX, PY, PW, PH, 0x96000000u);
+        fill(PX, PY, PW, PH, ovs::SHEET);
         for (int i = 0; i < kbt::g_nkeys; i++) {
             const kbt::Key & k = kbt::g_keys[i]; int x = key_x(i), y = key_y(i), w = key_w(i), h = key_h(i);
             bool on = (k.kind == kbt::K_MOD && g_latch[i]) || g_pressed[i] || (k.kind == kbt::K_TOG && ((k.kbd == (int)KBD_capslock && caps) || (k.kbd == (int)KBD_kana && kana)));
-            uint32_t face = on ? 0xF0FFC000u : 0xD0283050u, edge = on ? 0xFFFFFFFFu : 0xE0A0A8C0u, fg = on ? 0xFF000000u : 0xFFFFFFFFu;
-            fill(x, y, w, h, edge); fill(x + 1, y + 1, w - 2, h - 2, face);
-            int tw = ov::tw(k.label); cv.clip(x + 1, y + 1, w - 2, h - 2); ov::text(cv, x + (w - tw) / 2, y + (h - 16) / 2, k.label, fg); cv.unclip();
+            const ovs::Look & lk = on ? ovs::KEYLIT : ovs::KEY; const uint32_t fg = lk.ink; plate(x, y, w, h, lk);
+            const char * lb = kbt::dosname(k.label); int tw = ov::tw(lb); cv.clip(x + 1, y + 1, w - 2, h - 2); ov::text(cv, x + (w - tw) / 2, y + (h - 16) / 2, lb, fg); cv.unclip();
         }
     }
     for (int s = 0; s < NSLOT; s++) {   /* 버튼 줄: 켜짐(키보드 보임·배속 중·누르는 중)은 밝게 반전 */
         if (!slot_shown(s)) continue;
         int x, y, bw, bh; ov_rect(s, x, y, bw, bh);   /* E2R */
         bool on = slot_lit(s) || g_down_slot == s;
-        uint32_t face = on ? 0xFFFFC000u : 0xF0202840u, edge = on ? 0xFFFFFFFFu : 0xF0C0C8E0u, ink = on ? 0xFF000000u : 0xFFFFFFFFu;
-        fill(x, y, bw, bh, edge); fill(x + 1, y + 1, bw - 2, bh - 2, face);   /* E2R */
+        const ovs::Look & lk = on ? ovs::LIT : ovs::BTN; const uint32_t ink = lk.ink; plate(x, y, bw, bh, lk);
         g_tx = x; g_ty = y; g_tk = ov_k(); icon(s, x, y, ink); g_tk = 256;   /* E2R, t848: 아이콘도 같은 배율 */
         if ((s == OV_LOAD || s == OV_TBAR) && s == g_lp_slot && g_lp_on) { int w = (int)((now_() - g_lp_t0)   /* E2R */
             * (unsigned)(bw - 4) / LP_MS); if (w > bw - 4) w = bw - 4;
@@ -69,7 +48,7 @@ static void rebuild(void) {
         ctlzone::Rect cr[ctlzone::NKEYS]; ctlzone::layout(cr);
         for (int i = 0; i < ctlzone::NKEYS; i++) {
             bool on = ctlzone::g_down[i] != 0;
-            uint32_t face = on ? 0xFFFFC000u : 0xA0202840u, edge = on ? 0xFFFFFFFFu : 0xF0C0C8E0u, fg = on ? 0xFF000000u : 0xFFFFFFFFu;
+            const ovs::Look & lk = on ? ovs::LIT : ovs::BTN; const uint32_t face = lk.face, edge = lk.edge, fg = lk.ink;
             fill(cr[i].x, cr[i].y, cr[i].w, cr[i].h, edge);
             fill(cr[i].x + 1, cr[i].y + 1, cr[i].w - 2, cr[i].h - 2, face);
             int tw = ov::tw(ctlzone::LABELS[i]);

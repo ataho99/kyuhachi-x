@@ -3,9 +3,9 @@
  * Kyuhachi's own screens (never in the in-game pause menu or the game picture). Pure function of time: no state, no allocation.
  * kx-nova 2: visible on Nova -- 2-3 px dots, normal level ~59% of white (far layer 70% of that), 100-150 dots, normal speed moves
  * within a 3 s look. Text and selection bars stay opaque, so dots never cover letters; boxes dim the dots behind them to 70%.
- * kx-bg 2: 13 entries (0 off, 1-4 dot effects, 5-12 dot/line effects of the old demo scene). The effect page previews the cursor row. */
+ * kx-bg 2: 14 entries (0 off, 1-4 dot effects, 5-12 dot/line effects of the old demo scene, 13 snow). The effect page previews the cursor row. */
 namespace bgx {
-static const int MAXN = 160, NOISEN = 300, NFX = 13;
+static const int MAXN = 160, NOISEN = 300;   /* NFX = kh_ui.h */
 static inline uint32_t hash(uint32_t x) { x ^= x >> 16; x *= 0x7feb352du; x ^= x >> 15; x *= 0x846ca68bu; x ^= x >> 16; return x; }
 static inline uint32_t sc(uint32_t col, int lv) {   /* menu colour scaled to lv/255 */
     return ((((col >> 16) & 255u) * lv / 255u) << 16) | ((((col >> 8) & 255u) * lv / 255u) << 8) | ((col & 255u) * lv / 255u);
@@ -58,6 +58,23 @@ static inline void fx_rain(Canvas & c, int LC, double k, double t) {   /* fallin
         const double y = std::fmod((double)((h >> 16) % (uint32_t)span) + t * v, (double)span) - 20.0;
         for (int s = 0; s < 4; s++) dot(c, x, (int)y - s * 3, 2, sc(i % 4 == 0 ? CY : WH, LC * (4 - s) / 4));
     }
+}
+static inline void fx_snow(Canvas & c, int L, double k, double t) {   /* 눈: 먼 것은 작고 흐리고 느리게, 가까운 것은 눈꽃 모양으로. 저마다 좌우로 살랑이고, 한 번 다 내리면 딴 자리에서 다시 내린다 */
+    static const int CN[3] = { 64, 38, 16 }, LV[3] = { 45, 72, 100 }; static const double V0[3] = { 13.0, 24.0, 40.0 }, VR[3] = { 7.0, 10.0, 14.0 }, AM[3] = { 5.0, 9.0, 15.0 };
+    const double span = (double)c.h + 16.0;
+    for (int ly = 0; ly < 3; ly++)
+        for (int i = 0; i < CN[ly]; i++) {
+            const uint32_t h = hash((uint32_t)i * 5059u + (uint32_t)ly * 1931u + 29u); const double ph = (double)((h >> 4) & 1023u) / 1024.0;
+            const double q = (double)(h >> 16) / 65536.0 + t * k * (V0[ly] + VR[ly] * ph) / span; const uint32_t n = (uint32_t)q;
+            const int y = (int)((q - (double)n) * span) - 8;
+            const int x = (int)(hash(h + n * 7927u) % (uint32_t)c.w) + (int)(std::sin(t * k * (0.5 + 0.5 * ph) + ph * 6.2831853) * AM[ly]);
+            const uint32_t col = sc(WH, L * LV[ly] / 100);
+            if (ly == 0) dot(c, x, y, 2, col);
+            else if (ly == 1) { hln(c, x - 1, y, 4, 2, col); hln(c, x, y - 1, 2, 4, col); }   /* 모를 깎은 4x4 */
+            else { const uint32_t dm = sc(WH, L * 55 / 100); hln(c, x - 4, y, 9, 1, col); vln(c, x, y - 4, 9, col);   /* 눈꽃: 십자 + 흐린 대각선 */
+                for (int s = 1; s <= 3; s++) { c.set(x - s, y - s, dm); c.set(x + s, y - s, dm); c.set(x - s, y + s, dm); c.set(x + s, y + s, dm); }
+                hln(c, x - 1, y - 1, 3, 3, col); }
+        }
 }
 static inline void fx_speed(Canvas & c, int LC, double k, double t) {   /* horizontal speed lines in three depth layers */
     static const double V[3] = { 30.0, 60.0, 110.0 }; static const int LN[3] = { 14, 24, 40 };
@@ -133,6 +150,7 @@ static inline void draw(Canvas & c, const Settings & s, int ms, int fxo = -1) {
     else if (fx == 9) fx_rain(c, LC, SK[sp], t);
     else if (fx == 10) fx_speed(c, LC, SK[sp], t);
     else if (fx == 11) fx_plasma(c, LC, SK[sp], t);
-    else fx_moire(c, LC, SK[sp], t);
+    else if (fx == 12) fx_moire(c, LC, SK[sp], t);
+    else fx_snow(c, L, SK[sp], t);
 }
 }

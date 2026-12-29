@@ -7,6 +7,7 @@
  * NOTE: no Korean string literals in this file (prebuild check2 gate).
  */
 #include <cstdio>
+#include <cstdint>
 #include <string>
 #include <vector>
 #include "platform/plat.h"
@@ -17,7 +18,7 @@ namespace khfsrc {
 
 enum Kind { SILENT, G01, G02, SIDE };
 
-struct Sidecar { std::string path; std::string from; };
+struct Sidecar { std::string path; std::string from; std::string bad; };   /* bad = 이름은 맞는데 크기가 달라 못 쓴 옆 글꼴 (K-372 알림용) */
 
 /* path -> compare stem: strip directory and extension (DB rule). */
 static std::string stem_of(const std::string &b) {
@@ -28,13 +29,27 @@ static std::string stem_of(const std::string &b) {
     return t;
 }
 
-/* anex86 BMP check, same rule as gh_font_bmp_ok (524350 B, plat::find_a). */
-static bool bmp_ok(const std::string &p) {
-    if (p.empty()) return false;
-    bool ok = false;
-    if (!plat::find_a(p, [&](const plat::DirEnt &e) { ok = !e.is_dir && e.size_hi == 0 && e.size_lo == 524350u; return false; })) return false;
-    return ok;
+/* K-374: 옆 글꼴은 진짜 글꼴만 받는다 — 크기가 524350/524352 이고 머리가 BM·2048×2048(부호 무시)·1bpp 일 때만.
+ * (팩의 524350짜리 332개 전부 이 검사를 통과함을 셈 — scan_pack_bmp.py) */
+static bool bmp_header_ok(const std::string &p) {
+    FILE * f = fopen(p.c_str(), "rb"); if (!f) return false;
+    uint8_t h[62]; size_t n = fread(h, 1, sizeof h, f); fclose(f);
+    if (n < 62 || h[0] != 'B' || h[1] != 'M') return false;
+    auto rd32 = [](const uint8_t * q) { return (int32_t)((uint32_t)q[0] | ((uint32_t)q[1] << 8) | ((uint32_t)q[2] << 16) | ((uint32_t)q[3] << 24)); };
+    const int32_t w = rd32(h + 18), ht = rd32(h + 22);
+    const int bpp = h[28] | (h[29] << 8);
+    return w == 2048 && (ht == 2048 || ht == -2048) && bpp == 1;
 }
+static int bmp_state(const std::string &p) {   /* 0 없음/글꼴 아님(조용히) 1 글꼴 2 있음·글꼴 아님(알림 대상) */
+    if (p.empty()) return 0;
+    uint64_t sz = 0; bool exists = false;
+    if (!plat::find_a(p, [&](const plat::DirEnt &e) { if (!e.is_dir) { exists = true; sz = ((uint64_t)e.size_hi << 32) | e.size_lo; } return false; })) return 0;
+    if (!exists) return 0;
+    if ((sz == 524350 || sz == 524352) && bmp_header_ok(p)) return 1;
+    if (sz >= 500000 && sz <= 540000) return 2;   /* 글꼴과 비슷한 크기일 때만 알린다 (화면 그림 768054 등은 조용히) */
+    return 0;
+}
+static bool bmp_ok(const std::string &p) { return bmp_state(p) == 1; }
 
 static bool fam_g01(const std::vector<std::string> &names) {
     for (size_t i = 0; i < names.size(); i++)
@@ -67,8 +82,11 @@ static Sidecar find_sidecar(const std::vector<std::string> &disks, const std::st
                 cp.push_back(abs2 ? dd + "\\" + st + ".bmp" : imgdir + "\\" + dd + "\\" + st + ".bmp");
             }
         }
-        for (size_t ci = 0; ci < cp.size(); ci++)
-            if (bmp_ok(cp[ci])) { r.path = cp[ci]; r.from = disks[bi]; break; }
+        for (size_t ci = 0; ci < cp.size(); ci++) {
+            const int st = bmp_state(cp[ci]);
+            if (st == 1) { r.path = cp[ci]; r.from = disks[bi]; break; }
+            if (st == 2 && r.bad.empty()) r.bad = cp[ci];
+        }
     }
     return r;
 }

@@ -118,9 +118,9 @@ old_t10 = ('# K-014c t10 추가 목록: t137 all_t10 첫토큰에서 제외 25�
     + '\nwc -l "$B/t10add.list"')
 rep(old_t10, prep.rstrip("\n") + '\nwc -l "$B/t10add.list"')
 rep('grep -v -e "hardware/vga_draw.cpp" -e "hardware/vga_pc98_cg.cpp" "$T9/srcs_core.txt" > "$B/core.list"',
-    'cp "$B/k015s2_core.list" "$B/core.list"\n[ "$(wc -l < "$B/core.list")" = 159 ] || { echo "거부: core.list 159 아님"; exit 3; }')
+    'cp "$B/k015s2_core.list" "$B/core.list"\n[ "$(wc -l < "$B/core.list")" = 126 ] || { echo "거부: core.list 126 아님"; exit 3; }')
 rep('grep -v -e "/ints/bios.cpp" -e "/hardware/mixer.cpp" "$T9/srcs_extra.txt" > "$B/extra.list"',
-    'cp "$B/k015s2_extra.list" "$B/extra.list"\n[ "$(wc -l < "$B/extra.list")" = 61 ] || { echo "거부: extra.list 61 아님"; exit 3; }')
+    'cp "$B/k015s2_extra.list" "$B/extra.list"\n[ "$(wc -l < "$B/extra.list")" = 57 ] || { echo "거부: extra.list 57 아님"; exit 3; }')
 rep('xargs -P 8 -I{} bash -c \'one_pz {}\' < "$T11/png_zlib_srcs.txt" | sort -k2 > "$B/res_pz.txt" || true',
     'xargs -P 8 -I{} bash -c \'one_pz {}\' < "$B/k015s2_pz.list" | sort -k2 > "$B/res_pz.txt" || true')
 open(p, "w", encoding="utf-8", newline="").write(s)
@@ -223,7 +223,9 @@ cmd = 'timeout 1200 $CXX28 -std=c++17 -x c++ -c -fPIC -O3 -w -ferror-limit=0 -D_
 block = ('echo "-- K-130 core mirrors";\n'
  + cmd + ' "$W/core_mirror/cpu_K128.cpp" -o "$B/obj/cpu.cpp.o" > "$B/log/cpu.cpp.log" 2>&1; echo "K130 cpu rc=$?";\n'
  + cmd + ' "$W/core_mirror/hardware/pc98_fm_K127.cpp" -o "$B/obj/pc98_fm.cpp.o" > "$B/log/pc98_fm.cpp.log" 2>&1; echo "K130 pc98_fm rc=$?";\n'
- + 'grep -a -q "HOST AVSHOOK" "$B/obj/pc98_fm.cpp.o" || { echo "거부: K130 pc98_fm 미러 obj 아님"; exit 3; };\n')
+ + 'grep -a -q "HOST AVSHOOK" "$B/obj/pc98_fm.cpp.o" || { echo "거부: K130 pc98_fm 미러 obj 아님"; exit 3; };\n'
+ + cmd + ' "$W/core_mirror/hardware/ide_K118.cpp" -o "$B/obj/ide.cpp.o" > "$B/log/ide.cpp.log" 2>&1; echo "K408 ide rc=$?";\n'
+ + 'grep -a -q "ide after load" "$B/obj/ide.cpp.o" || { echo "거부: K408 ide 미러 obj 아님"; exit 3; };\n')
 s = s.replace(anchor, block + anchor)
 open(p, "w", encoding="utf-8", newline="").write(s)
 print("shim K130 mirrors ok")
@@ -329,13 +331,17 @@ def rep(old, new, n=1):
     global s
     assert s.count(old) == n, "anchor x%d 아님: %s" % (n, old[:70])
     s = s.replace(old, new)
-anchor = 'cp "$B/k015s2_core.list" "$B/core.list"\n[ "$(wc -l < "$B/core.list")" = 159 ] || { echo "거부: core.list 159 아님"; exit 3; }'
+anchor = 'cp "$B/k015s2_core.list" "$B/core.list"\n[ "$(wc -l < "$B/core.list")" = 126 ] || { echo "거부: core.list 126 아님"; exit 3; }'
 swap = anchor + '\n' + '\n'.join([
 'echo "-- K-093b E_Exit swap (0021 패치 사본 컴파일, dir镜像)";',
 'grep -q "misc/support.cpp$" "$B/k015s2_core.list" || { echo "거부: support.cpp 없음"; exit 3; };',
 'sed -i "s|.*misc/support.cpp|$B/core_gen/misc/support.cpp|" "$B/k015s2_core.list";',
+'grep -q "dos/dos_programs.cpp$" "$B/k015s2_core.list" || { echo "거부: dos_programs.cpp 없음"; exit 3; };',
+'sed -i "s|.*dos/dos_programs.cpp|$B/core_gen/dos/dos_programs.cpp|" "$B/k015s2_core.list";',   # K-398: 0023
 'grep -q "debug/debug_gui.cpp$" "$B/k015s2_extra.list" || { echo "거부: debug_gui.cpp 없음"; exit 3; };',
 'sed -i "s|.*debug/debug_gui.cpp|$B/core_gen/debug/debug_gui.cpp|" "$B/k015s2_extra.list";',
+'grep -q "hardware/adlib.cpp$" "$B/k015s2_extra.list" || { echo "거부: adlib.cpp 없음"; exit 3; };',
+'sed -i "s|.*hardware/adlib.cpp|$B/core_gen/hardware/adlib.cpp|" "$B/k015s2_extra.list";',   # K-397: 0022
 'cp "$B/k015s2_core.list" "$B/core.list";',
 'cp "$B/k015s2_extra.list" "$B/extra.list";',
 'echo "k093b swap core_gen=$(grep -h -c core_gen "$B/core.list" "$B/extra.list" | paste -sd+)";'])
@@ -359,7 +365,9 @@ new = (old + '\n'
  '[ "$(ls "$B/build/andstage/app/src/main/assets/kha/music" | wc -l)" = "10" ] || { echo "거부: music 10개 아님"; exit 3; }\n'
  'if [ -d "$B/build/andstage/app/src/main/assets/kha/rhythm" ]; then mv "$B/build/andstage/app/src/main/assets/kha/rhythm" "$B/build/andstage_rhythm_removed_$(date +%H%M%S)"; fi\n'   # K-137: YM2608 rhythm samples are not shipped
  'mkdir -p "$B/build/andstage/app/src/main/assets/licenses"\n'
- 'cp "$W/licenses/"* "$B/build/andstage/app/src/main/assets/licenses/"')
+ 'cp "$W/licenses/"* "$B/build/andstage/app/src/main/assets/licenses/"\n'
+ 'cp "$W/LICENSE" "$W/NOTICE.md" "$B/build/andstage/app/src/main/assets/licenses/"\n'
+ 'if ! grep -q "KH_OTHER_MACHINES = true" "$W/src/settings/kh_machines.h"; then (cd "$B/build/andstage/app/src/main/assets/licenses" && rm -f PC88Behavior_LICENSE_MIT.txt QUASI88_LICENSE_BSD-3-Clause.txt && grep -v "^| QUASI88-libretro\\|^| PC88Behavior compatible ROM" "$W/NOTICE.md" > NOTICE.md); fi')   # K-397: 앱 안에 GPL 글과 NOTICE
 s = s.replace(old, new)
 open(p, "w", encoding="utf-8", newline="").write(s)
 print("shim K109 music ok")
@@ -414,8 +422,24 @@ PYEOFK164
   # K-015-s6: T0는 NTFS 시계로 — WSL date는 NTFS보다 수십 초 앞서 복원 .o가 T0보다 "늙어" 보여 MISS 판정이 흔들림(s2·g). 방금 만든 PIPE의 mtime을 기준(NTFS 도메인)으로 쓴다.
   T0=$(stat -c %Y "$PIPE")
   echo "T0=$T0 (stat $PIPE)"
+  # K-409: ccache. 판마다 엔진을 처음부터 다시 컴파일하던 것(20분). 판 이름이 든 build/<TAG>_and 가 -I/-include/#include 에 들어가면 하나도 안 맞으므로,
+  # WSL 안의 늘 같은 이름(cur)을 그 폴더로 이어 두고 파이프라인에는 그 이름만 보여 준다. 헤더 내용까지 견주므로 헤더만 고쳐도 쓰는 파일은 다시 컴파일된다. 끄기: KH_NOCCACHE=1
+  if [ -z "${KH_NOCCACHE:-}" ] && command -v ccache >/dev/null; then
+    KC="$HOME/kh_ccache"; mkdir -p "$KC/bin" "$KC/dir" "$B"; exec 9>"$KC/lock"
+    if flock -n 9; then
+      export CCACHE_DIR="$KC/dir" CCACHE_MAXSIZE=4G CCACHE_COMPILERCHECK=content CCACHE_SLOPPINESS= CCACHE_LOGFILE= ; ln -sfn "$B" "$KC/cur"
+      RB=$(grep -m1 '^NDK=' "$PIPE" | cut -d= -f2- | tr -d '"'); eval "RB=$RB"; RB="$RB/toolchains/llvm/prebuilt/linux-x86_64/bin"
+      printf '#!/bin/sh\nexec ccache "%s/clang++" --target=aarch64-linux-android28 "$@"\n' "$RB" > "$KC/bin/cxx28"
+      printf '#!/bin/sh\nexec ccache "%s/clang" --target=aarch64-linux-android28 "$@"\n' "$RB" > "$KC/bin/cc28"
+      printf '#!/bin/sh\nexec ccache "%s/clang" --target=aarch64-linux-android21 "$@"\n' "$RB" > "$KC/bin/cxx21"; chmod +x "$KC"/bin/*
+      sed -i -e "s|^B=\"\$W/build/${TAG}_and\"\$|B=\"$KC/cur\"|" -e "s|^CXX28=.*|CXX28=\"$KC/bin/cxx28\"|" -e "s|^CC28=.*|CC28=\"$KC/bin/cc28\"|" -e "s|^CXX21=.*|CXX21=\"$KC/bin/cxx21\"|" -e "s|xargs -P 8 |xargs -P 12 |" "$PIPE" 2>/dev/null
+      grep -q "^B=\"$KC/cur\"" "$PIPE" && grep -q "^CXX28=\"$KC/bin/cxx28\"" "$PIPE" || fail "ccache 심 실패" 2
+      ccache -z >/dev/null; echo "ccache on: $(ccache -V | head -1) dir=$KC/dir"
+    else echo "ccache 건너뜀: 다른 굽기가 쓰는 중"; fi
+  fi
   bash "$PIPE" all 2>&1 | tr -d '\r'
   RC_BUILD=${PIPESTATUS[0]}
+  [ -n "${CCACHE_DIR:-}" ] && { ccache -s 2>/dev/null | grep -iE 'hits|misses|size' | tr '\n' ' '; echo; }
   echo "== pipeline rc=$RC_BUILD"
   [ "$RC_BUILD" = "0" ] || fail "파이프라인 rc=$RC_BUILD" 1
   T1=$(stat -c %Y "$B" 2>/dev/null || date +%s)
@@ -424,17 +448,23 @@ PYEOFK164
   [ -s "$APK" ] || fail "APK 없음 $APK" 1
 
   echo "-- ⑤ 새 컴파일 확인 (MISS면 .o mtime ≥ T0·SKIP 0, HIT면 키 적중+libcore 0)"
+  # K-408: 링크 도구가 없는 함수를 빈 껍데기로 채우므로, 우리 함수가 거기 끼면 고침이 조용히 빠진다
+  if grep -E '^_Z[0-9]+(kh|gh|k[0-9])|^(kh|gh)_' "$B/stub_syms.txt"; then fail "우리 함수가 빈 껍데기로 채워짐(위 이름)" 1; fi
   ONEW=$(find "$B/obj" -name '*.o' -newermt "@$T0" | wc -l)
   OALL=$(ls "$B/obj/"*.o 2>/dev/null | wc -l)
   echo "obj new=$ONEW all=$OALL"
   [ "$OALL" -gt 0 ] || fail ".o 없음" 1
+  # K-398: 못 구운 파일은 껍데기로 채워져 조용히 지나간다. 실패한 것이 있거나 개수가 다르면 여기서 멈춘다
+  NBAD=$(grep -hE '^[1-9][0-9]* /' "$B"/res_*.txt 2>/dev/null | tee /dev/stderr | wc -l)
+  [ "$NBAD" = 0 ] || fail "못 구운 파일 $NBAD개 (위 줄)" 1
+  [ "$OALL" = "308" ] || fail ".o $OALL개 (기대 308)" 1
   # WSL 시계가 NTFS보다 수십 초 앞서(touch 복원본이 T0보다 늙어 보임, s2 기지) HIT 때는 mtime 비교를 쓰지 않는다
   NSKIP=$(grep -h '^SKIP' "$B"/res_*.txt 2>/dev/null | wc -l)
   echo "SKIP=$NSKIP"
   if [ -f "$B/.libcore_hit" ]; then
     echo "-- K015s3 cache-HIT 경로: libcore는 SKIP(재사용), APP/MIDI는 새 컴파일"
-    [ "$OALL" = "357" ] || fail "캐시 적중인데 .o $OALL개 (기대 357=327+munt30)" 1
-    [ "$ONEW" = "357" ] || echo "주의: 새 .o $ONEW개 (기대 357, mtime 판정은 참고만)"
+    [ "$OALL" = "308" ] || fail "캐시 적중인데 .o $OALL개 (기대 308=278+munt30, K-397: WIN 줄 16 · K-398: NONE 줄 33 뺌)" 1
+    [ "$ONEW" = "308" ] || echo "주의: 새 .o $ONEW개 (기대 308, mtime 판정은 참고만)"
     NCORE0=$(grep -h '^0 ' "$B"/res_coreA.txt "$B"/res_coreB.txt "$B"/res_extra.txt "$B"/res_pz.txt "$B"/res_t10.txt 2>/dev/null | wc -l)
     echo "libcore compiled=$NCORE0 (기대 0)"
     [ "$NCORE0" = "0" ] || fail "캐시 적중인데 libcore 컴파일 $NCORE0건" 1
@@ -523,6 +553,9 @@ echo "-- ⑤ compare_zz19"
   echo "== compare rc=$RC_CMP"
   [ "$RC_CMP" = "0" ] || fail "compare rc=$RC_CMP" 1
 fi
+
+# K-399: things we decided not to ship must not be in the finished APK
+python3 "$W/tools/not_shipped/check_not_shipped.py" "$APK" || { echo "거부: 싣지 않기로 한 것이 APK 에 들어 있음"; exit 5; }
 
 echo "-- ⑥ 요약"
 {

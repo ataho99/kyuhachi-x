@@ -1,0 +1,6 @@
+# K055 fluid prebuilt hash manifest 2026-12-11T09:22:05+09:00
+fluidsrc df89ef41e678764697c5a18dfcbc78f55ecc24c7604fc2d4fc16d0f588dfb3be third_party/fluidsynth/CMakeLists.txt
+fluidopts 7b7bbb315bd8d520791a4a45e3f37bd5c3229e2259344ce41d5966943084ca7f tools/fluid_opts.txt
+ndk 27.2.12479018 /home/gfcraig/android-sdk/ndk/27.2.12479018/source.properties
+built 2026-12-11T09:22:05+09:00 TAG=K171b
+lib 94b6d45937aa535573e6b004fa1f04be9c0937108d4f06066f64bd51f8c40653

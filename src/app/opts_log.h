@@ -7,6 +7,16 @@ static std::string gh_mixed_u8(const char * s, int n) {
     while (i < n) {
         unsigned char c = (unsigned char)s[i];
         if (c < 0x80) { o += (char)c; i++; continue; }
+        {   /* K-412: look at the whole run of 8-bit bytes first. Two letters of a system name can look like one letter of UTF-8 in the middle ("드래" -> "?巡") */
+            int e = i; while (e < n && (unsigned char)s[e] >= 0x80) e++;
+            auto u3 = [&](int k) { return k + 2 < e && (((unsigned char)s[k]) & 0xF0) == 0xE0 && cont(k + 1) && cont(k + 2); };
+            auto u2 = [&](int k) { return k + 1 < e && (((unsigned char)s[k]) & 0xE0) == 0xC0 && cont(k + 1); };
+            int k = i; while (k < e) { if (u3(k)) k += 3; else if (u2(k)) k += 2; else break; }
+            if (k == e) { o.append(s + i, e - i); i = e; continue; }   /* all UTF-8 */
+            auto mark = [&](int q) { const unsigned char a = (unsigned char)s[q], b = (unsigned char)s[q + 1]; return (a == 0xE3 && b == 0x80) || (a == 0xE2 && b >= 0x80 && b <= 0x9F); };   /* 「 」 → … written by us around a system name */
+            int b0 = i, b1 = e; while (u3(b0) && mark(b0)) b0 += 3; while (b1 - 3 >= b0 && u3(b1 - 3) && mark(b1 - 3)) b1 -= 3;
+            std::string u; if (b0 < b1 && plat::acp_bytes_to_u8(s + b0, b1 - b0, u) && u.find("\xEF\xBF\xBD") == std::string::npos && u.find('?') == std::string::npos) { o.append(s + i, b0 - i); o += u; o.append(s + b1, e - b1); i = e; continue; }
+        }
         if ((c & 0xF0) == 0xE0 && cont(i + 1) && cont(i + 2)) { o.append(s + i, 3); i += 3; continue; }
         if (c == 0xC2 && i + 1 < n && (unsigned char)s[i + 1] == 0xB7 && (i == 0 || s[i - 1] == ' ') && (i + 2 >= n || s[i + 2] == ' ')) { o.append(s + i, 2); i += 2; continue; }
         int j = i; while (j < n && (unsigned char)s[j] >= 0x80) { if ((((unsigned char)s[j]) & 0xF0) == 0xE0 && cont(j + 1) && cont(j + 2) && j > i) break; j++; }
@@ -142,6 +152,8 @@ static bool gh_parse_inject(const std::string & path) {
 static std::string gh_mapfield(const std::string & map, const std::string & nm) {   /* "…,nm:xx,…" 의 xx */
     std::string k = "," + nm + ":"; size_t p = map.find(k); if (p == std::string::npos) return std::string(); p += k.size(); size_t e = map.find(',', p); return map.substr(p, e == std::string::npos ? std::string::npos : e - p);
 }
+bool kh_cda_stuck(unsigned ms);   /* core_mirror/dos/cdrom_image_K316.cpp */ static void gh_pair_finish(const std::string & p, bool log = true); static void gh_autosave(void); static void gh_autosave_leave(const char * why); static bool gh_play_commit(void);
+static std::string gh_slot_n(int gi, int slot); static std::string gh_slot_r(int gi, int slot); static void gh_refresh_game_slots(int gi); static bool gh_do_save(const std::string & path, bool test_extract); static bool gh_do_load(const std::string & path);
 static void gh_inj_run(const GInj & g, unsigned since) {
     const std::vector<std::string> & a = g.a; const std::string & c = a[0];
     static unsigned inj_ax = 0; if (!(c == "caxis" && (++inj_ax % 500) != 1)) gh_log("INJECT t=%u %s%s%s%s%s%s", since, c.c_str(), a.size() > 1 ? " " : "", a.size() > 1 ? a[1].c_str() : "", a.size() > 2 ? " " : "", a.size() > 2 ? a[2].c_str() : "", a.size() > 3 ? " ..." : "");
@@ -157,8 +169,20 @@ static void gh_inj_run(const GInj & g, unsigned since) {
         const unsigned long pa = strtoul(a[1].c_str(), NULL, 0);
         if (pa >= 0x1000000ul) { gh_log("INJECT peek 범위 밖 addr=%s", a[1].c_str()); return; }
         gh_log("INJECT peek t=%u addr=%06lx val=%04x", since, pa, (unsigned)mem_readw((PhysPt)pa)); return; }
+    if ((c == "slotsave" || c == "slotload") && a.size() >= 2) { const int n = atoi(a[1].c_str()); const std::string f = c == "slotsave" ? gh_slot_n(gApp.cur_game, n) : gh_slot_r(gApp.cur_game, n); const bool ok = c == "slotsave" ? gh_do_save(f, false) : gh_do_load(f); gh_log("INJECT %s %d %s %s", c.c_str(), n, f.c_str(), ok ? "OK" : "FAIL"); return; }   /* K-411 test: what the menu does */
+    if (c == "slotls") { gh_refresh_game_slots(gApp.cur_game); for (int i = 0; i < 10; i++) gh_log("INJECT slot %d used=%d %s", i, gApp.ui_.games[gApp.cur_game].slot[i].used ? 1 : 0, gh_slot_r(gApp.cur_game, i).c_str()); return; }
+    if (c == "autosave") { gh_log("INJECT autosave"); gh_autosave(); return; }   /* K-409 시험: 메인 메뉴로 나갈 때와 같은 저장 */
+    if (c == "winshot") {   /* K-369 test-only: 창 그대로(GL) 캡처 요청 — headless 검사 없이 present 스레드가 받는다 */
+        std::string dir = aw::u8_to_acp(gApp.exedir) + "\\winshots"; plat::mkdir(dir.c_str());
+        char b_[700]; snprintf(b_, sizeof b_, "%s\\win_%llu.png", dir.c_str(), (unsigned long long)since);
+        snprintf(gApp.shot_path, sizeof gApp.shot_path, "%s", b_); gApp.shot_w = gApp.shot_h = 0; gApp.shot_crop = 0; gApp.shot_req = 1;
+        gh_log("INJECT winshot req %s", b_); return; }
     if (c == "log") { std::string t; for (size_t i = 1; i < a.size(); i++) t += (i > 1 ? " " : "") + a[i]; gh_log("INJECT-LOG %s", t.c_str()); return; }
+if (c == "kh88swap" && a.size() >= 3) { std::string pp_ = aw::u8_to_acp(a[2]); bool ok = kh88_menu_swap(a[1] == "B" || a[1] == "b" ? 1 : 0, pp_.c_str()); gh_log("INJECT kh88swap drive=%s -> %d", a[1].c_str(), (int)ok); return; }   /* K-359 test hook (inject path is UTF-8) */
+if (c == "restart") { std::string rent = gApp.stage_entry.empty() ? prof::g_entry_req : gApp.stage_entry; gh_log("INJECT restart (A_RESTART same path) entry='%s' id='%s'", rent.c_str(), (gApp.cur_game >= 0 && gApp.cur_game < (int)gApp.ui_.games.size()) ? gApp.ui_.games[gApp.cur_game].id.c_str() : "-"); gApp.inwin_target = rent; gApp.inwin_req = 1; GH_QUITSET(); return; }   /* K-362: same code as menu A_RESTART (menu_boot.h) */
+if (c == "switchto" && a.size() >= 2) { gApp.inw_sel_id = a[1]; gApp.inwin_req = 3; GH_QUITSET(); gh_log("INJECT switchto (FE kind=3) id='%s'", a[1].c_str()); return; }   /* K-362 */
     if (c == "mm" && a.size() >= 3) { SDL_Event e; SDL_zero(e); e.type = SDL_MOUSEMOTION; e.motion.xrel = atoi(a[1].c_str()); e.motion.yrel = atoi(a[2].c_str()); SDL_PushEvent(&e); return; }
+    if (c == "finger" && a.size() >= 5) { SDL_Event e; SDL_zero(e); e.type = a[2] == "d" ? SDL_FINGERDOWN : a[2] == "u" ? SDL_FINGERUP : SDL_FINGERMOTION; e.tfinger.fingerId = atoi(a[1].c_str()); e.tfinger.x = (float)atof(a[3].c_str()); e.tfinger.y = (float)atof(a[4].c_str()); SDL_PushEvent(&e); return; }   /* K-420 test-only */
     if (c == "mb" && a.size() >= 3) { SDL_Event e; SDL_zero(e); bool d = a[2] != "0"; e.type = d ? SDL_MOUSEBUTTONDOWN : SDL_MOUSEBUTTONUP; e.button.button = a[1] == "r" ? SDL_BUTTON_RIGHT : SDL_BUTTON_LEFT; e.button.state = d ? SDL_PRESSED : SDL_RELEASED; SDL_PushEvent(&e); return; }
     if (c == "key" && a.size() >= 3) { SDL_Keycode k = SDL_GetKeyFromName(a[1].c_str()); if (k == SDLK_UNKNOWN) return; SDL_Event e; SDL_zero(e); bool d = a[2] != "0"; e.type = d ? SDL_KEYDOWN : SDL_KEYUP; e.key.keysym.sym = k; e.key.keysym.scancode = SDL_GetScancodeFromKey(k); if (a.size() >= 4 && a[3] == "ctrl") e.key.keysym.mod = KMOD_LCTRL; e.key.state = d ? SDL_PRESSED : SDL_RELEASED; SDL_PushEvent(&e); return; }
     if (c == "dbcheck" && a.size() >= 2) { SDL_JoystickGUID gu = SDL_JoystickGetGUIDFromString(a[1].c_str()); char * m = SDL_GameControllerMappingForGUID(gu);
@@ -166,7 +190,7 @@ static void gh_inj_run(const GInj & g, unsigned since) {
 #if SDL_VERSION_ATLEAST(2, 0, 14)
     if (c == "vpad" && a.size() >= 2) {
         { SDL_version lv; SDL_GetVersion(&lv); gh_log("INJECT SDL linked %d.%d.%d", (int)lv.major, (int)lv.minor, (int)lv.patch); }
-        int idx = SDL_JoystickAttachVirtual(SDL_JOYSTICK_TYPE_UNKNOWN, 6, 15, 1); if (idx < 0) { gh_log("INJECT vpad attach FAIL: %s", SDL_GetError()); return; }
+        int idx = SDL_JoystickAttachVirtual(SDL_JOYSTICK_TYPE_UNKNOWN, 6, 20, 1); if (idx < 0) { gh_log("INJECT vpad attach FAIL: %s", SDL_GetError()); return; }
         gApp.vj_idx = idx; gApp.vj = SDL_JoystickOpen(idx); char gs[64] = "?"; SDL_JoystickGetGUIDString(SDL_JoystickGetDeviceGUID(idx), gs, sizeof gs);
         gh_log("INJECT vpad(%s) attached idx=%d guid=%s open=%d", a[1].c_str(), idx, gs, gApp.vj ? 1 : 0); gApp.vj_map.clear();
         if (a[1] != "unknown") {

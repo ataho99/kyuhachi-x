@@ -8,6 +8,7 @@
 #include <stdint.h>
 #include "keyboard.h"
 
+#include "input/kh_dosname.h"
 namespace kbt {
 enum Kind { K_NORM = 0, K_MOD = 1, K_TOG = 2 };   /* 일반 · 수식(탭 잠금) · 토글(CAPS·かな: 코어가 누를 때만 받음) */
 struct Key { const char * label; int kbd; int kbd_ibm; int x4, w4, row, rows; int kind; int scan; };

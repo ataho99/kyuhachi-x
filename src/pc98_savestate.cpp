@@ -15,7 +15,11 @@
 #include <string>
 #include <vector>
 
+#if !defined(_WIN32)
+#include <unistd.h>   /* K-379: fsync/fileno (POSIX 갈래) */
+#endif
 #include "dosbox.h"   /* SaveState, MachineType, MCH_PC98, extern machine */
+#include "dos_inc.h"  /* Drives */
 #include "mem.h"      /* MEM_TotalPages (memory.obj, 서브셋 내) */
 #include "logging.h"  /* LOG_MSG */
 
@@ -27,6 +31,8 @@
 
 /* T10 진단 카운터. 정의: pic.cpp.E (E 가 pic.obj 를 대체할 때만 존재). */
 extern unsigned g_pic_state_unknown_events;
+void kh_cda_state_absent(void);   /* core_mirror/dos/cdrom_image_K316.cpp */
+void kh_ide_state_absent(void);   /* ide_K118.cpp */
 
 namespace {
 
@@ -35,7 +41,19 @@ const uint32_t kFormatVersion = 3;   /* t53a(SF/F1): v3 = v2 + 빌드ID 문자�
                                       * v2(r011): 헤더 뒤 THMB 항목(저장 순간 640x400 PNG) 추가, TLB(호스트 포인터) 제외는 paging 사본 몫 */
 const uint32_t kStateAbi = 1;        /* 컴포넌트 구성·바이트 배치가 바뀌는 빌드에서만 올린다. 빌드ID 는 정보용(불러오기 판정에 쓰지 않음) */
 
-bool OptionalComp(const std::string &n) { return n == "pc98_video"; }   /* #634: absent in state files written by Android builds before t661 */
+/* "Joystick" came in with the IBM PC parts. Older PC-98 files do not have it. */
+bool OptionalComp(const std::string &n) { return n == "pc98_video" || n == "Joystick" || n == "cdaudio" || n == "cddrive"; }   /* #634: absent in state files written by Android builds before t661 */
+/* Parts that do not belong to the running machine are neither written nor applied.
+ *  PC-98 (Windows): no "Joystick", so new files keep the same table as before and still open in older builds. (Android always had it: unchanged.)
+ *  IBM PC: no "pc98_video" - its load rewrites the palette and the drawing set-up for a PC-98 screen. */
+static bool ForeignComp(const std::string &n) {
+    if (machine != MCH_PC98) return n == "pc98_video";
+#if defined(__ANDROID__)
+    return false;
+#else
+    return n == "Joystick";
+#endif
+}
 uint32_t g_crc_tab[256];
 bool g_crc_init = false;
 
@@ -129,7 +147,7 @@ bool BuildImage(std::vector<uint8_t> &out, const std::vector<Pc98StateDisk> &dis
     Put32(out, kFormatVersion);
     PutStr(out, GENSEI_BUILD_ID);
     Put32(out, kStateAbi);
-    Put32(out, (uint32_t)MCH_PC98);
+    Put32(out, (uint32_t)machine);   /* IBM PC: was MCH_PC98 */
     Put32(out, (uint32_t)MEM_TotalPages());
     Put32(out, (uint32_t)disks.size());
     for (size_t i = 0; i < disks.size(); i++) {
@@ -140,8 +158,10 @@ bool BuildImage(std::vector<uint8_t> &out, const std::vector<Pc98StateDisk> &dis
     /* THMB: 길이(u32, 0=없음) + PNG 바이트. 헤더 바로 뒤라 앞부분만 읽어 미리보기 가능 */
     if (thumb && !thumb->empty()) { Put32(out, (uint32_t)thumb->size()); out.insert(out.end(), thumb->begin(), thumb->end()); } else Put32(out, 0);
     CompMap &m = Registry();
-    Put32(out, (uint32_t)m.size());
+    uint32_t nc = 0; for (CompMap::iterator it = m.begin(); it != m.end(); ++it) if (!ForeignComp(it->first)) nc++;
+    Put32(out, nc);
     for (CompMap::iterator it = m.begin(); it != m.end(); ++it) {
+        if (ForeignComp(it->first)) continue;
         std::ostringstream ss(std::ios::binary);
         it->second->getBytes(ss);
         std::string bytes = ss.str();
@@ -205,6 +225,17 @@ bool ParseHeader(const uint8_t *buf, size_t len, Reader &r, const std::vector<Pc
     return true;
 }
 
+/* K-409: IBM PC only. The DOS component stores the host path of C: ("local directory <path>", char[256], twice: the mount string and DOS_Drive::info).
+ * If it differs from the live one the core unmounts C: and mounts the OLD path again - after the user moved the game folder (or on another machine) every
+ * file access then fails and in-game saves are lost. C: is mounted by us before the load, so keep the live mount: put the live string over the stored one. */
+void UseCurrentMount(std::string &d) {
+    static const char key[] = "local directory "; const size_t kl = sizeof(key) - 1;
+    if (!Drives[2] || std::strncmp(Drives[2]->GetInfo(), key, kl) != 0) return;
+    char cur[256]; std::memset(cur, 0, sizeof cur); std::strncpy(cur, Drives[2]->GetInfo(), sizeof cur - 1);
+    int n = 0; for (size_t at = d.find(key); at != std::string::npos && at + sizeof cur <= d.size(); at = d.find(key, at + sizeof cur)) if (std::memcmp(&d[at], cur, std::strlen(cur) + 1) != 0) { d.replace(at, sizeof cur, cur, sizeof cur); n++; }
+    if (n) LOG_MSG("PC98_SaveState: C: folder in the state differs, using the current one (%d place(s))", n);
+}
+
 bool ApplyImage(const uint8_t *buf, size_t len, const std::vector<Pc98StateDisk> &disks, std::string &err) {
     Reader r(buf, 0);
     std::string build; uint32_t ver = 0;
@@ -230,19 +261,25 @@ bool ApplyImage(const uint8_t *buf, size_t len, const std::vector<Pc98StateDisk>
     }
     /* t53a/F1: 컴포넌트 길이 표 비교 — 하나라도 어긋나면 아무것도 건드리기 전에 거부(상태 형식이 다른 저장). */
     for (CompMap::iterator it = m.begin(); it != m.end(); ++it) {
+        if (ForeignComp(it->first)) continue;
         std::map<std::string, std::string>::iterator f = entries.find(it->first);
         if (f == entries.end()) { if (OptionalComp(it->first)) continue; err = std::string("missing component entry: '") + it->first + "'"; return false; }
         /* 'Dos' is variable-length by design (open-file table), so equal length is not a format signal; the consumed-length check below still applies. */
-        if (it->first != "Dos" && f->second.size() != snap[it->first].size()) {
+        /* K-409: on IBM PC 'Vga' carries TempLine, whose size follows the current screen width (POD_Load_VGA_Draw re-allocates it), so a state saved in another video mode is not a format difference. PC-98 keeps the strict check. */
+        const bool var_ = it->first == "Dos" || (machine != MCH_PC98 && it->first == "Vga");
+        if (!var_ && f->second.size() != snap[it->first].size()) {
             std::ostringstream o; o << "component length mismatch: '" << it->first << "' saved=" << f->second.size() << " current=" << snap[it->first].size() << " (saved by build '" << build << "')";
             err = o.str(); return false;
         }
     }
+    if (machine != MCH_PC98) UseCurrentMount(entries["Dos"]);
+    kh_ide_state_absent();   /* K-420: nothing left over from a load that failed before */
     if (build != GENSEI_BUILD_ID) LOG_MSG("PC98_SaveState: loading state saved by build '%s' into '%s' (format v%u, same component table)", build.c_str(), GENSEI_BUILD_ID, (unsigned)ver);
     for (CompMap::iterator it = m.begin(); it != m.end(); ++it) {
+        if (ForeignComp(it->first)) continue;
         std::map<std::string, std::string>::iterator f = entries.find(it->first);
         if (f == entries.end()) {
-            if (OptionalComp(it->first)) { LOG_MSG("PC98_SaveState: component '%s' not in file (older state), kept as is", it->first.c_str()); continue; }
+            if (OptionalComp(it->first)) { LOG_MSG("PC98_SaveState: component '%s' not in file (older state), kept as is", it->first.c_str()); if (it->first == "cdaudio") kh_cda_state_absent(); if (it->first == "cddrive") kh_ide_state_absent(); continue; }
             Rollback(snap);
             err = std::string("missing component entry: '") + it->first + "' (rolled back)";
             return false;
@@ -277,28 +314,35 @@ bool PC98_SaveState_FromMemory(const std::vector<uint8_t> &in, const std::vector
 bool PC98_SaveState_ToFile(const char *path, const std::vector<Pc98StateDisk> &disks, std::string &err, const std::vector<uint8_t> *thumb) {
     std::vector<uint8_t> img;
     if (!BuildImage(img, disks, thumb)) { err = "build failed"; return false; }
-#if !defined(_WIN32)
-    /* Non-Windows build (Android): plain write; the host keeps its own backup logic. */
-    { FILE *pf = fopen(path, "wb"); if (!pf) { err = std::string("cannot open for write: ") + path; return false; }
-      size_t pn = fwrite(&img[0], 1, img.size(), pf); fclose(pf);
-      if (pn != img.size()) { err = "short write"; return false; } return true; }
-#else
-    /* t53a/F5: 임시 파일에 쓰고 검증한 뒤 교체. 기존 파일은 지우지 않고 .bak(읽을 수 있던 것) / .unreadable(못 읽던 것)로 보존. */
+    /* t53a/F5 + K-379: 임시 파일에 쓰고 검증한 뒤 교체. 기존 파일은 지우지 않고 .bak(읽을 수 있던 것) / .unreadable(못 읽던 것)로 보존.
+     * 윈도 아닌 갈래(안드로이드)도 같은 순서다. 윈도는 복사 후 교체, POSIX는 rename으로 .bak을 만들고 rename으로 교체한다(K-379: 40MB를 두 번 쓰지 않음). */
     const std::string spath(path), tmp = spath + ".tmp";
     const char *stop = getenv("GENSEI_SS_TEST_STOP");   /* 시험 전용: "tmp"=임시 파일 검증 뒤, "bak"=백업 뒤 정지(강제 종료 흉내). 기본 미설정 */
+    auto rm_tmp = [&]() {
+#if defined(_WIN32)
+        DeleteFileA(tmp.c_str());
+#else
+        std::remove(tmp.c_str());
+#endif
+    };
     FILE *f = fopen(tmp.c_str(), "wb");
     if (!f) { err = std::string("cannot open for write: ") + tmp; return false; }
     size_t n = fwrite(&img[0], 1, img.size(), f);
+#if defined(_WIN32)
     bool flushed = (fflush(f) == 0) && (_commit(_fileno(f)) == 0);
+#else
+    bool flushed = (fflush(f) == 0) && (fsync(fileno(f)) == 0);   /* K-379 */
+#endif
     fclose(f);
-    if (n != img.size() || !flushed) { DeleteFileA(tmp.c_str()); err = "short write (temp file)"; return false; }
+    if (n != img.size() || !flushed) { rm_tmp(); err = "short write (temp file)"; return false; }
     {   /* 읽어 되짚기: 크기·전체 CRC */
         std::vector<uint8_t> back; std::string e2;
         if (!ReadWhole(tmp.c_str(), back) || back.size() != img.size() || CrcOf(&back[0], back.size() - 4) != CrcOf(&img[0], img.size() - 4)) {
-            DeleteFileA(tmp.c_str()); err = "verify failed (temp file)"; return false;
+            rm_tmp(); err = "verify failed (temp file)"; return false;
         }
     }
     if (stop && !std::strcmp(stop, "tmp")) { err = "test stop after temp"; return false; }
+    std::string backed_;   /* K-380: POSIX에서 앞 파일을 옮긴 자리(되돌릴 때 씀). 윈도는 복사라 제자리에 남는다 */
     {   /* 기존 파일 분류 → 백업 */
         std::vector<uint8_t> old;
         if (ReadWhole(spath.c_str(), old)) {
@@ -307,15 +351,26 @@ bool PC98_SaveState_ToFile(const char *path, const std::vector<Pc98StateDisk> &d
             std::string dest;
             if (readable) dest = spath + ".bak";
             else { dest = spath + ".unreadable"; if (FileExists(dest)) dest = spath + ".unreadable2"; }
-            if (!CopyFileA(spath.c_str(), dest.c_str(), 0)) { DeleteFileA(tmp.c_str()); err = "cannot back up previous file: " + dest; return false; }
+            backed_ = dest;
+#if defined(_WIN32)
+            if (!CopyFileA(spath.c_str(), dest.c_str(), 0)) { rm_tmp(); err = "cannot back up previous file: " + dest; return false; }
+#else
+            if (std::rename(spath.c_str(), dest.c_str()) != 0) { rm_tmp(); err = "cannot back up previous file: " + dest; return false; }   /* K-379: 베끼지 않고rename */
+#endif
             LOG_MSG("PC98_SaveState: previous file kept as %s (%s)", dest.c_str(), readable ? "readable" : e3.c_str());
         }
     }
     if (stop && !std::strcmp(stop, "bak")) { err = "test stop after backup"; return false; }
-    if (!MoveFileExA(tmp.c_str(), spath.c_str(), 1 /*REPLACE_EXISTING*/ | 8 /*WRITE_THROUGH*/)) { DeleteFileA(tmp.c_str()); err = "cannot replace save file"; return false; }
+#if defined(_WIN32)
+    if (!MoveFileExA(tmp.c_str(), spath.c_str(), 1 /*REPLACE_EXISTING*/ | 8 /*WRITE_THROUGH*/)) { rm_tmp(); err = "cannot replace save file"; return false; }   /* K-380 확인: 윈도는 복사본을 남겼으므로 앞 것이 제자리에 있다 */
+#else
+    if (std::rename(tmp.c_str(), spath.c_str()) != 0) {   /* K-380: 마지막 바꾸기 실패 — 방금 옮긴 앞 것을 제자리로 되돌리고 임시만 치운다 */
+        if (!backed_.empty()) std::rename(backed_.c_str(), spath.c_str());
+        rm_tmp(); err = "cannot replace save file"; return false;
+    }
+#endif
     LOG_MSG("PC98_SaveState: wrote %u bytes to %s", (unsigned)img.size(), path);
     return true;
-#endif
 }
 
 bool PC98_SaveState_FromFile(const char *path, const std::vector<Pc98StateDisk> &disks, std::string &err) {

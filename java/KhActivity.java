@@ -107,7 +107,7 @@ public class KhActivity extends SDLActivity {
     private KhDual khDual_;
     public void khDualWant(boolean w) { if (khDual_ != null) khDual_.setWant(w); }   // K-339: 네이티브 설정 「화면 구성」
     @Override
-    protected void onPause() { super.onPause(); if (khDual_ != null) khDual_.onPause(); }
+    protected void onPause() { khResumed_ = false; kh_cancelRefocus_(); super.onPause(); if (khDual_ != null) khDual_.onPause(); }   // K-378: 다른 앱이 앞에 가면 예약 전부 거둠
     @Override
     protected void onDestroy() { if (khDual_ != null) khDual_.onDestroy(); super.onDestroy(); }
 
@@ -130,12 +130,56 @@ public class KhActivity extends SDLActivity {
         if (hasFocus) { hideBars_(); kh_posthide_(); }
     }
     @Override
-    protected void onResume() { super.onResume(); hideBars_(); kh_posthide_(); if (khDual_ != null) khDual_.onResume(); }
+    protected void onResume() { super.onResume(); hideBars_(); kh_posthide_(); if (khDual_ != null) khDual_.onResume(); khResumed_ = true; kh_scheduleRefocus_(); }
     @Override
     protected void onNewIntent(android.content.Intent intent) {
         super.onNewIntent(intent);
         setIntent(intent);
         khFeIntent_(intent);   // K-184: 실행 중이면 fe_switch.txt 로 네이티브 전환 요청
+    }
+    // K-378: 두 화면에서 편집기·권한 화면을 닫고 돌아오면 입력 초점이 아래 화면에 남아 패드가 안 먹는다.
+    // 복귀 뒤 0.6·1.0·1.6·2.5·4.0초에 보아 초점이 없고 조작판이 떠 있으면 자기 task를 앞으로 가져온다(moveToFront — onPause를 안 부름). 이번 복귀에서 세 번까지.
+    private final java.util.List<Runnable> khRefocusRs_ = new java.util.ArrayList<Runnable>();
+    private boolean khResumed_ = false;
+    private int khRefocusN_ = 0;
+    private void kh_scheduleRefocus_() {
+        kh_cancelRefocus_();   // onPause 없이 두 번 불려도 예약이 겹치지 않는다
+        khRefocusN_ = 0;
+        try {
+            final android.view.View d = getWindow().getDecorView();
+            long[] times = { 600, 1000, 1600, 2500, 4000 };
+            for (final long t : times) {
+                Runnable r = new Runnable() { public void run() {
+                    khRefocusRs_.remove(this);
+                    boolean dual = khDual_ != null && khDual_.isShowing();
+                    if (!org.libsdl.app.KhDbBridge.khRefocusShould_(hasWindowFocus(), dual, khResumed_, khRefocusN_)) return;
+                    khRefocusN_++;
+                    try {
+                        android.app.ActivityManager am = (android.app.ActivityManager) getSystemService(android.content.Context.ACTIVITY_SERVICE);
+                        java.util.List<android.app.ActivityManager.AppTask> tasks = am != null ? am.getAppTasks() : null;
+                        android.app.ActivityManager.AppTask mine = null;
+                        if (tasks != null) for (android.app.ActivityManager.AppTask at : tasks) {
+                            try {
+                                android.content.ComponentName cn = at.getTaskInfo().baseIntent != null ? at.getTaskInfo().baseIntent.getComponent() : null;
+                                if (cn != null && cn.getClassName().equals(getComponentName().getClassName())) { mine = at; break; }
+                                if (mine == null) mine = at;
+                            } catch (Exception ignored) { }
+                        }
+                        if (mine != null) mine.moveToFront();
+                        android.util.Log.i(TAG, "KHA refocus n=" + khRefocusN_ + " t=" + t);
+                    } catch (Exception e) { Log.v(TAG, "KHA refocus fail " + e); }
+                } };
+                khRefocusRs_.add(r);
+                d.postDelayed(r, t);
+            }
+        } catch (Exception e) { Log.v(TAG, "refocus schedule fail " + e); }
+    }
+    private void kh_cancelRefocus_() {
+        try {
+            android.view.View d = getWindow().getDecorView();
+            for (Runnable r : khRefocusRs_) d.removeCallbacks(r);
+            khRefocusRs_.clear();
+        } catch (Exception ignored) { }
     }
     // t147b: 홈 복귀 직후 시스템 바가 잠깐 보였다 사라질 때 표면이 어긋나는 문제 -- 복귀 뒤 0.15/0.6/1.5초에 다시 숨기고 레이아웃을 다시 요청
     private void kh_posthide_() {
@@ -182,6 +226,23 @@ public class KhActivity extends SDLActivity {
             android.util.Log.i(TAG, "FE intent -> " + sb.toString().trim());
         } catch (Exception e) { android.util.Log.v(TAG, "FE intent write fail " + e); }
     }
+    // K-350: 우리가 여는 이미지 확장자만 받는다 (네이티브 aw::img_ext 와 같은 목록). 폴더 경로는 확장자가 없어 게이트를 안 탄다.
+    private static boolean khFeImgExt_(String nm) {
+        String l = nm.toLowerCase(java.util.Locale.ROOT);
+        String[] exts = { ".fdi", ".hdi", ".nhd", ".d88", ".d77", ".88d", ".98d", ".nfd", ".hdm", ".dup", ".xdf", ".dsk", ".fim", ".flp", ".img", ".ima", ".thd", ".vhd", ".td0", ".iso", ".cue", ".mdf", ".ccd", ".hdd", ".hdn", ".dim", ".tfd", ".fdd", ".bin" };
+        for (String e : exts) if (l.endsWith(e)) return true;
+        return false;
+    }
+    private void khFeClearPending_() {   // K-368: 거부한 뒤 낡은 next_args/fe_switch 가 남아 엉뚱한 게임을 켜지 않게 비운다
+        try { new java.io.File(getFilesDir(), "next_args.txt").delete(); } catch (Exception ignored) { }
+        try { new java.io.File(getFilesDir(), "fe_switch.txt").delete(); } catch (Exception ignored) { }
+    }
+    private void khFeToast_(String ko, String en, String ja) {   // K-350: 못 여는 파일 안내 한 줄 (앱 언어에 맞춰)
+        String lang = java.util.Locale.getDefault().getLanguage();
+        String msg = "en".equals(lang) ? en : ("ja".equals(lang) ? ja : ko);
+        try { android.widget.Toast.makeText(this, msg, android.widget.Toast.LENGTH_LONG).show(); } catch (Exception ignored) { }
+        android.util.Log.i(TAG, "FE intent rejected: " + msg);
+    }
     private void khFeIntent_(android.content.Intent it) {
         if (it == null) return;
         String act = it.getAction();
@@ -216,6 +277,10 @@ public class KhActivity extends SDLActivity {
         }
         String raw = (path != null && !path.isEmpty()) ? path : id;
         if (raw == null || raw.isEmpty() || raw.indexOf('"') >= 0) { android.util.Log.i(TAG, "FE intent unusable: " + it); return; }
+        if (path != null && !path.isEmpty() && id == null) {   // K-350: 파일인데 확장자가 아니면 안내 한 줄 하고 목록에 머문다 (실행 안 함)
+            String bn = path; int sl = Math.max(bn.lastIndexOf('/'), bn.lastIndexOf('\\')); if (sl >= 0) bn = bn.substring(sl + 1);
+            if (bn.indexOf('.') >= 0 && !khFeImgExt_(bn)) { khFeClearPending_(); khFeToast_("큐하치가 열 수 없는 파일입니다.", "Kyuhachi X cannot open this file.", "Kyuhachi Xで開けないファイルです。"); return; }   // K-368: 낡은 대기 인자도 비운다
+        }
         khFeEmit_(raw, entry == null ? "" : entry);
     }
     private String khFeCopy_(android.net.Uri d) {   // SAF -> getCacheDir()/fe_inbox, newest 3 kept
@@ -305,6 +370,19 @@ public class KhActivity extends SDLActivity {
             i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
             startActivity(i);
         } catch (Exception e) { Log.v(TAG, "khRestart fail " + e); }
+    }
+
+    /* K-369/K-371: DB 편집기를 앱 안 WebView 액티비티로 연다. 자료 폴더 db·게임 폴더 db 자리는 네이티브가 Intent로 넘긴다. */
+    public void khOpenDbEditor(String saveDir, String gameDir, String lang, String exeDir) {
+        try {
+            Intent i = new Intent(this, KhDbEditActivity.class);
+            if (saveDir != null) i.putExtra("dbdir_save", saveDir);
+            if (gameDir != null) i.putExtra("dbdir_game", gameDir);
+            if (lang != null) i.putExtra("lang", lang);
+            if (exeDir != null) i.putExtra("exedir", exeDir);   // K-377: 앱 폴더 루트 (flag·games·db 자리)
+            startActivity(i);
+            Log.i(TAG, "DBEDIT activity launched");
+        } catch (Throwable t) { Log.v(TAG, "khOpenDbEditor fail " + t); }
     }
 
     /* v076c #3852: 앱 아이콘 전환. which 0 = B(베이지, 기본) 1 = A(검정). activity-alias 두 개 중 하나만 켠다(새 쪽을 먼저 켠 뒤 옛 쪽을 끔). */
