@@ -6,7 +6,7 @@
 figure{margin:14px 0 0}figure img{display:block;width:100%;height:auto;image-rendering:auto;border-radius:6px;background:#000}figcaption{font-size:14px;color:var(--mut);margin-top:6px}
 .tb table,.tb tr,.tb th,.tb td{display:revert!important}.tb table{border-collapse:collapse;width:100%;margin-top:10px;font-size:15px}.tb th,.tb td{width:auto!important;padding:8px 10px 8px 0;border-top:1px solid var(--line)}.tb{overflow-x:auto}.tb th{overflow-wrap:normal}</style></head><body>
 <header class="bar"><div class="wrap"><a class="brand" href="index.html">Kyuhachi X</a><div class="pick" role="group" aria-label="Language"><button type="button" data-l="ko">한국어</button><button type="button" data-l="en">English</button><button type="button" data-l="ja">日本語</button></div></div></header>
-<main><div class="wrap man"><h1><span lang="ko">설명서</span><span lang="en">Manual</span><span lang="ja">説明書</span></h1><ul class="toc"><li><a href="#t0"><span lang="ko">게임 추가</span><span lang="en">Adding games</span><span lang="ja">ゲームを入れる</span></a></li><li><a href="#t1"><span lang="ko">게임 실행</span><span lang="en">Starting games</span><span lang="ja">ゲームを起動する</span></a></li><li><a href="#t2"><span lang="ko">저장과 이어하기</span><span lang="en">Saving and resuming</span><span lang="ja">セーブと続きから</span></a></li><li><a href="#t3"><span lang="ko">패드와 키 설정</span><span lang="en">Pad and keys</span><span lang="ja">パッドとキー</span></a></li><li><a href="#t4"><span lang="ko">터치 조작</span><span lang="en">Playing by touch</span><span lang="ja">タッチで遊ぶ</span></a></li><li><a href="#t5"><span lang="ko">화면</span><span lang="en">Screen</span><span lang="ja">画面</span></a></li><li><a href="#t6"><span lang="ko">소리</span><span lang="en">Sound</span><span lang="ja">音</span></a></li><li><a href="#t7"><span lang="ko">문제 해결</span><span lang="en">When something is wrong</span><span lang="ja">うまくいかないとき</span></a></li></ul>
+<main><div class="wrap man"><h1><span lang="ko">설명서</span><span lang="en">Manual</span><span lang="ja">説明書</span></h1><p class="ver"><b>v0.8.3</b> <a lang="ko" href="pdf/KyuhachiX_Manual_v0.8.3_ko.pdf" download>PDF 다운로드</a><a lang="en" href="pdf/KyuhachiX_Manual_v0.8.3_en.pdf" download>Download PDF</a><a lang="ja" href="pdf/KyuhachiX_Manual_v0.8.3_ja.pdf" download>PDFをダウンロード</a></p><ul class="toc"><li><a href="#t0"><span lang="ko">게임 추가</span><span lang="en">Adding games</span><span lang="ja">ゲームを入れる</span></a></li><li><a href="#t1"><span lang="ko">게임 실행</span><span lang="en">Starting games</span><span lang="ja">ゲームを起動する</span></a></li><li><a href="#t2"><span lang="ko">저장과 이어하기</span><span lang="en">Saving and resuming</span><span lang="ja">セーブと続きから</span></a></li><li><a href="#t3"><span lang="ko">패드와 키 설정</span><span lang="en">Pad and keys</span><span lang="ja">パッドとキー</span></a></li><li><a href="#t4"><span lang="ko">터치 조작</span><span lang="en">Playing by touch</span><span lang="ja">タッチで遊ぶ</span></a></li><li><a href="#t5"><span lang="ko">화면</span><span lang="en">Screen</span><span lang="ja">画面</span></a></li><li><a href="#t6"><span lang="ko">소리</span><span lang="en">Sound</span><span lang="ja">音</span></a></li><li><a href="#t7"><span lang="ko">문제 해결</span><span lang="en">When something is wrong</span><span lang="ja">うまくいかないとき</span></a></li></ul>
 <h2 id="t0"><span lang="ko">게임 추가</span><span lang="en">Adding games</span><span lang="ja">ゲームを入れる</span></h2>
 <section id="add"><h3><span lang="ko">게임 폴더에 추가하기</span><span lang="en">Put games in a game folder</span><span lang="ja">ゲームフォルダに入れる</span></h3>
 <div lang="ko"><p>게임마다 폴더를 하나씩 만들어 게임 폴더에 넣고 앱을 실행하세요. 디스크가 여러 장이면 한 폴더에 함께 넣습니다.</p>
@@ -92,27 +92,27 @@ figure{margin:14px 0 0}figure img{display:block;width:100%;height:auto;image-ren
 <div lang="ja"><p>アプリは入れたファイルを変更しません。初めて起動するときに<code>saves</code>フォルダにコピーを作り、ゲームが書き込むものはすべてコピーに入ります。そのため、<code>saves</code>フォルダを削除するとセーブが消えます。</p></div>
 </section>
 <section id="newpatch"><h3><span lang="ko">새 버전의 한글패치 추가하기</span><span lang="en">Adding a new patch version</span><span lang="ja">新しいパッチを入れるには</span></h3>
-<div lang="ko"><ol>
-<li>새 버전을 <b>새 폴더</b>에 넣습니다. 기존 폴더는 그대로 둡니다.</li>
-<li>앱을 실행하면 두 버전이 모두 목록에 표시됩니다.</li>
-<li>기존 버전에는 세이브가 그대로 남아 있고, 새 버전은 처음부터 시작합니다.</li>
+<div lang="ko"><p><b>세이브가 있으면 먼저 꺼내세요.</b> 아래 2번에서 게임 안에서 저장한 내용이 지워집니다. <a href="#movesave">게임 파일을 새 버전으로 교체하고 세이브 옮기기</a>의 순서대로 하면 세이브를 새 버전으로 옮길 수 있습니다.</p>
+<ol>
+<li>앱을 종료하고, 게임 폴더의 기존 파일에 새 버전을 덮어씁니다. 파일 이름은 이전과 같아야 합니다.</li>
+<li>앱을 실행하고 <b>이 작품 &gt; 디스크 처음으로 (세이브 지움)</b>를 선택합니다.</li>
 </ol>
-<p>기존 파일에 덮어쓰면 이전 버전이 계속 실행됩니다. 같은 폴더에서 파일 이름만 바꾸는 방법도 사용하지 마세요.</p>
-<p>세이브를 새 버전으로 옮기려면 아래의 「게임 파일을 새 버전으로 교체하고 세이브 옮기기」를 따르세요.</p></div>
-<div lang="en"><ol>
-<li>Put the whole new version in a <b>new folder</b>. Leave the old folder as it is.</li>
-<li>Start the app. Both show up in the list.</li>
-<li>The old one still has your saves. The new one starts from the beginning.</li>
+<p>덮어쓰기만 하고 2번을 하지 않으면 이전 버전이 계속 실행됩니다. 앱은 처음 실행할 때 <code>saves</code> 폴더에 만들어 둔 사본으로 게임을 실행하기 때문입니다.</p>
+<p>이전 버전도 남겨 두려면 덮어쓰지 말고 <code>games</code> 안에 폴더를 하나 더 만들어(예: <code>games\Dragon Sword 1.1\</code>) 새 버전을 넣으세요. 두 버전이 모두 목록에 표시됩니다.</p></div>
+<div lang="en"><p><b>If you have saves, take them out before you overwrite the file.</b> Step 2 below erases the saves made inside the game. To move them to the new version, follow <a href="#movesave">Move your saves to a new version of the game file</a>.</p>
+<ol>
+<li>Close the app and overwrite the old file in the game folder with the new version. The file name must be the same as before.</li>
+<li>Start the app and choose <b>This game &gt; Reset disks (deletes saves)</b>.</li>
 </ol>
-<p>If you overwrite the old file, the old version still starts. Do not just rename files in the same folder either.</p>
-<p>To carry your saves over to the new version, follow “Move your saves to a new version of the game file” below.</p></div>
-<div lang="ja"><ol>
-<li>新しい版を<b>新しいフォルダ</b>に丸ごと入れます。古いフォルダはそのままにします。</li>
-<li>アプリを起動すると、一覧に両方出ます。</li>
-<li>古いほうを選べば、今までのセーブが残っています。新しいほうは最初から始まります。</li>
+<p>If you only overwrite the file and skip step 2, the old version still starts. The app runs the copy it made in the <code>saves</code> folder the first time you started the game.</p>
+<p>To keep the old version too, do not overwrite it. Make one more folder inside <code>games</code> (for example <code>games\Dragon Sword 1.1\</code>) and put the new version there. Both versions show up in the list.</p></div>
+<div lang="ja"><p><b>セーブがあるときは、上書きする前に取り出してください。</b>下の2で、ゲームの中のセーブが消えます。<a href="#movesave">ゲームファイルを新しい版に替えてセーブを移す</a>の手順で、新しい版に移せます。</p>
+<ol>
+<li>アプリを終了し、ゲームフォルダの前のファイルに新しい版を上書きします。ファイル名は前と同じにしてください。</li>
+<li>アプリを起動し、<b>この作品 &gt; ディスクを最初に（セーブ削除）</b>を選びます。</li>
 </ol>
-<p>古いファイルに上書きすると、古いほうが起動します。同じフォルダでファイル名だけを変えるのも避けてください。</p>
-<p>セーブを新しい版に移すには、下の「ゲームファイルを新しい版に替えてセーブを移す」の手順に従ってください。</p></div>
+<p>上書きだけして2を行わないと、前の版が起動します。アプリは、初めて起動したときに<code>saves</code>フォルダに作ったコピーでゲームを動かすためです。</p>
+<p>前の版も残すときは上書きせず、<code>games</code>の中にフォルダをもう1つ（例: <code>games\Dragon Sword 1.1\</code>）作って新しい版を入れます。一覧に両方出ます。</p></div>
 </section>
 <h2 id="t1"><span lang="ko">게임 실행</span><span lang="en">Starting games</span><span lang="ja">ゲームを起動する</span></h2>
 <section id="start"><h3><span lang="ko">게임 선택하고 실행하기</span><span lang="en">Pick a game and start</span><span lang="ja">選んで起動</span></h3>
@@ -258,9 +258,9 @@ figure{margin:14px 0 0}figure img{display:block;width:100%;height:auto;image-ren
 <div lang="ko"><p>게임을 종료한 뒤 <b>게임 시작 &gt; 세이브 관리</b> 맨 아래의 <b>디스크 안 파일</b>을 여세요. 게임이 변경한 파일에는 ◆가 표시됩니다.</p>
 <div class="tb"><table>
 <tr><th>작업</th><th>키보드</th><th>패드</th></tr>
-<tr><th>선택한 파일 꺼내기</th><td>Enter</td><td>○</td></tr>
-<tr><th>◆ 파일 모두 꺼내기</th><td>D</td><td>△</td></tr>
-<tr><th>꺼낸 파일 다시 넣기</th><td>S</td><td>□</td></tr>
+<tr><th>선택한 파일 꺼내기</th><td>Enter</td><td><i class="pb">→</i>오른쪽 버튼</td></tr>
+<tr><th>◆ 파일 모두 꺼내기</th><td>D</td><td><i class="pb">↑</i>위 버튼</td></tr>
+<tr><th>꺼낸 파일 다시 넣기</th><td>S</td><td><i class="pb">←</i>왼쪽 버튼</td></tr>
 </table></div>
 <p>꺼낸 파일은 <code>saves</code> 안의 <code>files</code> 폴더에 날짜별로 저장됩니다.</p>
 <p>세이브 하나가 여러 파일로 나뉘는 게임도 있습니다. 다시 넣을 때 맨 위의 <b>그날 꺼낸 것 모두</b>를 선택하면 한 번에 넣을 수 있습니다.</p>
@@ -271,9 +271,9 @@ figure{margin:14px 0 0}figure img{display:block;width:100%;height:auto;image-ren
 <div lang="en"><p>With the game closed, open <b>Files on disk</b> at the bottom of <b>Start game &gt; Save data</b>. Files the game changed are marked ◆.</p>
 <div class="tb"><table>
 <tr><th>To do this</th><th>Keyboard</th><th>Pad</th></tr>
-<tr><th>Take out the selected file</th><td>Enter</td><td>○</td></tr>
-<tr><th>Take out all ◆ files</th><td>D</td><td>△</td></tr>
-<tr><th>Put a file back</th><td>S</td><td>□</td></tr>
+<tr><th>Take out the selected file</th><td>Enter</td><td><i class="pb">→</i>Right button</td></tr>
+<tr><th>Take out all ◆ files</th><td>D</td><td><i class="pb">↑</i>Top button</td></tr>
+<tr><th>Put a file back</th><td>S</td><td><i class="pb">←</i>Left button</td></tr>
 </table></div>
 <p>Files you take out are kept by date in the <code>files</code> folder inside <code>saves</code>.</p>
 <p>Some games split one save into several files. When you put them back, choose <b>All taken out then</b> at the top to put them in at once.</p>
@@ -284,9 +284,9 @@ figure{margin:14px 0 0}figure img{display:block;width:100%;height:auto;image-ren
 <div lang="ja"><p>ゲームを終了してから、<b>ゲームスタート &gt; セーブ管理</b>のいちばん下にある<b>ディスク内のファイル</b>を開きます。ゲームが変えたファイルには◆が付きます。</p>
 <div class="tb"><table>
 <tr><th>すること</th><th>キーボード</th><th>パッド</th></tr>
-<tr><th>選んだファイルを取り出す</th><td>Enter</td><td>○</td></tr>
-<tr><th>◆のファイルを全部取り出す</th><td>D</td><td>△</td></tr>
-<tr><th>取り出したファイルを戻す</th><td>S</td><td>□</td></tr>
+<tr><th>選んだファイルを取り出す</th><td>Enter</td><td><i class="pb">→</i>右ボタン</td></tr>
+<tr><th>◆のファイルを全部取り出す</th><td>D</td><td><i class="pb">↑</i>上ボタン</td></tr>
+<tr><th>取り出したファイルを戻す</th><td>S</td><td><i class="pb">←</i>左ボタン</td></tr>
 </table></div>
 <p>取り出したファイルは<code>saves</code>の中の<code>files</code>フォルダに日付ごとに入ります。</p>
 <p>1つのセーブが複数のファイルに分かれるゲームもあります。戻すときにいちばん上の<b>同時に取り出した全部</b>を選ぶと、一度に入ります。</p>
@@ -304,7 +304,7 @@ figure{margin:14px 0 0}figure img{display:block;width:100%;height:auto;image-ren
 <li><b>디스크 안 파일</b>을 다시 열어 세이브 파일을 고르고, 넣기에서 <b>그날 꺼낸 것 모두</b>를 선택합니다. 꺼낸 파일이 하나뿐이면 날짜를 선택합니다.</li>
 <li>게임을 <b>처음부터</b> 시작하고 게임 안에서 불러옵니다. <b>이전에 만든 이어하기는 열지 마세요.</b> 디스크가 그 시점으로 돌아가 옮긴 세이브가 보이지 않게 됩니다.</li>
 </ol>
-<p>세이브를 옮기지 않고 처음부터 시작하려면 이 순서 대신 「새 버전의 한글패치 추가하기」를 따르세요. 이전 버전의 세이브도 그대로 남습니다.</p>
+<p>세이브를 옮기지 않고 처음부터 시작하려면 이 순서 대신 <a href="#newpatch">새 버전의 한글패치 추가하기</a>를 따르세요.</p>
 <p>파일을 이미 교체했더라도 3번을 진행하기 전이라면 세이브를 꺼낼 수 있습니다. 이때는 이전 버전의 게임 파일로 판단되는 것이 제외됩니다. 게임 파일 안에 세이브를 저장하는 게임은 목록에서 그 파일을 선택해 따로 꺼내세요. 다이노소어는 <code>PROGRAM.HDM</code>입니다.</p>
 <p>이런 게임은 꺼낸 파일을 다시 넣으면 세이브와 함께 그 파일도 이전 버전으로 돌아갑니다.</p></div>
 <div lang="en"><p><b>Take your saves out before you replace the game file.</b> Then replace the file with the new version, reset the disks, and put the saves back. Resetting the disks erases the in-game saves.</p>
@@ -315,7 +315,7 @@ figure{margin:14px 0 0}figure img{display:block;width:100%;height:auto;image-ren
 <li>Open <b>Files on disk</b> again, select the save file, choose to put it in, and pick <b>All taken out then</b>. If you took out only one file, pick its date.</li>
 <li>Start the game with <b>From start</b> and load inside the game. <b>Do not open a Continue save made before this.</b> It also returns the disk to that time, and the saves you moved will not be there.</li>
 </ol>
-<p>To start over without moving your saves, follow “Adding a new patch version” instead. The saves of your earlier version also stay.</p>
+<p>To start over without moving your saves, follow <a href="#newpatch">Adding a new patch version</a> instead.</p>
 <p>If you have already replaced the file, you can still take your saves out as long as you have not done step 3. In that case, files that look like they came from the earlier version are left out. If the game keeps its saves inside one of its own files, choose that file in the list and take it out separately. For Dinosaur it is <code>PROGRAM.HDM</code>.</p>
 <p>In such a game, putting the file back brings back your saves, but that file also returns to the earlier version.</p></div>
 <div lang="ja"><p><b>ゲームファイルを替える前に、先にセーブを取り出してください。</b>次にファイルを新しい版に替え、ディスクを最初に戻してから、取り出したセーブを入れ直します。ディスクを最初に戻すと、ゲーム内セーブは消えます。</p>
@@ -326,7 +326,7 @@ figure{margin:14px 0 0}figure img{display:block;width:100%;height:auto;image-ren
 <li>もう一度<b>ディスク内のファイル</b>を開き、セーブのファイルを選んで「入れる」から<b>同時に取り出した全部</b>を選びます。取り出したファイルが1つなら日付を選びます。</li>
 <li><b>最初から</b>で起動し、ゲームの中でロードします。<b>以前の「続きから」は開かないでください。</b>ディスクもその時点に戻り、移したセーブが見えなくなります。</li>
 </ol>
-<p>セーブを移さずに最初から始める場合は、この手順ではなく「新しいパッチを入れるには」に従ってください。前の版のセーブもそのまま残ります。</p>
+<p>セーブを移さずに最初から始める場合は、この手順ではなく<a href="#newpatch">新しいパッチを入れるには</a>に従ってください。</p>
 <p>ファイルをもう替えていても、3を行う前ならセーブを取り出せます。このときは、前の版のものと思われるファイルが除かれます。ゲームのファイルの中にセーブするゲームでは、一覧でそのファイルを選んで別に取り出してください。ダイナソアは<code>PROGRAM.HDM</code>です。</p>
 <p>このようなゲームでは、取り出したファイルを入れるとセーブは戻りますが、そのファイルも前の版に戻ります。</p></div>
 </section>
@@ -334,30 +334,30 @@ figure{margin:14px 0 0}figure img{display:block;width:100%;height:auto;image-ren
 <section id="padkeys"><h3><span lang="ko">기본 버튼 배치</span><span lang="en">Buttons from the start</span><span lang="ja">最初のボタン</span></h3>
 <div lang="ko"><div class="tb"><table>
 <tr><th>버튼</th><th>기능</th></tr>
-<tr><th>오른쪽 버튼</th><td>결정 (스페이스)</td></tr>
-<tr><th>아래 버튼</th><td>취소 (ESC)</td></tr>
-<tr><th>왼쪽 버튼</th><td>대사 빨리 넘기기 (CAPS)</td></tr>
-<tr><th>위 버튼, SELECT + START</th><td>메뉴</td></tr>
+<tr><th><i class="pb">→</i>오른쪽 버튼</th><td>결정 (스페이스)</td></tr>
+<tr><th><i class="pb">↓</i>아래 버튼</th><td>취소 (ESC)</td></tr>
+<tr><th><i class="pb">←</i>왼쪽 버튼</th><td>대사 빨리 넘기기 (CAPS)</td></tr>
+<tr><th><i class="pb">↑</i>위 버튼, SELECT + START</th><td>메뉴</td></tr>
 <tr><th>START</th><td>Enter</td></tr>
 <tr><th>R2 누르고 있기, L3</th><td>빨리 감기</td></tr>
 <tr><th>SELECT + R1, SELECT + L1</th><td>저장, 불러오기</td></tr>
 </table></div></div>
 <div lang="en"><div class="tb"><table>
 <tr><th>Press</th><th>What it does</th></tr>
-<tr><th>Right button</th><td>Confirm (Space)</td></tr>
-<tr><th>Bottom button</th><td>Cancel (ESC)</td></tr>
-<tr><th>Left button</th><td>Skip text (CAPS)</td></tr>
-<tr><th>Top button, SELECT + START</th><td>Menu</td></tr>
+<tr><th><i class="pb">→</i>Right button</th><td>Confirm (Space)</td></tr>
+<tr><th><i class="pb">↓</i>Bottom button</th><td>Cancel (ESC)</td></tr>
+<tr><th><i class="pb">←</i>Left button</th><td>Skip text (CAPS)</td></tr>
+<tr><th><i class="pb">↑</i>Top button, SELECT + START</th><td>Menu</td></tr>
 <tr><th>START</th><td>Enter</td></tr>
 <tr><th>Hold R2, or L3</th><td>Fast forward</td></tr>
 <tr><th>SELECT + R1, SELECT + L1</th><td>Save, load</td></tr>
 </table></div></div>
 <div lang="ja"><div class="tb"><table>
 <tr><th>押すと</th><th>動き</th></tr>
-<tr><th>右ボタン</th><td>決定（スペース）</td></tr>
-<tr><th>下ボタン</th><td>キャンセル（ESC）</td></tr>
-<tr><th>左ボタン</th><td>文章の早送り（CAPS）</td></tr>
-<tr><th>上ボタン、SELECT + START</th><td>メニュー</td></tr>
+<tr><th><i class="pb">→</i>右ボタン</th><td>決定（スペース）</td></tr>
+<tr><th><i class="pb">↓</i>下ボタン</th><td>キャンセル（ESC）</td></tr>
+<tr><th><i class="pb">←</i>左ボタン</th><td>文章の早送り（CAPS）</td></tr>
+<tr><th><i class="pb">↑</i>上ボタン、SELECT + START</th><td>メニュー</td></tr>
 <tr><th>START</th><td>Enter</td></tr>
 <tr><th>R2を押している間、L3</th><td>早送り</td></tr>
 <tr><th>SELECT + R1、SELECT + L1</th><td>セーブ、ロード</td></tr>

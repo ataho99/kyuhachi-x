@@ -53,6 +53,47 @@
     view.addEventListener('scroll', mark, { passive: true }); mark();
   }
 
+  // 기능 탭. 화살표 키로도 넘어감
+  var tour = $('tour');
+  if (tour) {
+    var tb = all('.tt button'), tp = all('.tp');
+    var pick = function (i) { tb.forEach(function (b, k) { b.setAttribute('aria-selected', String(k === i)); b.tabIndex = k === i ? 0 : -1; tp[k].hidden = k !== i; }); };
+    tb.forEach(function (b, i) {
+      b.addEventListener('click', function () { pick(i); });
+      b.addEventListener('keydown', function (e) { var d = { ArrowRight: 1, ArrowLeft: -1 }[e.key]; if (d) { var n = (i + d + tb.length) % tb.length; pick(n); tb[n].focus(); } });
+    });
+    pick(0);
+  }
+
+  // 설명서: 장마다 나눠 한 장씩 보임. 주소의 #이름 이 가리키는 장을 엶(도움말에서 오는 링크도 그대로 됨)
+  var man = document.querySelector('.man');
+  if (man && $('t0')) {
+    var book = document.createElement('div'), nav = document.createElement('nav'), body = document.createElement('div'), chs = [], cur = null;
+    book.className = 'book'; nav.className = 'nav'; var btn = document.createElement('button'); btn.type = 'button'; nav.appendChild(btn);
+    var link = function (id, html, cls) { var a = document.createElement('a'); a.href = '#' + id; a.innerHTML = html; if (cls) a.className = cls; return a; };
+    all('.man > h2').forEach(function (h) {
+      var d = document.createElement('div'), sub = document.createElement('div'), e = h, n; d.className = 'ch';
+      while (e && (e === h || e.tagName !== 'H2')) { n = e.nextElementSibling; d.appendChild(e); if (e.tagName === 'SECTION' && e.id && e.querySelector('h3')) sub.appendChild(link(e.id, e.querySelector('h3').innerHTML)); e = n; }
+      var a = link(h.id, h.innerHTML, 'c'); nav.appendChild(a); nav.appendChild(sub); body.appendChild(d); chs.push({ el: d, a: a, id: h.id, html: h.innerHTML });
+    });
+    chs.forEach(function (c, i) {
+      var p = document.createElement('div'); p.className = 'pn';
+      if (i) { var b = link(chs[i - 1].id, '← ' + chs[i - 1].html, 'b'); p.appendChild(b); }
+      if (i < chs.length - 1) p.appendChild(link(chs[i + 1].id, chs[i + 1].html + ' →'));
+      c.el.appendChild(p);
+    });
+    book.appendChild(nav); book.appendChild(body); man.appendChild(book); man.classList.add('on');
+    var open = function (move) {
+      var id = decodeURIComponent(location.hash.slice(1)), t = id && $(id), k = chs[0]; chs.forEach(function (c) { if (t && c.el.contains(t)) k = c; });
+      chs.forEach(function (c) { c.el.hidden = c !== k; c.a.setAttribute('aria-current', String(c === k)); }); cur = k; btn.innerHTML = '<span>' + k.html + '</span>';
+      nav.classList.remove('open'); btn.setAttribute('aria-expanded', 'false');
+      if (t && t.tagName === 'SECTION') t.scrollIntoView(); else if (move) window.scrollTo(0, 0);
+    };
+    btn.addEventListener('click', function () { btn.setAttribute('aria-expanded', String(nav.classList.toggle('open'))); });
+    nav.addEventListener('click', function (e) { var a = e.target.closest('a'); if (a && a.hash === location.hash) open(true); });
+    window.addEventListener('hashchange', function () { open(true); }); open(false);
+  }
+
   // 효과 끔과 켬 견주기: 손가락, 마우스, 키보드 화살표
   var cmp = $('cmp');
   if (cmp) { var r = cmp.querySelector('input'); r.addEventListener('input', function () { cmp.style.setProperty('--x', r.value + '%'); }); }
