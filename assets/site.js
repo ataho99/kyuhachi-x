@@ -28,6 +28,7 @@
   function setLang(l) {
     lang = l; root.lang = l; document.title = root.getAttribute('data-title-' + l);
     all('.pick button').forEach(function (b) { b.setAttribute('aria-pressed', String(b.dataset.l === l)); });
+    if ($('shift')) $('shift').querySelector('input').setAttribute('aria-label', { ko: '화면을 위아래로 이동', en: 'Move the picture up or down', ja: '画面を上下に動かす' }[l]);
     if ($('cmp')) $('cmp').querySelector('input').setAttribute('aria-label', { ko: '효과 적용 전후 비교', en: 'Compare effects off and on', ja: 'エフェクトなしとありを比べる' }[l]);
     if ($('q')) { $('q').placeholder = FIND[l]; $('q').setAttribute('aria-label', FIND[l]); draw(); }
   }
@@ -55,6 +56,22 @@
   // 효과 끔과 켬 견주기: 손가락, 마우스, 키보드 화살표
   var cmp = $('cmp');
   if (cmp) { var r = cmp.querySelector('input'); r.addEventListener('input', function () { cmp.style.setProperty('--x', r.value + '%'); }); }
+
+  // 세로 이동: 앱과 같은 도트 단위. 처음 화면에 들어오면 한 번 위아래로 움직여 보임
+  var sh = $('shift');
+  if (sh) {
+    var q = sh.querySelector('input'), touched = false, put = function (v) { sh.style.setProperty('--v', v); };
+    q.addEventListener('input', function () { touched = true; put(q.value); });
+    if (window.IntersectionObserver && !matchMedia('(prefers-reduced-motion:reduce)').matches) {
+      var io = new IntersectionObserver(function (e) {
+        if (!e[0].isIntersecting) return; io.disconnect(); var t0 = null;
+        requestAnimationFrame(function step(t) {
+          if (touched) return; if (t0 === null) t0 = t; var k = Math.min(1, (t - t0) / 3200), v = Math.round(-40 * Math.sin(k * 2 * Math.PI));
+          put(v); q.value = v; if (k < 1) requestAnimationFrame(step);
+        });
+      }, { threshold: 0.6 }); io.observe(sh);
+    }
+  }
 
   // 최신 판의 파일로 바로 잇기. 안 되면 버튼은 처음 주소(최신 릴리즈 쪽) 그대로
   if ($('win') && window.fetch) {
